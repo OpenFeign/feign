@@ -243,6 +243,43 @@ class JacksonCodecTest {
     assertThat(map).containsEntry("name", "jim");
   }
 
+  @Test
+  void decodesToRawMap() throws Exception {
+    String json = "{\"name\":\"jim\",\"id\":12}";
+
+    Response response =
+        Response.builder()
+            .status(200)
+            .reason("OK")
+            .request(
+                Request.create(
+                    HttpMethod.GET, "/api", Collections.emptyMap(), Request.Body.empty(), null))
+            .headers(Collections.emptyMap())
+            .body(json, UTF_8)
+            .build();
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> map =
+        (Map<String, Object>) new JacksonJrDecoder().decode(response, Map.class);
+
+    assertThat(map).containsEntry("id", 12);
+    assertThat(map).containsEntry("name", "jim");
+  }
+
+  @Test
+  void convertsToRawMap() throws Exception {
+    Map<String, Object> source = new LinkedHashMap<>();
+    source.put("name", "jim");
+    source.put("id", 12);
+
+    @SuppressWarnings("unchecked")
+    Map<String, Object> map =
+        (Map<String, Object>) new JacksonJrDecoder().convert(source, Map.class);
+
+    assertThat(map).containsEntry("id", 12);
+    assertThat(map).containsEntry("name", "jim");
+  }
+
   public static class Zone {
 
     private String name;
