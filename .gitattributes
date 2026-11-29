@@ -1,0 +1,5 @@
+# Read by ./mvnw (also used by the git-code-format pre-commit hook);
+# CRLF breaks it on Windows, so keep LF regardless of core.autocrlf
+mvnw text eol=lf
+.mvn/wrapper/maven-wrapper.properties text eol=lf
+
