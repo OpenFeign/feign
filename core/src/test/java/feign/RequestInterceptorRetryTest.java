@@ -37,7 +37,7 @@ import org.junit.jupiter.api.Test;
  */
 class RequestInterceptorRetryTest {
 
-  private static final Long NON_RETRYABLE = null;
+  private static final Long NO_RETRY_AFTER = null;
 
   public final MockWebServer server = new MockWebServer();
 
@@ -59,7 +59,11 @@ class RequestInterceptorRetryTest {
         .errorDecoder(
             (_, response) ->
                 new RetryableException(
-                    response.status(), "retry", HttpMethod.POST, NON_RETRYABLE, response.request()))
+                    response.status(),
+                    "retry",
+                    HttpMethod.POST,
+                    NO_RETRY_AFTER,
+                    response.request()))
         .requestInterceptor(interceptor)
         .target(Api.class, "http://localhost:" + server.getPort());
   }
