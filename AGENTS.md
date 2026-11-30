@@ -128,6 +128,35 @@ Some modules define the same Maven property name (e.g., `jersey.version`, `vertx
 2. Add a per-directory entry for the new module with `allow` for the specific dependency and `ignore` for `version-update:semver-major`
 3. Verify existing modules with the same property also have their own per-directory entries
 
+## Reviewing Pull Requests
+
+A plain "review <PR>" request gets the lightweight review below. `/review` is the thorough one, and it runs only when the maintainer types it.
+
+### Lightweight review
+
+Do one pass yourself: no subagents, no published report.
+
+1. Check the state with `gh pr view <n> --json mergeable,mergeStateStatus,baseRefName,maintainerCanModify` and `gh pr checks <n>`. Name each failing check, and tell a known flake apart from a real failure.
+2. Read the whole diff and the linked issue, and check:
+   - **Compatibility**: public API and runtime behaviour, including what goes over the wire. A changed default is a blocker on a minor release line. Fix it by making the new behaviour configurable with the old one as the default, not by moving the PR to the next major branch.
+   - **Security**: untrusted input reaching URLs, headers, queries, deserialization, file paths or logs; new dependencies; secrets.
+   - **Tests**: new tests fail without the fix. Existing assertions change only for a stated reason. No `containsAnyOf` or `satisfiesAnyOf` assertions.
+   - **The rules in this file.**
+3. Report in the terminal. Give a verdict: merge, merge after fixes, or needs a decision. Then give two lists: **Worth doing** (blocking, or cheap and clearly better) and **Skip** (one line each on why). Then give the PR's size in files and lines added and removed.
+
+### Landing it
+
+Do this when asked to do the worth items, or when the request already says merge.
+
+- Push to the contributor's branch so they keep the author credit. Don't open a replacement PR.
+- Resolve conflicts yourself by merging the base branch in. Don't rebase a branch that has other people's commits. Never comment asking the contributor to rebase, merge or fix nits.
+- Run the affected modules' tests before pushing.
+- Report the PR's size before and after your changes.
+- Approve, then enable auto-merge with `gh pr merge <n> --auto --squash`. Don't use `--admin` unless told to.
+- A PR comment says only what you changed and why. If it reverses something a maintainer asked for earlier in the thread, say so and apologise.
+
+Stop and ask only for decisions that belong to the maintainer: a redesign, a breaking change, or which branch to target.
+
 ## Releasing
 
 The release script is at `scripts/release.sh`. It handles version updates, tagging, and pushing.
