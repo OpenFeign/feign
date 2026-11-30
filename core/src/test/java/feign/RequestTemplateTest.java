@@ -586,22 +586,40 @@ public class RequestTemplateTest {
 
   @Test
   void emptyQueryValueIsKept() {
-    RequestTemplate template = new RequestTemplate().keepEmptyQueryValues(true).query("param", "");
+    RequestTemplate template =
+        new RequestTemplate()
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP)
+            .query("param", "");
     assertThat(template.queryLine()).isEqualTo("?param=");
   }
 
   @Test
   void keepingEmptyQueryValuesRestoresDeclaredEmptyValues() {
     RequestTemplate template =
-        new RequestTemplate().uri("/path?param=").decodeSlash(false).keepEmptyQueryValues(true);
+        new RequestTemplate()
+            .uri("/path?param=")
+            .decodeSlash(false)
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP);
     assertThat(template.queryLine()).isEqualTo("?param=");
+  }
+
+  @Test
+  void droppedQueryIsHiddenFromQueries() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.DROP)
+            .query("param", "")
+            .query("other", "value");
+    assertThat(template.queryLine()).isEqualTo("?other=value");
+    assertThat(template.queries())
+        .containsExactly(entry("other", Collections.singletonList("value")));
   }
 
   @Test
   void resolvedEmptyExpressionIsKept() {
     RequestTemplate template =
         new RequestTemplate()
-            .keepEmptyQueryValues(true)
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP)
             .uri("/path?param={param}")
             .resolve(Collections.singletonMap("param", ""));
     assertThat(template.url()).isEqualTo("/path?param=");
@@ -617,7 +635,9 @@ public class RequestTemplateTest {
   @Test
   void queryCollectionKeepsEmptyEntry() {
     RequestTemplate template =
-        new RequestTemplate().keepEmptyQueryValues(true).query("param", Arrays.asList("", "value"));
+        new RequestTemplate()
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP)
+            .query("param", Arrays.asList("", "value"));
     assertThat(template.queryLine()).isEqualTo("?param=&param=value");
   }
 

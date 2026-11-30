@@ -18,6 +18,7 @@ package feign.template;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import feign.CollectionFormat;
+import feign.StandardEmptyQueryValueStrategy;
 import feign.Util;
 import java.util.Arrays;
 import java.util.Collections;
@@ -123,7 +124,7 @@ class QueryTemplateTest {
             Util.UTF_8,
             CollectionFormat.EXPLODED,
             true,
-            true);
+            StandardEmptyQueryValueStrategy.KEEP);
     String expanded = template.expand(Collections.emptyMap());
     assertThat(expanded).isEqualToIgnoringCase("param=");
   }
@@ -140,7 +141,12 @@ class QueryTemplateTest {
   void collectionKeepsEmptyEntry() {
     QueryTemplate template =
         QueryTemplate.create(
-            "param", Arrays.asList("", "value"), Util.UTF_8, CollectionFormat.EXPLODED, true, true);
+            "param",
+            Arrays.asList("", "value"),
+            Util.UTF_8,
+            CollectionFormat.EXPLODED,
+            true,
+            StandardEmptyQueryValueStrategy.KEEP);
     String expanded = template.expand(Collections.emptyMap());
     assertThat(expanded).isEqualToIgnoringCase("param=&param=value");
   }

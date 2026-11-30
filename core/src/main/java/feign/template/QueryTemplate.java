@@ -16,6 +16,8 @@
 package feign.template;
 
 import feign.CollectionFormat;
+import feign.EmptyQueryValueStrategy;
+import feign.StandardEmptyQueryValueStrategy;
 import feign.Util;
 import feign.template.Template.EncodingOptions;
 import feign.template.Template.ExpansionOptions;
@@ -40,7 +42,7 @@ public final class QueryTemplate {
   private final List<String> declaredValues;
   private final Template name;
   private final CollectionFormat collectionFormat;
-  private final boolean keepEmptyValues;
+  private final EmptyQueryValueStrategy emptyValueStrategy;
   private boolean pure = false;
 
   /**
@@ -76,7 +78,8 @@ public final class QueryTemplate {
       Charset charset,
       CollectionFormat collectionFormat,
       boolean decodeSlash) {
-    return create(name, values, charset, collectionFormat, decodeSlash, false);
+    return create(
+        name, values, charset, collectionFormat, decodeSlash, StandardEmptyQueryValueStrategy.BARE);
   }
 
   /**
@@ -87,7 +90,7 @@ public final class QueryTemplate {
    * @param charset for the template.
    * @param collectionFormat to use.
    * @param decodeSlash if slash characters should be decoded
-   * @param keepEmptyValues if empty values render as {@code name=} instead of a bare {@code name}
+   * @param emptyValueStrategy deciding how empty values are rendered
    * @return a QueryTemplate
    */
   public static QueryTemplate create(
@@ -96,7 +99,7 @@ public final class QueryTemplate {
       Charset charset,
       CollectionFormat collectionFormat,
       boolean decodeSlash,
-      boolean keepEmptyValues) {
+      EmptyQueryValueStrategy emptyValueStrategy) {
     if (Util.isBlank(name)) {
       throw new IllegalArgumentException("name is required.");
     }
@@ -111,7 +114,7 @@ public final class QueryTemplate {
             .collect(Collectors.toList());
 
     return new QueryTemplate(
-        name, remaining, charset, collectionFormat, decodeSlash, keepEmptyValues);
+        name, remaining, charset, collectionFormat, decodeSlash, emptyValueStrategy);
   }
 
   /**
@@ -137,7 +140,7 @@ public final class QueryTemplate {
         StandardCharsets.UTF_8,
         collectionFormat,
         decodeSlash,
-        queryTemplate.keepEmptyValues);
+        queryTemplate.emptyValueStrategy);
   }
 
   /**
@@ -153,10 +156,10 @@ public final class QueryTemplate {
       Charset charset,
       CollectionFormat collectionFormat,
       boolean decodeSlash,
-      boolean keepEmptyValues) {
+      EmptyQueryValueStrategy emptyValueStrategy) {
     this.values = new CopyOnWriteArrayList<>();
     this.declaredValues = Collections.unmodifiableList(values);
-    this.keepEmptyValues = keepEmptyValues;
+    this.emptyValueStrategy = emptyValueStrategy;
     this.name =
         new Template(
             name,
@@ -166,12 +169,13 @@ public final class QueryTemplate {
             charset);
     this.collectionFormat = collectionFormat;
 
-    /* parse each value into a template chunk for resolution later */
-    for (String value : values) {
-      if (!keepEmptyValues && Util.isBlank(value)) {
-        continue;
-      }
+    List<String> rendered = values.isEmpty() ? values : emptyValueStrategy.apply(name, values);
+    if (rendered == null) {
+      return;
+    }
 
+    /* parse each value into a template chunk for resolution later */
+    for (String value : rendered) {
       this.values.add(
           new Template(
               value, ExpansionOptions.REQUIRED, EncodingOptions.REQUIRED, !decodeSlash, charset));
@@ -189,12 +193,21 @@ public final class QueryTemplate {
   }
 
   /**
-   * The values as declared, including blank ones that are only rendered when empty values are kept.
+   * The values as declared, before the {@link EmptyQueryValueStrategy} is applied.
    *
    * @return the declared values.
    */
   public List<String> getDeclaredValues() {
     return declaredValues;
+  }
+
+  /**
+   * If the {@link EmptyQueryValueStrategy} removed this parameter.
+   *
+   * @return true if this parameter is not rendered.
+   */
+  public boolean isDropped() {
+    return !this.pure && this.values.isEmpty();
   }
 
   public List<String> getVariables() {

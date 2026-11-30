@@ -32,28 +32,30 @@ import java.util.Map;
 final class RequestTemplateFactoryResolver {
   private final Encoder encoder;
   private final QueryMapEncoder queryMapEncoder;
-  private final boolean keepEmptyQueryValues;
+  private final EmptyQueryValueStrategy emptyQueryValueStrategy;
 
   RequestTemplateFactoryResolver(Encoder encoder, QueryMapEncoder queryMapEncoder) {
-    this(encoder, queryMapEncoder, false);
+    this(encoder, queryMapEncoder, StandardEmptyQueryValueStrategy.BARE);
   }
 
   RequestTemplateFactoryResolver(
-      Encoder encoder, QueryMapEncoder queryMapEncoder, boolean keepEmptyQueryValues) {
+      Encoder encoder,
+      QueryMapEncoder queryMapEncoder,
+      EmptyQueryValueStrategy emptyQueryValueStrategy) {
     this.encoder = checkNotNull(encoder, "encoder");
     this.queryMapEncoder = checkNotNull(queryMapEncoder, "queryMapEncoder");
-    this.keepEmptyQueryValues = keepEmptyQueryValues;
+    this.emptyQueryValueStrategy = emptyQueryValueStrategy;
   }
 
   public RequestTemplate.Factory resolve(Target<?> target, MethodMetadata md) {
     if (!md.formParams().isEmpty() && md.template().bodyTemplate() == null) {
       return new BuildFormEncodedTemplateFromArgs(
-          md, encoder, queryMapEncoder, target, keepEmptyQueryValues);
+          md, encoder, queryMapEncoder, target, emptyQueryValueStrategy);
     } else if (md.bodyIndex() != null || md.alwaysEncodeBody()) {
       return new BuildEncodedTemplateFromArgs(
-          md, encoder, queryMapEncoder, target, keepEmptyQueryValues);
+          md, encoder, queryMapEncoder, target, emptyQueryValueStrategy);
     } else {
-      return new BuildTemplateByResolvingArgs(md, queryMapEncoder, target, keepEmptyQueryValues);
+      return new BuildTemplateByResolvingArgs(md, queryMapEncoder, target, emptyQueryValueStrategy);
     }
   }
 
@@ -69,19 +71,20 @@ final class RequestTemplateFactoryResolver {
 
     BuildTemplateByResolvingArgs(
         MethodMetadata metadata, QueryMapEncoder queryMapEncoder, Target target) {
-      this(metadata, queryMapEncoder, target, false);
+      this(metadata, queryMapEncoder, target, StandardEmptyQueryValueStrategy.BARE);
     }
 
     BuildTemplateByResolvingArgs(
         MethodMetadata metadata,
         QueryMapEncoder queryMapEncoder,
         Target target,
-        boolean keepEmptyQueryValues) {
+        EmptyQueryValueStrategy emptyQueryValueStrategy) {
       this.metadata = metadata;
       this.template =
-          keepEmptyQueryValues
-              ? RequestTemplate.from(metadata.template()).keepEmptyQueryValues(true)
-              : metadata.template();
+          emptyQueryValueStrategy == metadata.template().emptyQueryValueStrategy()
+              ? metadata.template()
+              : RequestTemplate.from(metadata.template())
+                  .emptyQueryValueStrategy(emptyQueryValueStrategy);
       this.target = target;
       this.queryMapEncoder = queryMapEncoder;
       if (metadata.indexToExpander() != null) {
@@ -245,7 +248,7 @@ final class RequestTemplateFactoryResolver {
 
     BuildFormEncodedTemplateFromArgs(
         MethodMetadata metadata, Encoder encoder, QueryMapEncoder queryMapEncoder, Target target) {
-      this(metadata, encoder, queryMapEncoder, target, false);
+      this(metadata, encoder, queryMapEncoder, target, StandardEmptyQueryValueStrategy.BARE);
     }
 
     BuildFormEncodedTemplateFromArgs(
@@ -253,8 +256,8 @@ final class RequestTemplateFactoryResolver {
         Encoder encoder,
         QueryMapEncoder queryMapEncoder,
         Target target,
-        boolean keepEmptyQueryValues) {
-      super(metadata, queryMapEncoder, target, keepEmptyQueryValues);
+        EmptyQueryValueStrategy emptyQueryValueStrategy) {
+      super(metadata, queryMapEncoder, target, emptyQueryValueStrategy);
       this.encoder = encoder;
     }
 
@@ -284,7 +287,7 @@ final class RequestTemplateFactoryResolver {
 
     BuildEncodedTemplateFromArgs(
         MethodMetadata metadata, Encoder encoder, QueryMapEncoder queryMapEncoder, Target target) {
-      this(metadata, encoder, queryMapEncoder, target, false);
+      this(metadata, encoder, queryMapEncoder, target, StandardEmptyQueryValueStrategy.BARE);
     }
 
     BuildEncodedTemplateFromArgs(
@@ -292,8 +295,8 @@ final class RequestTemplateFactoryResolver {
         Encoder encoder,
         QueryMapEncoder queryMapEncoder,
         Target target,
-        boolean keepEmptyQueryValues) {
-      super(metadata, queryMapEncoder, target, keepEmptyQueryValues);
+        EmptyQueryValueStrategy emptyQueryValueStrategy) {
+      super(metadata, queryMapEncoder, target, emptyQueryValueStrategy);
       this.encoder = encoder;
     }
 

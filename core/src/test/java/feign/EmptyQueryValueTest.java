@@ -15,6 +15,8 @@
  */
 package feign;
 
+import static feign.StandardEmptyQueryValueStrategy.DROP;
+import static feign.StandardEmptyQueryValueStrategy.KEEP;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
@@ -76,7 +78,14 @@ class EmptyQueryValueTest {
   private Api keeping() {
     return Feign.builder()
         .client(client)
-        .keepEmptyQueryValues()
+        .emptyQueryValueStrategy(KEEP)
+        .target(Api.class, "http://localhost");
+  }
+
+  private Api dropping() {
+    return Feign.builder()
+        .client(client)
+        .emptyQueryValueStrategy(DROP)
         .target(Api.class, "http://localhost");
   }
 
@@ -144,10 +153,51 @@ class EmptyQueryValueTest {
   }
 
   @Test
+  void literalIsRemovedWhenDropping() {
+    dropping().literal();
+
+    assertThat(client.url).isEqualTo("http://localhost/x");
+  }
+
+  @Test
+  void paramIsRemovedWhenDropping() {
+    dropping().param("");
+
+    assertThat(client.url).isEqualTo("http://localhost/x");
+  }
+
+  @Test
+  void queryMapEntryIsRemovedWhenDropping() {
+    dropping().queryMap(emptyEntry());
+
+    assertThat(client.url).isEqualTo("http://localhost/x?name=alice");
+  }
+
+  @Test
+  void valuelessFlagStaysBareWhenDropping() {
+    dropping().flag();
+
+    assertThat(client.url).isEqualTo("http://localhost/x?flag");
+  }
+
+  @Test
+  void customStrategyDecidesPerParameter() {
+    Feign.builder()
+        .client(client)
+        .emptyQueryValueStrategy(
+            (name, values) ->
+                name.equals("empty") ? KEEP.apply(name, values) : DROP.apply(name, values))
+        .target(Api.class, "http://localhost")
+        .queryMap(emptyEntry());
+
+    assertThat(client.url).isEqualTo("http://localhost/x?name=alice&empty=");
+  }
+
+  @Test
   void interceptorQueryKeepsEqualsWhenEnabled() {
     Feign.builder()
         .client(client)
-        .keepEmptyQueryValues()
+        .emptyQueryValueStrategy(KEEP)
         .requestInterceptor(template -> template.query("added", ""))
         .target(Api.class, "http://localhost")
         .plain();
@@ -159,7 +209,7 @@ class EmptyQueryValueTest {
   void asyncParamKeepsEqualsWhenEnabled() {
     AsyncFeign.builder()
         .client(new AsyncClient.Pseudo<>(client))
-        .keepEmptyQueryValues()
+        .emptyQueryValueStrategy(KEEP)
         .target(AsyncApi.class, "http://localhost")
         .param("")
         .join();
