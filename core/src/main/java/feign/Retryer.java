@@ -18,6 +18,11 @@ package feign;
 /**
  * Cloned for each invocation to {@link Client#execute(Request, feign.Request.Options)}.
  * Implementations may keep state to determine if retry operations should continue or not.
+ *
+ * <p>When a request is retried, the request building chain is re-run: {@link RequestInterceptor}s
+ * are applied again to the same {@link RequestTemplate} instance. Values appended by an interceptor
+ * are therefore carried over from the previous attempt; an interceptor that computes per-attempt
+ * values should clear them first.
  */
 public interface Retryer extends Cloneable {
 

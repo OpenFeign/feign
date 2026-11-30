@@ -51,6 +51,17 @@ package feign;
  */
 public interface RequestInterceptor {
 
-  /** Called for every request. Add data using methods on the supplied {@link RequestTemplate}. */
+  /**
+   * Called for every request. Add data using methods on the supplied {@link RequestTemplate}.
+   *
+   * <p>This method is called again for each retry attempt of the same request, and every attempt
+   * reuses the same {@link RequestTemplate} instance. Methods such as {@link
+   * RequestTemplate#header(String, Iterable)} and {@link RequestTemplate#query(String, Iterable)}
+   * append values, so values added here on a previous attempt are still present and accumulate.
+   * When your interceptor computes per-attempt values, such as a token, timestamp or checksum,
+   * clear the previous value first by passing an empty value, for example {@code
+   * template.header(name, Collections.emptyList())} or {@code template.query(name,
+   * Collections.emptyList())}.
+   */
   void apply(RequestTemplate template);
 }

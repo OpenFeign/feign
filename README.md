@@ -1293,6 +1293,23 @@ public class Example {
 }
 ```
 
+#### Request Interceptors and Retries
+
+When a request is retried, the interceptor runs again on the same `RequestTemplate`, and
+`header`/`query` append values rather than replace them. Values added by an interceptor on the
+failed attempt are still on the template for the next attempt. If your interceptor computes
+per-attempt values, such as a token or checksum, clear the previous value first by passing an
+empty value.
+
+```java
+static class ChecksumInterceptor implements RequestInterceptor {
+  @Override public void apply(RequestTemplate template) {
+    template.header("X-Checksum", Collections.emptyList()); // remove value from previous attempt
+    template.header("X-Checksum", checksumOf(template.body()));
+  }
+}
+```
+
 #### Custom @Param Expansion
 Parameters annotated with `Param` expand based on their `toString`. By
 specifying a custom `Param.Expander`, users can control this behavior,
