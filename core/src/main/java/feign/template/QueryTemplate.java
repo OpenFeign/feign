@@ -23,7 +23,6 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -38,8 +37,10 @@ public final class QueryTemplate {
 
   private static final String UNDEF = "undef";
   private List<Template> values;
+  private final List<String> declaredValues;
   private final Template name;
   private final CollectionFormat collectionFormat;
+  private final boolean keepEmptyValues;
   private boolean pure = false;
 
   /**
@@ -75,6 +76,27 @@ public final class QueryTemplate {
       Charset charset,
       CollectionFormat collectionFormat,
       boolean decodeSlash) {
+    return create(name, values, charset, collectionFormat, decodeSlash, false);
+  }
+
+  /**
+   * Create a new Query Template.
+   *
+   * @param name of the query parameter.
+   * @param values in the template.
+   * @param charset for the template.
+   * @param collectionFormat to use.
+   * @param decodeSlash if slash characters should be decoded
+   * @param keepEmptyValues if empty values render as {@code name=} instead of a bare {@code name}
+   * @return a QueryTemplate
+   */
+  public static QueryTemplate create(
+      String name,
+      Iterable<String> values,
+      Charset charset,
+      CollectionFormat collectionFormat,
+      boolean decodeSlash,
+      boolean keepEmptyValues) {
     if (Util.isBlank(name)) {
       throw new IllegalArgumentException("name is required.");
     }
@@ -83,13 +105,13 @@ public final class QueryTemplate {
       throw new IllegalArgumentException("values are required");
     }
 
-    /* remove null values, empty values are kept and render as name= */
-    Collection<String> remaining =
+    List<String> remaining =
         StreamSupport.stream(values.spliterator(), false)
             .filter(Objects::nonNull)
             .collect(Collectors.toList());
 
-    return new QueryTemplate(name, remaining, charset, collectionFormat, decodeSlash);
+    return new QueryTemplate(
+        name, remaining, charset, collectionFormat, decodeSlash, keepEmptyValues);
   }
 
   /**
@@ -104,7 +126,7 @@ public final class QueryTemplate {
       Iterable<String> values,
       CollectionFormat collectionFormat,
       boolean decodeSlash) {
-    List<String> queryValues = new ArrayList<>(queryTemplate.getValues());
+    List<String> queryValues = new ArrayList<>(queryTemplate.declaredValues);
     queryValues.addAll(
         StreamSupport.stream(values.spliterator(), false)
             .filter(Objects::nonNull)
@@ -114,7 +136,8 @@ public final class QueryTemplate {
         queryValues,
         StandardCharsets.UTF_8,
         collectionFormat,
-        decodeSlash);
+        decodeSlash,
+        queryTemplate.keepEmptyValues);
   }
 
   /**
@@ -126,11 +149,14 @@ public final class QueryTemplate {
    */
   private QueryTemplate(
       String name,
-      Iterable<String> values,
+      List<String> values,
       Charset charset,
       CollectionFormat collectionFormat,
-      boolean decodeSlash) {
+      boolean decodeSlash,
+      boolean keepEmptyValues) {
     this.values = new CopyOnWriteArrayList<>();
+    this.declaredValues = Collections.unmodifiableList(values);
+    this.keepEmptyValues = keepEmptyValues;
     this.name =
         new Template(
             name,
@@ -142,6 +168,10 @@ public final class QueryTemplate {
 
     /* parse each value into a template chunk for resolution later */
     for (String value : values) {
+      if (!keepEmptyValues && Util.isBlank(value)) {
+        continue;
+      }
+
       this.values.add(
           new Template(
               value, ExpansionOptions.REQUIRED, EncodingOptions.REQUIRED, !decodeSlash, charset));
@@ -156,6 +186,15 @@ public final class QueryTemplate {
   public List<String> getValues() {
     return Collections.unmodifiableList(
         this.values.stream().map(Template::toString).collect(Collectors.toList()));
+  }
+
+  /**
+   * The values as declared, including blank ones that are only rendered when empty values are kept.
+   *
+   * @return the declared values.
+   */
+  public List<String> getDeclaredValues() {
+    return declaredValues;
   }
 
   public List<String> getVariables() {

@@ -578,9 +578,33 @@ public class RequestTemplateTest {
   }
 
   @Test
-  void emptyQueryValueIsKept() {
+  void emptyQueryValueRendersBareByDefault() {
     RequestTemplate template = new RequestTemplate().query("param", "");
+    assertThat(template.queryLine()).isEqualTo("?param");
+    assertThat(template.queries()).containsExactly(entry("param", Collections.emptyList()));
+  }
+
+  @Test
+  void emptyQueryValueIsKept() {
+    RequestTemplate template = new RequestTemplate().keepEmptyQueryValues(true).query("param", "");
     assertThat(template.queryLine()).isEqualTo("?param=");
+  }
+
+  @Test
+  void keepingEmptyQueryValuesRestoresDeclaredEmptyValues() {
+    RequestTemplate template =
+        new RequestTemplate().uri("/path?param=").decodeSlash(false).keepEmptyQueryValues(true);
+    assertThat(template.queryLine()).isEqualTo("?param=");
+  }
+
+  @Test
+  void resolvedEmptyExpressionIsKept() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .keepEmptyQueryValues(true)
+            .uri("/path?param={param}")
+            .resolve(Collections.singletonMap("param", ""));
+    assertThat(template.url()).isEqualTo("/path?param=");
   }
 
   @Test
@@ -592,7 +616,8 @@ public class RequestTemplateTest {
 
   @Test
   void queryCollectionKeepsEmptyEntry() {
-    RequestTemplate template = new RequestTemplate().query("param", Arrays.asList("", "value"));
+    RequestTemplate template =
+        new RequestTemplate().keepEmptyQueryValues(true).query("param", Arrays.asList("", "value"));
     assertThat(template.queryLine()).isEqualTo("?param=&param=value");
   }
 

@@ -64,6 +64,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   protected InvocationHandlerFactory invocationHandlerFactory =
       new DefaultInvocationHandlerFactory();
   protected boolean dismiss404;
+  protected boolean keepEmptyQueryValues;
   protected boolean decodeErrorResponses;
   protected ExceptionPropagationPolicy propagationPolicy = NONE;
   protected List<Capability> capabilities = new ArrayList<>();
@@ -241,6 +242,19 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
    */
   public B dismiss404() {
     this.dismiss404 = true;
+    return thisB();
+  }
+
+  /**
+   * Renders empty query values as {@code name=} instead of a bare {@code name}, as described by <a
+   * href="https://datatracker.ietf.org/doc/html/rfc6570#section-3.2.8">RFC 6570</a>. This applies
+   * to {@code @Param} expressions, request line literals such as {@code ?name=}, query maps and
+   * queries added by interceptors. {@code null} values still remove the parameter.
+   *
+   * @since 14.0
+   */
+  public B keepEmptyQueryValues() {
+    this.keepEmptyQueryValues = true;
     return thisB();
   }
 

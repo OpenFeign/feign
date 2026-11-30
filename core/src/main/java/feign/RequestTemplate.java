@@ -64,6 +64,7 @@ public final class RequestTemplate implements Serializable {
   private transient Charset charset = Util.UTF_8;
   private Request.Body body = Request.Body.empty();
   private boolean decodeSlash = true;
+  private boolean keepEmptyQueryValues = false;
   private CollectionFormat collectionFormat = CollectionFormat.EXPLODED;
   private MethodMetadata methodMetadata;
   private Target<?> feignTarget;
@@ -84,6 +85,7 @@ public final class RequestTemplate implements Serializable {
    * @param charset for the request.
    * @param body of the request, may be {@literal null}
    * @param decodeSlash if the request uri should encode slash characters.
+   * @param keepEmptyQueryValues if empty query values render as {@code name=}.
    * @param collectionFormat when expanding collection based variables.
    * @param feignTarget this template is targeted for.
    * @param methodMetadata containing a reference to the method this template is built from.
@@ -97,6 +99,7 @@ public final class RequestTemplate implements Serializable {
       Charset charset,
       Request.Body body,
       boolean decodeSlash,
+      boolean keepEmptyQueryValues,
       CollectionFormat collectionFormat,
       MethodMetadata methodMetadata,
       Target<?> feignTarget) {
@@ -108,6 +111,7 @@ public final class RequestTemplate implements Serializable {
     this.charset = charset;
     this.body = body;
     this.decodeSlash = decodeSlash;
+    this.keepEmptyQueryValues = keepEmptyQueryValues;
     this.collectionFormat =
         (collectionFormat != null) ? collectionFormat : CollectionFormat.EXPLODED;
     this.methodMetadata = methodMetadata;
@@ -131,6 +135,7 @@ public final class RequestTemplate implements Serializable {
             requestTemplate.charset,
             requestTemplate.body,
             requestTemplate.decodeSlash,
+            requestTemplate.keepEmptyQueryValues,
             requestTemplate.collectionFormat,
             requestTemplate.methodMetadata,
             requestTemplate.feignTarget);
@@ -163,6 +168,7 @@ public final class RequestTemplate implements Serializable {
     this.charset = toCopy.charset;
     this.body = toCopy.body;
     this.decodeSlash = toCopy.decodeSlash;
+    this.keepEmptyQueryValues = toCopy.keepEmptyQueryValues;
     this.collectionFormat =
         (toCopy.collectionFormat != null) ? toCopy.collectionFormat : CollectionFormat.EXPLODED;
     this.uriTemplate = toCopy.uriTemplate;
@@ -342,18 +348,41 @@ public final class RequestTemplate implements Serializable {
     this.decodeSlash = decodeSlash;
     this.uriTemplate =
         UriTemplate.create(this.uriTemplate.toString(), !this.decodeSlash, this.charset);
-    if (!this.queries.isEmpty()) {
-      this.queries.replaceAll(
-          (key, queryTemplate) ->
-              QueryTemplate.create(
-                  /* replace the current template with new ones honoring the decode value */
-                  queryTemplate.getName(),
-                  queryTemplate.getValues(),
-                  charset,
-                  collectionFormat,
-                  decodeSlash));
-    }
+    this.rebuildQueries();
     return this;
+  }
+
+  /**
+   * Set whether empty query values render as {@code name=} instead of a bare {@code name}.
+   *
+   * @param keepEmptyQueryValues if empty query values are kept.
+   * @return a RequestTemplate for chaining.
+   */
+  public RequestTemplate keepEmptyQueryValues(boolean keepEmptyQueryValues) {
+    this.keepEmptyQueryValues = keepEmptyQueryValues;
+    this.rebuildQueries();
+    return this;
+  }
+
+  /**
+   * If empty query values render as {@code name=} instead of a bare {@code name}.
+   *
+   * @return true if empty query values are kept, false otherwise.
+   */
+  public boolean keepEmptyQueryValues() {
+    return keepEmptyQueryValues;
+  }
+
+  private void rebuildQueries() {
+    this.queries.replaceAll(
+        (key, queryTemplate) ->
+            QueryTemplate.create(
+                queryTemplate.getName(),
+                queryTemplate.getDeclaredValues(),
+                charset,
+                collectionFormat,
+                decodeSlash,
+                keepEmptyQueryValues));
   }
 
   /**
@@ -686,7 +715,12 @@ public final class RequestTemplate implements Serializable {
         (key, queryTemplate) -> {
           if (queryTemplate == null) {
             return QueryTemplate.create(
-                name, values, this.charset, collectionFormat, this.decodeSlash);
+                name,
+                values,
+                this.charset,
+                collectionFormat,
+                this.decodeSlash,
+                this.keepEmptyQueryValues);
           } else {
             return QueryTemplate.append(queryTemplate, values, collectionFormat, this.decodeSlash);
           }

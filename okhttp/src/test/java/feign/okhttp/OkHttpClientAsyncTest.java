@@ -340,11 +340,11 @@ public class OkHttpClientAsyncTest {
     queryMap.put("name", Arrays.asList("Alice", "Bob"));
     queryMap.put("fooKey", "fooValue");
     queryMap.put("emptyListKey", new ArrayList<>());
-    queryMap.put("emptyStringKey", ""); // an empty string renders as emptyStringKey=
+    queryMap.put("emptyStringKey", ""); // empty values are ignored.
     final CompletableFuture<?> cf = api.queryMap(queryMap);
 
     assertThat(server.takeRequest())
-        .hasPath("/?name=Alice&name=Bob&fooKey=fooValue&emptyStringKey=");
+        .hasPath("/?name=Alice&name=Bob&fooKey=fooValue&emptyStringKey");
 
     checkCFCompletedSoon(cf);
   }

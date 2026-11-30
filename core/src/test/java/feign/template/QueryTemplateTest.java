@@ -107,9 +107,23 @@ class QueryTemplateTest {
   }
 
   @Test
-  void emptyLiteralValueIsKept() {
+  void emptyLiteralValueRendersBareByDefault() {
     QueryTemplate template =
         QueryTemplate.create("param", Collections.singletonList(""), Util.UTF_8);
+    String expanded = template.expand(Collections.emptyMap());
+    assertThat(expanded).isEqualToIgnoringCase("param");
+  }
+
+  @Test
+  void emptyLiteralValueIsKept() {
+    QueryTemplate template =
+        QueryTemplate.create(
+            "param",
+            Collections.singletonList(""),
+            Util.UTF_8,
+            CollectionFormat.EXPLODED,
+            true,
+            true);
     String expanded = template.expand(Collections.emptyMap());
     assertThat(expanded).isEqualToIgnoringCase("param=");
   }
@@ -124,7 +138,9 @@ class QueryTemplateTest {
 
   @Test
   void collectionKeepsEmptyEntry() {
-    QueryTemplate template = QueryTemplate.create("param", Arrays.asList("", "value"), Util.UTF_8);
+    QueryTemplate template =
+        QueryTemplate.create(
+            "param", Arrays.asList("", "value"), Util.UTF_8, CollectionFormat.EXPLODED, true, true);
     String expanded = template.expand(Collections.emptyMap());
     assertThat(expanded).isEqualToIgnoringCase("param=&param=value");
   }
