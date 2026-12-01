@@ -18,34 +18,31 @@ This repo uses [semantic versions](http://semver.org/). Please keep this in mind
 
 1. **Wait for CI**
 
-   This part is controlled by the [CircleCI configuration](.circleci/config.yml), specifically the `deploy` job.  Which
+   This part is controlled by the [release workflow](.github/workflows/release.yml), which
    creates the release artifacts and deploys them to maven central.
 
 ## Credentials
 
 Credentials of various kind are needed for the release process to work. If you notice something
-failing due to unauthorized, you will need to modify the stored values in `Sonatype` [CircleCI Context](https://circleci.com/docs/2.0/contexts/)
-for the OpenFeign organization.
+failing due to unauthorized, you will need to modify the stored values in the repository's [GitHub Actions secrets](https://github.com/OpenFeign/feign/settings/secrets/actions).
 
-`SONATYPE_USER` - the username of the Sonatype account used to upload artifacts.
-`SONATYPE_PASSWORD` - password for the Sonatype account.
+`CENTRAL_TOKEN_USERNAME` - the name of the Maven Central user token used to upload artifacts.
+`CENTRAL_TOKEN_PASSWORD` - the password of the Maven Central user token.
 `GPG_KEY` - the gpg key used to sign the artifacts.
 `GPG_PASSPHRASE` - the passphrase for the gpg key
 
 ### Troubleshooting invalid credentials
 
-If the `deploy` job fails due to invalid credentials, double check the `SONATYPE_USER` and `SONATYPE_PASSWORD`
-variables first and correct them.
+If the `release` job fails due to invalid credentials, double check the `CENTRAL_TOKEN_USERNAME` and
+`CENTRAL_TOKEN_PASSWORD` secrets first and correct them.
 
 ### Troubleshooting GPG issues
 
-If the `deploy` job fails when signing artifacts, the GPG key may have expired or is incorrect.  To update the
-`GPG_KEY`, you must export a valid GPG key to ascii and replace all newline characters with `\n`.  This will
-allow CircleCi to inject the key into the environment in a way where it can be imported again.  Use the following command
-to generate the key file.
+If the `release` job fails when signing artifacts, the GPG key may have expired or is incorrect.  To update
+`GPG_KEY`, export a valid key in ASCII armor or base64 and store it as the secret:
 
 ```shell
-gpg -a --export-secret-keys | cat -e | sed  | sed 's/\$/\\n/g' > gpg_key.asc
+gpg -a --export-secret-keys <key-id> | gh secret set GPG_KEY --repo OpenFeign/feign
 ```
 
 Paste the contents of this file into the `GPG_KEY` variable in the context and try the job again.

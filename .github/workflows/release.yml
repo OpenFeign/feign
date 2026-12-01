@@ -1,0 +1,34 @@
+name: Release
+
+on:
+  push:
+    tags: ["*"]
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  MAVEN_OPTS: -Xmx3200m
+
+jobs:
+  release:
+    if: github.repository == 'OpenFeign/feign'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build
+        with:
+          cache: restore
+      - name: Release to Maven Central
+        uses: ./.github/actions/deploy
+        with:
+          gpg-key: ${{ secrets.GPG_KEY }}
+          central-token-username: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
+          central-token-password: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
+          gpg-passphrase: ${{ secrets.GPG_PASSPHRASE }}
