@@ -133,7 +133,7 @@ runs:
       if: inputs.cache == 'warm-up' && steps.deps.outputs.cache-hit != 'true'
       shell: bash
       run: |
-        ./mvnw -B -Daether.connector.basic.threads=16 -Pjdk28-modules -pl -:feign-benchmark de.qaware.maven:go-offline-maven-plugin:resolve-dependencies
+        ./mvnw -B -Daether.connector.basic.threads=16 -Pjdk28-modules de.qaware.maven:go-offline-maven-plugin:resolve-dependencies
         ./mvnw -B -T 2C -Daether.connector.basic.threads=16 -Pjdk28-modules,quickbuild install
         find ~/.m2/repository/io/github/openfeign -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} +
 
