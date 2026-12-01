@@ -84,6 +84,40 @@ api = HystrixFeign.builder()
                   ...
 ```
 
+### Timeouts
+
+Feign's `Request.Options` only configures the underlying HTTP client's connect and read timeouts;
+it does **not** configure or override Hystrix's command execution timeout (which defaults to 1000 ms).
+If a request takes longer than the Hystrix execution timeout, Hystrix aborts the command with a
+`HystrixRuntimeException` (`timed-out and no fallback available`) even when `Request.Options`
+specifies a larger timeout.
+
+To configure Hystrix timeouts, set `HystrixCommandProperties` through `SetterFactory` (supported on
+both `HystrixFeign.Builder#setterFactory` and `HystrixCapability#setterFactory`):
+
+```java
+SetterFactory setterFactory = (target, method) -> {
+  String groupKey = target.name();
+  String commandKey = Feign.configKey(target.type(), method);
+  return HystrixCommand.Setter
+      .withGroupKey(HystrixCommandGroupKey.Factory.asKey(groupKey))
+      .andCommandKey(HystrixCommandKey.Factory.asKey(commandKey))
+      .andCommandPropertiesDefaults(
+          HystrixCommandProperties.Setter()
+              .withExecutionTimeoutInMilliseconds(5000));
+};
+
+api = HystrixFeign.builder()
+                  .setterFactory(setterFactory)
+                  ...
+```
+
+Alternatively, configure timeouts through [Hystrix / Archaius properties](https://github.com/Netflix/Hystrix/wiki/Configuration)
+either globally (`hystrix.command.default.execution.isolation.thread.timeoutInMilliseconds`) or per
+command key (`hystrix.command.<commandKey>.execution.isolation.thread.timeoutInMilliseconds`), where
+`<commandKey>` defaults to `Feign.configKey(target.type(), method)` (for example,
+`GitHub#contributors(String,String)`).
+
 ### Fallback support
 
 Fallbacks are known values, which you return when there's an error invoking an http method.

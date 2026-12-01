@@ -32,7 +32,10 @@ public final class HystrixCapability implements Capability {
   private SetterFactory setterFactory = new SetterFactory.Default();
   private final Map<Class, Object> fallbacks = new HashMap<>();
 
-  /** Allows you to override hystrix properties such as thread pools and command keys. */
+  /**
+   * Allows you to override hystrix properties such as thread pools, command keys, and command
+   * execution timeouts.
+   */
   public HystrixCapability setterFactory(SetterFactory setterFactory) {
     this.setterFactory = setterFactory;
     return this;
