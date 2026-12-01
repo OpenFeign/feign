@@ -1,0 +1,59 @@
+name: Format suggestions
+
+on:
+  workflow_run:
+    workflows: ["Build"]
+    types: [completed]
+
+permissions:
+  actions: read
+  contents: read
+  pull-requests: write
+
+jobs:
+  suggest:
+    if: github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.conclusion == 'failure'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        id: download
+        continue-on-error: true
+        with:
+          name: format-fix
+          path: ${{ runner.temp }}/format-fix
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - name: Find the pull request that produced the fix
+        id: pr
+        if: steps.download.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          pr=$(tr -dc '0-9' < "$RUNNER_TEMP/format-fix/pr-number")
+          pr_head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .head.sha)
+          if [ "$pr_head" != "$HEAD_SHA" ]; then
+            echo "Pull request #$pr is at $pr_head, not $HEAD_SHA; skipping"
+            exit 0
+          fi
+          echo "number=$pr" >> "$GITHUB_OUTPUT"
+
+      - uses: reviewdog/action-setup@v1
+        if: steps.pr.outputs.number != ''
+
+      - name: Post the fix as review suggestions
+        if: steps.pr.outputs.number != ''
+        env:
+          REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}
+          CI_PULL_REQUEST: ${{ steps.pr.outputs.number }}
+          CI_COMMIT: ${{ github.event.workflow_run.head_sha }}
+          CI_REPO_OWNER: ${{ github.repository_owner }}
+          CI_REPO_NAME: ${{ github.event.repository.name }}
+        run: |
+          env -u GITHUB_ACTIONS reviewdog -name=formatter -f=diff -f.diff.strip=1 \
+            -reporter=github-pr-review -filter-mode=diff_context -fail-level=none \
+            < "$RUNNER_TEMP/format-fix/format.patch"

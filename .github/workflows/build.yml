@@ -60,9 +60,30 @@ jobs:
       - name: Setup build environment
         uses: ./.github/actions/setup-build
       - name: Check Java formatting, pom ordering and license headers
-        run: ./mvnw -ntp -B -o -Pjdk28-modules com.cosium.code:git-code-format-maven-plugin:validate-code-format com.github.ekryd.sortpom:sortpom-maven-plugin:sort com.mycila:license-maven-plugin:check
-      - name: Fail if sorting changed any pom
-        run: scripts/no-git-changes.sh
+        id: check
+        continue-on-error: true
+        run: |
+          ./mvnw -ntp -B -o -Pjdk28-modules com.cosium.code:git-code-format-maven-plugin:validate-code-format com.github.ekryd.sortpom:sortpom-maven-plugin:sort com.mycila:license-maven-plugin:check
+          scripts/no-git-changes.sh
+      - name: Apply the formatters to build the suggested fix
+        if: steps.check.outcome == 'failure'
+        run: |
+          ./mvnw -ntp -B -o -Pjdk28-modules com.cosium.code:git-code-format-maven-plugin:format-code com.github.ekryd.sortpom:sortpom-maven-plugin:sort com.mycila:license-maven-plugin:format
+          mkdir -p format-fix
+          git diff > format-fix/format.patch
+          echo "${{ github.event.pull_request.number }}" > format-fix/pr-number
+          git diff --stat
+      - uses: actions/upload-artifact@v7
+        if: steps.check.outcome == 'failure' && github.event_name == 'pull_request'
+        with:
+          name: format-fix
+          path: format-fix
+          retention-days: 7
+      - name: Fail on formatting problems
+        if: steps.check.outcome == 'failure'
+        run: |
+          echo "::error::Formatting, pom ordering or license headers are off. Apply the suggestions posted on the pull request, or run: ./mvnw git-code-format:format-code sortpom:sort license:format"
+          exit 1
 
   test:
     name: test (${{ matrix.group.name }})
