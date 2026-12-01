@@ -27,7 +27,7 @@ Main compilation follows each module's `main.java.version`, which defaults to
 | `17` | Main code in Java 17 modules |
 | `25` | Test compilation and execution |
 
-Use [.circleci/toolchains.xml](.circleci/toolchains.xml) as a reference. Merge the
+Use the toolchains generated in [.github/actions/setup-build/action.yml](.github/actions/setup-build/action.yml) as a reference. Merge the
 required entries into `~/.m2/toolchains.xml`, replacing each `jdkHome` with your
 installation path. For a macOS `.jdk` bundle, use its `Contents/Home` directory.
 Use `11` for JDK 11, not `1.11`.
@@ -60,7 +60,7 @@ If Maven fails at startup with `Unrecognized option: --sun-misc-unsafe-memory-ac
 check `"$JAVA_HOME/bin/java" -version` and select JDK 25 for the launcher. If it
 reports a missing toolchain, check the requested version key and the corresponding
 `jdkHome`. Changing Feign's Java version properties is not needed for local setup.
-See [.circleci/config.yml](.circleci/config.yml) for CI's JDK setup and verification
+See [.github/actions/setup-build/action.yml](.github/actions/setup-build/action.yml) for CI's JDK setup and verification
 with the optional profile.
 
 ## How to request change

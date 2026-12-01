@@ -3,7 +3,7 @@
 # Feign simplifies the process of writing Java HTTP clients
 
 [![Join the chat at https://gitter.im/OpenFeign/feign](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/OpenFeign/feign?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge)
-[![CircleCI](https://dl.circleci.com/status-badge/img/gh/OpenFeign/feign/tree/master.svg?style=shield)](https://dl.circleci.com/status-badge/redirect/gh/OpenFeign/feign/tree/master)
+[![Build](https://github.com/OpenFeign/feign/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/OpenFeign/feign/actions/workflows/build.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.openfeign/feign-core)](https://central.sonatype.com/artifact/io.github.openfeign/feign-core)
 
 Feign is a Java to HTTP client binder inspired by [Retrofit](https://github.com/square/retrofit), [JAXRS-2.0](https://jax-rs-spec.java.net/nonav/2.0/apidocs/index.html), and [WebSocket](http://www.oracle.com/technetwork/articles/java/jsr356-1937161.html).  Feign's first goal was reducing the complexity of binding [Denominator](https://github.com/Netflix/Denominator) uniformly to HTTP APIs regardless of [ReSTfulness](http://www.slideshare.net/adrianfcole/99problems).
@@ -244,7 +244,32 @@ public void test() {
 ```
 Result
 ```
-http://localhost:8080/test?param=
+http://localhost:8080/test?param
+```
+
+By default an empty value renders as a bare `param`, as it did in 13.x. Use `emptyQueryValueStrategy` on the builder
+to pick another rendering. This applies to `@Param` expressions, request line literals such as `?param=`, `@QueryMap`
+entries and queries added by interceptors. `null` values always remove the parameter.
+
+| Strategy                                | Result                              |
+|-----------------------------------------|-------------------------------------|
+| `StandardEmptyQueryValueStrategy.BARE`  | `http://localhost:8080/test?param`  |
+| `StandardEmptyQueryValueStrategy.KEEP`  | `http://localhost:8080/test?param=` |
+| `StandardEmptyQueryValueStrategy.DROP`  | `http://localhost:8080/test`        |
+
+```java
+DemoClient client = Feign.builder()
+    .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP)
+    .target(DemoClient.class, "http://localhost:8080");
+```
+
+`EmptyQueryValueStrategy` is a functional interface, so a lambda can decide per parameter:
+
+```java
+Feign.builder()
+    .emptyQueryValueStrategy((name, values) -> name.equals("filter")
+        ? StandardEmptyQueryValueStrategy.KEEP.apply(name, values)
+        : StandardEmptyQueryValueStrategy.DROP.apply(name, values));
 ```
 
 *Missing*

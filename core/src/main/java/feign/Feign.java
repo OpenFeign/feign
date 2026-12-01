@@ -236,7 +236,7 @@ public abstract class Feign {
               logger,
               logLevel,
               propagationPolicy,
-              new RequestTemplateFactoryResolver(encoder, queryMapEncoder),
+              new RequestTemplateFactoryResolver(encoder, queryMapEncoder, emptyQueryValueStrategy),
               options);
       return new ReflectiveFeign<>(
           contract, methodHandlerFactory, invocationHandlerFactory, () -> null);
