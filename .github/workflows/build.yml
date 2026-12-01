@@ -1,0 +1,62 @@
+name: Build
+
+on:
+  push:
+    branches: ["master"]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  MAVEN_OPTS: -Xmx3200m
+
+jobs:
+  warm-up:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build
+        with:
+          cache: warm-up
+
+  build:
+    if: ${{ !github.event.pull_request.draft }}
+    needs: warm-up
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build
+      - name: Test
+        run: ./mvnw -ntp -B -o -Pjdk28-modules verify
+      - name: Verify formatting
+        run: scripts/no-git-changes.sh
+
+  deploy-snapshot:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master' && github.repository == 'OpenFeign/feign'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build
+        with:
+          cache: restore
+      - name: Deploy snapshot to Maven Central
+        uses: ./.github/actions/deploy
+        with:
+          gpg-key: ${{ secrets.GPG_KEY }}
+          central-token-username: ${{ secrets.CENTRAL_TOKEN_USERNAME }}
+          central-token-password: ${{ secrets.CENTRAL_TOKEN_PASSWORD }}
+          gpg-passphrase: ${{ secrets.GPG_PASSPHRASE }}
