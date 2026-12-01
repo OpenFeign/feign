@@ -18,12 +18,17 @@ package feign.hystrix;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.netflix.config.ConfigurationManager;
 import com.netflix.hystrix.HystrixCommand;
 import com.netflix.hystrix.HystrixCommandGroupKey;
 import com.netflix.hystrix.HystrixCommandKey;
+import com.netflix.hystrix.HystrixCommandProperties;
 import com.netflix.hystrix.exception.HystrixRuntimeException;
+import feign.Feign;
+import feign.Request;
 import feign.RequestLine;
 import java.io.IOException;
+import java.util.concurrent.TimeUnit;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import org.junit.jupiter.api.AfterEach;
@@ -34,6 +39,11 @@ public class SetterFactoryTest {
   interface TestInterface {
     @RequestLine("POST /")
     String invoke();
+  }
+
+  interface ArchaiusTimeoutInterface {
+    @RequestLine("GET /slow")
+    String slow();
   }
 
   public final MockWebServer server = new MockWebServer();
@@ -58,6 +68,75 @@ public class SetterFactoryTest {
 
     Throwable exception = assertThrows(HystrixRuntimeException.class, () -> api.invoke());
     assertThat(exception.getMessage()).contains("POST / failed and no fallback available.");
+  }
+
+  @Test
+  void requestOptionsDoNotOverrideHystrixCommandTimeout() {
+    server.enqueue(new MockResponse().setBody("ok").setBodyDelay(500, TimeUnit.MILLISECONDS));
+
+    SetterFactory shortHystrixTimeout =
+        (target, method) ->
+            HystrixCommand.Setter.withGroupKey(HystrixCommandGroupKey.Factory.asKey(target.name()))
+                .andCommandKey(HystrixCommandKey.Factory.asKey("short-hystrix-timeout"))
+                .andCommandPropertiesDefaults(
+                    HystrixCommandProperties.Setter().withExecutionTimeoutInMilliseconds(100));
+
+    TestInterface api =
+        HystrixFeign.builder()
+            .options(new Request.Options(5, TimeUnit.SECONDS, 5, TimeUnit.SECONDS, true))
+            .setterFactory(shortHystrixTimeout)
+            .target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    HystrixRuntimeException exception =
+        assertThrows(HystrixRuntimeException.class, () -> api.invoke());
+    assertThat(exception.getFailureType()).isEqualTo(HystrixRuntimeException.FailureType.TIMEOUT);
+    assertThat(exception.getMessage())
+        .contains("short-hystrix-timeout timed-out and no fallback available.");
+  }
+
+  @Test
+  void setterFactoryOverridesDefaultHystrixExecutionTimeout() {
+    server.enqueue(new MockResponse().setBody("ok").setBodyDelay(1200, TimeUnit.MILLISECONDS));
+
+    SetterFactory extendedHystrixTimeout =
+        (target, method) ->
+            HystrixCommand.Setter.withGroupKey(HystrixCommandGroupKey.Factory.asKey(target.name()))
+                .andCommandKey(HystrixCommandKey.Factory.asKey("extended-hystrix-timeout"))
+                .andCommandPropertiesDefaults(
+                    HystrixCommandProperties.Setter().withExecutionTimeoutInMilliseconds(3000));
+
+    TestInterface api =
+        HystrixFeign.builder()
+            .setterFactory(extendedHystrixTimeout)
+            .target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    assertThat(api.invoke()).isEqualTo("ok");
+  }
+
+  @Test
+  void archaiusPropertyOverridesHystrixExecutionTimeoutForDefaultCommandKey() throws Exception {
+    server.enqueue(new MockResponse().setBody("ok").setBodyDelay(500, TimeUnit.MILLISECONDS));
+
+    String commandKey =
+        Feign.configKey(
+            ArchaiusTimeoutInterface.class, ArchaiusTimeoutInterface.class.getMethod("slow"));
+    String propertyKey =
+        "hystrix.command." + commandKey + ".execution.isolation.thread.timeoutInMilliseconds";
+    ConfigurationManager.getConfigInstance().setProperty(propertyKey, 100);
+    try {
+      ArchaiusTimeoutInterface api =
+          HystrixFeign.builder()
+              .options(new Request.Options(5, TimeUnit.SECONDS, 5, TimeUnit.SECONDS, true))
+              .target(ArchaiusTimeoutInterface.class, "http://localhost:" + server.getPort());
+
+      HystrixRuntimeException exception =
+          assertThrows(HystrixRuntimeException.class, () -> api.slow());
+      assertThat(exception.getFailureType()).isEqualTo(HystrixRuntimeException.FailureType.TIMEOUT);
+      assertThat(exception.getMessage())
+          .contains(commandKey + " timed-out and no fallback available.");
+    } finally {
+      ConfigurationManager.getConfigInstance().clearProperty(propertyKey);
+    }
   }
 
   @AfterEach
