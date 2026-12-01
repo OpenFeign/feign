@@ -254,12 +254,12 @@ public final class ApacheHttpClient implements Client {
 
       @Override
       public void close() throws IOException {
-        EntityUtils.consume(entity);
         try {
           EntityUtils.consume(entity);
         } finally {
-          if (httpResponse instanceof CloseableHttpResponse)
+          if (httpResponse instanceof CloseableHttpResponse) {
             ((CloseableHttpResponse) httpResponse).close();
+          }
         }
       }
     };
