@@ -20,4 +20,5 @@ import feign.jaxrs3.JAXRS3Contract;
 /**
  * @deprecated use {@link JAXRS3Contract} instead
  */
+@Deprecated
 public class JakartaContract extends JAXRS3Contract {}

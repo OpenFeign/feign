@@ -15,6 +15,7 @@ permissions:
 
 env:
   MAVEN_OPTS: -Xmx3200m
+  SKIP_FORMAT_CHECKS: -Dgcf.skip -Dsort.skip -Dlicense.skip
 
 jobs:
   warm-up:
@@ -28,19 +29,101 @@ jobs:
         with:
           cache: warm-up
 
-  build:
+  plan:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Split modules into the groups listed in .github/test-groups plus a catch-all
+        id: plan
+        run: |
+          leaves() {
+            local dir=$1 m children
+            children=$(sed -n 's|.*<module>\(.*\)</module>.*|\1|p' "$dir/pom.xml")
+            if [ -z "$children" ]; then echo "${dir#./}"; return; fi
+            for m in $children; do leaves "$dir/$m"; done
+          }
+          named=$(awk '{print $2}' .github/test-groups | tr ',' '\n')
+          rest=$(leaves . | grep -vxF -f <(echo "$named") | paste -sd,)
+          matrix=$(awk -v rest="$rest" '{printf "{\"name\":\"%s\",\"projects\":\"%s\"},", $1, $2} END {printf "{\"name\":\"rest\",\"projects\":\"%s\"}", rest}' .github/test-groups)
+          echo "matrix=[$matrix]" >> "$GITHUB_OUTPUT"
+
+  format:
     if: ${{ !github.event.pull_request.draft }}
     needs: warm-up
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    permissions:
+      contents: read
+      pull-requests: write
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Setup build environment
         uses: ./.github/actions/setup-build
-      - name: Test
-        run: ./mvnw -ntp -B -o -Pjdk28-modules verify
-      - name: Verify formatting
-        run: scripts/no-git-changes.sh
+      - name: Check Java formatting, pom ordering, license headers and the Maven wrapper
+        id: check
+        continue-on-error: true
+        run: |
+          ./mvnw -ntp -B -o -Pjdk28-modules com.cosium.code:git-code-format-maven-plugin:validate-code-format com.github.ekryd.sortpom:sortpom-maven-plugin:sort com.mycila:license-maven-plugin:check
+          ./mvnw -ntp -B -N wrapper:wrapper
+          scripts/no-git-changes.sh
+      - name: Apply the formatters to build the suggested fix
+        if: steps.check.outcome == 'failure'
+        run: |
+          ./mvnw -ntp -B -o -Pjdk28-modules com.cosium.code:git-code-format-maven-plugin:format-code com.github.ekryd.sortpom:sortpom-maven-plugin:sort com.mycila:license-maven-plugin:format
+          ./mvnw -ntp -B -N wrapper:wrapper
+          mkdir -p format-fix
+          git diff > format-fix/format.patch
+          echo "${{ github.event.pull_request.number }}" > format-fix/pr-number
+          git diff --stat
+      - uses: actions/upload-artifact@v7
+        if: steps.check.outcome == 'failure' && github.event_name == 'pull_request'
+        with:
+          name: format-fix
+          path: format-fix
+          retention-days: 7
+      - name: Suggest the fix on pull requests from this repository
+        if: steps.check.outcome == 'failure' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: reviewdog/action-suggester@v1
+        with:
+          tool_name: formatter
+          filter_mode: diff_context
+          fail_level: none
+      - name: Fail on formatting problems
+        if: steps.check.outcome == 'failure'
+        run: |
+          echo "::error::Formatting, pom ordering or license headers are off. Apply the suggestions posted on the pull request, or run: ./mvnw git-code-format:format-code sortpom:sort license:format && ./mvnw -N wrapper:wrapper"
+          exit 1
+
+  test:
+    name: test (${{ matrix.group.name }})
+    if: ${{ !github.event.pull_request.draft }}
+    needs: [plan, warm-up]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build
+      - name: Install upstream modules, core included, without running their tests
+        if: matrix.group.name != 'core'
+        run: ./mvnw -ntp -B -o -Pjdk28-modules,quickbuild -T 1C -pl '${{ matrix.group.projects }}' -am install
+      - name: Test ${{ matrix.group.projects }}
+        run: ./mvnw -ntp -B -Pjdk28-modules -T 1C -pl '${{ matrix.group.projects }}' verify $SKIP_FORMAT_CHECKS
+
+  build:
+    if: ${{ always() && !github.event.pull_request.draft }}
+    needs: [format, plan, test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require formatting and every test group to pass
+        run: test "${{ needs.format.result }}" = success && test "${{ needs.plan.result }}" = success && test "${{ needs.test.result }}" = success
 
   deploy-snapshot:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master' && github.repository == 'OpenFeign/feign'

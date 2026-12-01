@@ -36,7 +36,7 @@
 
   <properties>
     <vertx.version>5.0.4</vertx.version>
-    <slf4j-log4j12.version>2.0.20</slf4j-log4j12.version>
+    <slf4j-reload4j.version>2.0.20</slf4j-reload4j.version>
     <wiremock.version>3.0.1</wiremock.version>
   </properties>
 
@@ -58,13 +58,13 @@
 
       <dependency>
         <groupId>org.slf4j</groupId>
-        <artifactId>slf4j-log4j12</artifactId>
-        <version>${slf4j-log4j12.version}</version>
+        <artifactId>slf4j-reload4j</artifactId>
+        <version>${slf4j-reload4j.version}</version>
       </dependency>
 
       <dependency>
-        <groupId>com.github.tomakehurst</groupId>
-        <artifactId>wiremock-jre8</artifactId>
+        <groupId>org.wiremock</groupId>
+        <artifactId>wiremock</artifactId>
         <version>${wiremock.version}</version>
       </dependency>
     </dependencies>

@@ -81,14 +81,14 @@ Feign is a declarative HTTP client library with a modular design:
 
 ### Java Version Support
 - Source/target: Java 8 (for `src/main`)
-- Tests: Java 21 (for `src/test`)
+- Tests: Java 25 (for `src/test`)
 - Maintains backwards compatibility with Java 8 in main codebase
 
 ### Updating Java Version for a Module
 When a module's dependencies require a newer Java version (e.g., due to dependency upgrades), you need to override the Java version in that module's `pom.xml`:
 
 1. Add a `<properties>` section to the module's `pom.xml` (or update existing one)
-2. Set `<main.java.version>` to the required version (11, 17, 21, etc.)
+2. Set `<main.java.version>` to the required version (11 or 17)
 
 Example:
 ```xml
