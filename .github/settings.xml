@@ -27,6 +27,9 @@
   <servers>
     <server>
       <id>central</id>
+      <repositoryOrigins>
+        <repositoryOrigin>https://central.sonatype.com</repositoryOrigin>
+      </repositoryOrigins>
       <username>${env.CENTRAL_TOKEN_USERNAME}</username>
       <password>${env.CENTRAL_TOKEN_PASSWORD}</password>
     </server>
