@@ -878,6 +878,12 @@
               <repositoryType>MAIN</repositoryType>
             </DynamicDependency>
             <DynamicDependency>
+              <groupId>org.junit.platform</groupId>
+              <artifactId>junit-platform-launcher</artifactId>
+              <version>${junit5.version}</version>
+              <repositoryType>MAIN</repositoryType>
+            </DynamicDependency>
+            <DynamicDependency>
               <groupId>org.codehaus.mojo.signature</groupId>
               <artifactId>java18</artifactId>
               <version>${java18-signature.version}</version>

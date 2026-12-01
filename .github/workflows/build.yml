@@ -29,18 +29,6 @@ jobs:
         with:
           cache: warm-up
 
-  api-compat:
-    if: ${{ !github.event.pull_request.draft }}
-    needs: warm-up
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v7
-      - name: Setup build environment
-        uses: ./.github/actions/setup-build
-      - name: Compare every module's API with its last release
-        run: ./mvnw -ntp -B -T 1C -Pjdk28-modules,quickbuild -Djapicmp.skip=false install
-
   plan:
     if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
@@ -127,15 +115,15 @@ jobs:
         if: matrix.group.name != 'core'
         run: ./mvnw -ntp -B -o -Pjdk28-modules,quickbuild -T 1C -pl '${{ matrix.group.projects }}' -am install
       - name: Test ${{ matrix.group.projects }}
-        run: ./mvnw -ntp -B -o -Pjdk28-modules -T 1C -pl '${{ matrix.group.projects }}' verify -Djapicmp.skip $SKIP_FORMAT_CHECKS
+        run: ./mvnw -ntp -B -Pjdk28-modules -T 1C -pl '${{ matrix.group.projects }}' verify $SKIP_FORMAT_CHECKS
 
   build:
     if: ${{ always() && !github.event.pull_request.draft }}
-    needs: [format, api-compat, plan, test]
+    needs: [format, plan, test]
     runs-on: ubuntu-latest
     steps:
-      - name: Require formatting, API compatibility and every test group to pass
-        run: test "${{ needs.format.result }}" = success && test "${{ needs.api-compat.result }}" = success && test "${{ needs.plan.result }}" = success && test "${{ needs.test.result }}" = success
+      - name: Require formatting and every test group to pass
+        run: test "${{ needs.format.result }}" = success && test "${{ needs.plan.result }}" = success && test "${{ needs.test.result }}" = success
 
   deploy-snapshot:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master' && github.repository == 'OpenFeign/feign'

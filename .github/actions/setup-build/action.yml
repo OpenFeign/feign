@@ -98,6 +98,7 @@ runs:
           </toolchain>
         </toolchains>
         EOF
+        cp .github/settings.xml ~/.m2/settings.xml
 
     - name: Restore Maven wrapper distribution
       id: wrapper
