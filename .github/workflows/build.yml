@@ -111,8 +111,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Setup build environment
         uses: ./.github/actions/setup-build
-      - name: Install upstream modules, core included, without running their tests
-        if: matrix.group.name != 'core'
+      - name: Install the group and its upstream modules without running tests
         run: ./mvnw -ntp -B -o -Pjdk28-modules,quickbuild -T 1C -pl '${{ matrix.group.projects }}' -am install
       - name: Test ${{ matrix.group.projects }}
         run: ./mvnw -ntp -B -Pjdk28-modules -T 1C -pl '${{ matrix.group.projects }}' verify $SKIP_FORMAT_CHECKS
