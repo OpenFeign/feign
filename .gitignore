@@ -74,5 +74,4 @@ atlassian-ide-plugin.xml
 # maven-release-plugin
 release.properties
 pom.xml.releaseBackup
-.mvn/.develocity/develocity-workspace-id
 .sdkmanrc
