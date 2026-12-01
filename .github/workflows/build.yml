@@ -54,21 +54,26 @@ jobs:
     if: ${{ !github.event.pull_request.draft }}
     needs: warm-up
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Setup build environment
         uses: ./.github/actions/setup-build
-      - name: Check Java formatting, pom ordering and license headers
+      - name: Check Java formatting, pom ordering, license headers and the Maven wrapper
         id: check
         continue-on-error: true
         run: |
           ./mvnw -ntp -B -o -Pjdk28-modules com.cosium.code:git-code-format-maven-plugin:validate-code-format com.github.ekryd.sortpom:sortpom-maven-plugin:sort com.mycila:license-maven-plugin:check
+          ./mvnw -ntp -B -N wrapper:wrapper
           scripts/no-git-changes.sh
       - name: Apply the formatters to build the suggested fix
         if: steps.check.outcome == 'failure'
         run: |
           ./mvnw -ntp -B -o -Pjdk28-modules com.cosium.code:git-code-format-maven-plugin:format-code com.github.ekryd.sortpom:sortpom-maven-plugin:sort com.mycila:license-maven-plugin:format
+          ./mvnw -ntp -B -N wrapper:wrapper
           mkdir -p format-fix
           git diff > format-fix/format.patch
           echo "${{ github.event.pull_request.number }}" > format-fix/pr-number
@@ -79,10 +84,17 @@ jobs:
           name: format-fix
           path: format-fix
           retention-days: 7
+      - name: Suggest the fix on pull requests from this repository
+        if: steps.check.outcome == 'failure' && github.event.pull_request.head.repo.full_name == github.repository
+        uses: reviewdog/action-suggester@v1
+        with:
+          tool_name: formatter
+          filter_mode: diff_context
+          fail_level: none
       - name: Fail on formatting problems
         if: steps.check.outcome == 'failure'
         run: |
-          echo "::error::Formatting, pom ordering or license headers are off. Apply the suggestions posted on the pull request, or run: ./mvnw git-code-format:format-code sortpom:sort license:format"
+          echo "::error::Formatting, pom ordering or license headers are off. Apply the suggestions posted on the pull request, or run: ./mvnw git-code-format:format-code sortpom:sort license:format && ./mvnw -N wrapper:wrapper"
           exit 1
 
   test:
@@ -101,9 +113,9 @@ jobs:
         uses: ./.github/actions/setup-build
       - name: Install upstream modules, core included, without running their tests
         if: matrix.group.name != 'core'
-        run: ./mvnw -ntp -B -o -Pjdk28-modules -pl '${{ matrix.group.projects }}' -am install -DskipTests $SKIP_FORMAT_CHECKS
+        run: ./mvnw -ntp -B -o -Pjdk28-modules -T 1C -pl '${{ matrix.group.projects }}' -am install -DskipTests $SKIP_FORMAT_CHECKS
       - name: Test ${{ matrix.group.projects }}
-        run: ./mvnw -ntp -B -o -Pjdk28-modules -pl '${{ matrix.group.projects }}' verify $SKIP_FORMAT_CHECKS
+        run: ./mvnw -ntp -B -o -Pjdk28-modules -T 1C -pl '${{ matrix.group.projects }}' verify $SKIP_FORMAT_CHECKS
 
   build:
     if: ${{ always() && !github.event.pull_request.draft }}
