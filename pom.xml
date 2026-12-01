@@ -214,7 +214,6 @@
     <rewrite-maven-plugin.version>6.46.1</rewrite-maven-plugin.version>
     <rewrite-testing-frameworks.version>3.44.0</rewrite-testing-frameworks.version>
     <rewrite-migrate-java.version>3.42.1</rewrite-migrate-java.version>
-    <japicmp.breakBuild>true</japicmp.breakBuild>
     <japicmp-maven-plugin.version>0.28.0</japicmp-maven-plugin.version>
     <java18-signature.version>1.0</java18-signature.version>
 
@@ -1002,9 +1001,9 @@
           <parameter>
             <ignoreMissingOldVersion>true</ignoreMissingOldVersion>
             <onlyModified>true</onlyModified>
-            <breakBuildOnBinaryIncompatibleModifications>${japicmp.breakBuild}</breakBuildOnBinaryIncompatibleModifications>
-            <breakBuildOnSourceIncompatibleModifications>${japicmp.breakBuild}</breakBuildOnSourceIncompatibleModifications>
-            <breakBuildBasedOnSemanticVersioning>${japicmp.breakBuild}</breakBuildBasedOnSemanticVersioning>
+            <breakBuildOnBinaryIncompatibleModifications>true</breakBuildOnBinaryIncompatibleModifications>
+            <breakBuildOnSourceIncompatibleModifications>true</breakBuildOnSourceIncompatibleModifications>
+            <breakBuildBasedOnSemanticVersioning>true</breakBuildBasedOnSemanticVersioning>
             <ignoreMissingClasses>true</ignoreMissingClasses>
             <excludeModules>
               <excludeModule>feign-example-.*</excludeModule>
