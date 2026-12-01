@@ -1,0 +1,11 @@
+core core
+vertx vertx/feign-vertx
+vertx4 vertx/feign-vertx4-test
+vertx5 vertx/feign-vertx5-test
+java11 java11
+kotlin kotlin,webflux,example-github-with-coroutine
+form form,form-spring,example-wikipedia-with-springboot
+graphql graphql,graphql-apt,apt-test-generator
+jaxrs jaxrs,jaxrs2,jaxrs3,jaxrs4,jakarta,hc5,httpclient
+codecs gson,jackson,jackson3,jackson-jaxb,jackson-jr,jaxb,jaxb-jakarta,soap,soap-jakarta,sax,json,moshi,fastjson2
+metrics micrometer,dropwizard-metrics4,dropwizard-metrics5,mock,hystrix,reactive

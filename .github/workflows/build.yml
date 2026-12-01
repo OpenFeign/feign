@@ -28,19 +28,77 @@ jobs:
         with:
           cache: warm-up
 
-  build:
+  plan:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Split modules into the groups listed in .github/test-groups plus a catch-all
+        id: plan
+        run: |
+          leaves() {
+            local dir=$1 m children
+            children=$(sed -n 's|.*<module>\(.*\)</module>.*|\1|p' "$dir/pom.xml")
+            if [ -z "$children" ]; then echo "${dir#./}"; return; fi
+            for m in $children; do leaves "$dir/$m"; done
+          }
+          named=$(awk '{print $2}' .github/test-groups | tr ',' '\n')
+          rest=$(leaves . | grep -vxF -f <(echo "$named") | paste -sd,)
+          matrix=$(awk -v rest="$rest" '{printf "{\"name\":\"%s\",\"projects\":\"%s\"},", $1, $2} END {printf "{\"name\":\"rest\",\"projects\":\"%s\"}", rest}' .github/test-groups)
+          echo "matrix=[$matrix]" >> "$GITHUB_OUTPUT"
+
+  core:
     if: ${{ !github.event.pull_request.draft }}
     needs: warm-up
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
       - name: Setup build environment
         uses: ./.github/actions/setup-build
-      - name: Test
-        run: ./mvnw -ntp -B -o -Pjdk28-modules -T 8 verify
+      - name: Install core without running its tests
+        run: ./mvnw -ntp -B -o -Pjdk28-modules -pl core -am install -DskipTests
+      - uses: actions/upload-artifact@v7
+        with:
+          name: feign-core
+          path: ~/.m2/repository/io/github/openfeign
+          retention-days: 1
+
+  test:
+    name: test (${{ matrix.group.name }})
+    if: ${{ !github.event.pull_request.draft }}
+    needs: [plan, core]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup build environment
+        uses: ./.github/actions/setup-build
+      - uses: actions/download-artifact@v8
+        with:
+          name: feign-core
+          path: ~/.m2/repository/io/github/openfeign
+      - name: Install upstream modules without running their tests
+        if: matrix.group.name != 'core'
+        run: ./mvnw -ntp -B -o -Pjdk28-modules -pl '${{ matrix.group.projects }},!core' -am install -DskipTests
+      - name: Test ${{ matrix.group.projects }}
+        run: ./mvnw -ntp -B -o -Pjdk28-modules -pl '${{ matrix.group.projects }}' verify
       - name: Verify formatting
         run: scripts/no-git-changes.sh
+
+  build:
+    if: ${{ always() && !github.event.pull_request.draft }}
+    needs: [plan, core, test]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every test group to pass
+        run: test "${{ needs.plan.result }}" = success && test "${{ needs.core.result }}" = success && test "${{ needs.test.result }}" = success
 
   deploy-snapshot:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master' && github.repository == 'OpenFeign/feign'
