@@ -25,7 +25,10 @@ import feign.codec.PredicatedDecoder;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.Reader;
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.lang.reflect.WildcardType;
+import java.util.Arrays;
 import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -59,9 +62,9 @@ public class JsonDecoder implements Decoder, PredicatedDecoder, feign.codec.Json
   @Override
   public Object decode(Response response, Type type) throws IOException, DecodeException {
     if (response.status() == 404 || response.status() == 204)
-      if (Map.class.equals(type)) return null;
-      else if (JSONObject.class.isAssignableFrom((Class<?>) type)) return new JSONObject();
-      else if (JSONArray.class.isAssignableFrom((Class<?>) type)) return new JSONArray();
+      if (isMap(type)) return null;
+      else if (isSubtypeOf(type, JSONObject.class)) return new JSONObject();
+      else if (isSubtypeOf(type, JSONArray.class)) return new JSONArray();
       else if (String.class.equals(type)) return null;
       else
         throw new DecodeException(
@@ -89,14 +92,40 @@ public class JsonDecoder implements Decoder, PredicatedDecoder, feign.codec.Json
   private Object decodeBody(Response response, Type type, Reader reader) throws IOException {
     if (String.class.equals(type)) return Util.toString(reader);
     JSONTokener tokenizer = new JSONTokener(reader);
-    if (Map.class.equals(type)) return new JSONObject(tokenizer).toMap();
-    else if (JSONObject.class.isAssignableFrom((Class<?>) type)) return new JSONObject(tokenizer);
-    else if (JSONArray.class.isAssignableFrom((Class<?>) type)) return new JSONArray(tokenizer);
+    if (isMap(type)) return new JSONObject(tokenizer).toMap();
+    else if (isSubtypeOf(type, JSONObject.class)) return new JSONObject(tokenizer);
+    else if (isSubtypeOf(type, JSONArray.class)) return new JSONArray(tokenizer);
     else
       throw new DecodeException(
           response.status(),
           format("%s is not a type supported by this decoder.", type),
           response.request());
+  }
+
+  /**
+   * Whether {@code type} is a {@link Map} that {@link JSONObject#toMap()} can produce: a raw {@code
+   * Map}, {@code Map<String, Object>} or a wildcard variant like {@code Map<String, ?>}.
+   */
+  private static boolean isMap(Type type) {
+    if (Map.class.equals(type)) return true;
+    if (!(type instanceof ParameterizedType)) return false;
+    ParameterizedType parameterized = (ParameterizedType) type;
+    Type[] arguments = parameterized.getActualTypeArguments();
+    return Map.class.equals(parameterized.getRawType())
+        && (String.class.equals(arguments[0]) || acceptsAnyValue(arguments[0]))
+        && acceptsAnyValue(arguments[1]);
+  }
+
+  private static boolean acceptsAnyValue(Type type) {
+    if (Object.class.equals(type)) return true;
+    if (!(type instanceof WildcardType)) return false;
+    WildcardType wildcard = (WildcardType) type;
+    return wildcard.getLowerBounds().length == 0
+        && Arrays.equals(wildcard.getUpperBounds(), new Type[] {Object.class});
+  }
+
+  private static boolean isSubtypeOf(Type type, Class<?> superclass) {
+    return type instanceof Class && superclass.isAssignableFrom((Class<?>) type);
   }
 
   @Override

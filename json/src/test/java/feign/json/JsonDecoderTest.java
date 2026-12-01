@@ -26,9 +26,12 @@ import feign.Request;
 import feign.Response;
 import feign.codec.DecodeException;
 import java.io.IOException;
+import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -271,6 +274,85 @@ class JsonDecoderTest {
             .build();
     assertThat(jsonObject.similar(new JsonDecoder().decode(response, ExtendedJSONObject.class)))
         .isTrue();
+  }
+
+  @Test
+  void decodesParameterizedMap() throws Exception {
+    String json = "{\"a\":\"b\",\"c\":1}";
+    Response response =
+        Response.builder()
+            .status(200)
+            .reason("OK")
+            .headers(Collections.emptyMap())
+            .body(json, UTF_8)
+            .request(request)
+            .build();
+    assertThat(new JsonDecoder().decode(response, genericType("stringObjectMap")))
+        .isEqualTo(jsonObject.toMap());
+    assertThat(new JsonDecoder().decode(response, genericType("wildcardMap")))
+        .isEqualTo(jsonObject.toMap());
+  }
+
+  @Test
+  void notFoundDecodesParameterizedMapToNull() throws Exception {
+    Response response =
+        Response.builder()
+            .status(404)
+            .reason("Not found")
+            .headers(Collections.emptyMap())
+            .request(request)
+            .build();
+    assertThat(new JsonDecoder().decode(response, genericType("stringObjectMap"))).isNull();
+  }
+
+  @Test
+  void unsupportedParameterizedTypeThrowsDecodeException() throws Exception {
+    Type listType = genericType("stringList");
+    Response response =
+        Response.builder()
+            .status(200)
+            .reason("OK")
+            .headers(Collections.emptyMap())
+            .body("[\"a\"]", UTF_8)
+            .request(request)
+            .build();
+    Exception exception =
+        assertThrows(DecodeException.class, () -> new JsonDecoder().decode(response, listType));
+    assertThat(exception.getMessage())
+        .isEqualTo("java.util.List<java.lang.String> is not a type supported by this decoder.");
+
+    Response notFound =
+        Response.builder()
+            .status(404)
+            .reason("Not found")
+            .headers(Collections.emptyMap())
+            .request(request)
+            .build();
+    assertThrows(DecodeException.class, () -> new JsonDecoder().decode(notFound, listType));
+  }
+
+  @Test
+  void mapWithNonObjectValuesIsNotSupported() throws Exception {
+    Response response =
+        Response.builder()
+            .status(200)
+            .reason("OK")
+            .headers(Collections.emptyMap())
+            .body("{\"a\":\"b\"}", UTF_8)
+            .request(request)
+            .build();
+    assertThrows(
+        DecodeException.class,
+        () -> new JsonDecoder().decode(response, genericType("stringIntegerMap")));
+  }
+
+  private static Map<String, Object> stringObjectMap;
+  private static Map<String, ?> wildcardMap;
+  private static Map<String, Integer> stringIntegerMap;
+  private static List<String> stringList;
+
+  private static Type genericType(String fieldName) throws NoSuchFieldException {
+    return JsonDecoderTest.class.getDeclaredField(fieldName).getGenericType();
   }
 
   static class ExtendedJSONArray extends JSONArray {}
