@@ -69,7 +69,7 @@ public class LoadBalancingTargetTest {
 
   @Test
   void loadBalancingTargetPath() throws InterruptedException {
-    String name = "LoadBalancingTargetTest-loadBalancingDefaultPolicyRoundRobin";
+    String name = "LoadBalancingTargetTest-loadBalancingTargetPath";
     String serverListKey = name + ".ribbon.listOfServers";
 
     server1.enqueue(new MockResponse().setBody("success!"));
@@ -101,6 +101,7 @@ public class LoadBalancingTargetTest {
 
   @AfterEach
   void afterEachTest() throws IOException {
+    server1.close();
     server2.close();
   }
 }

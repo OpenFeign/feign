@@ -28,63 +28,19 @@ jobs:
         with:
           cache: warm-up
 
-  install:
+  build:
     if: ${{ !github.event.pull_request.draft }}
     needs: warm-up
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - name: Setup build environment
         uses: ./.github/actions/setup-build
-      - name: Install all modules without running tests
-        run: ./mvnw -ntp -B -o -Pjdk28-modules install -DskipTests
+      - name: Test
+        run: ./mvnw -ntp -B -o -Pjdk28-modules -T 8 verify
       - name: Verify formatting
         run: scripts/no-git-changes.sh
-      - uses: actions/upload-artifact@v7
-        with:
-          name: feign-snapshots
-          path: ~/.m2/repository/io/github/openfeign
-          retention-days: 1
-
-  test:
-    if: ${{ !github.event.pull_request.draft }}
-    needs: install
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        group: [clients, vertx, codegen, rest]
-    env:
-      GROUP_CLIENTS: core,ribbon,java11,kotlin
-      GROUP_VERTX: vertx/feign-vertx,vertx/feign-vertx4-test,vertx/feign-vertx5-test,webflux
-      GROUP_CODEGEN: graphql,graphql-apt,apt-test-generator,form,form-spring,example-wikipedia-with-springboot,jackson3
-    steps:
-      - uses: actions/checkout@v7
-      - name: Setup build environment
-        uses: ./.github/actions/setup-build
-      - uses: actions/download-artifact@v8
-        with:
-          name: feign-snapshots
-          path: ~/.m2/repository/io/github/openfeign
-      - name: Test ${{ matrix.group }}
-        run: |
-          if [ "${{ matrix.group }}" = rest ]; then
-            projects=$(echo "$GROUP_CLIENTS,$GROUP_VERTX,$GROUP_CODEGEN" | sed 's/[^,]*/!&/g')
-          else
-            group_var="GROUP_$(echo "${{ matrix.group }}" | tr a-z A-Z)"
-            projects=${!group_var}
-          fi
-          ./mvnw -ntp -B -o -Pjdk28-modules -pl "$projects" verify
-
-  build:
-    if: ${{ always() && !github.event.pull_request.draft }}
-    needs: [install, test]
-    runs-on: ubuntu-latest
-    steps:
-      - name: Require install and every test group to pass
-        run: test "${{ needs.install.result }}" = success && test "${{ needs.test.result }}" = success
 
   deploy-snapshot:
     if: github.event_name == 'push' && github.ref == 'refs/heads/master' && github.repository == 'OpenFeign/feign'
