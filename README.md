@@ -1253,6 +1253,9 @@ public class Example {
 }
 ```
 
+> **A Note on Response Rebuffering**:
+> At `Logger.Level.HEADERS` and `Logger.Level.FULL`, Feign's `Logger.logAndRebufferResponse` reads the entire response body into memory, closes the original stream, and re-wraps the response with a `byte[]` body so that the byte length (and body, at `FULL`) can be logged. For streaming or compressed responses (for example `GZIPInputStream`/`InflaterInputStream` wrapped by `DefaultClient`), this eagerly consumes and decompresses the stream before decoding while keeping original headers such as `Content-Encoding` intact. Use `Logger.Level.NONE` or `Logger.Level.BASIC` to avoid reading and rebuffering the response body during logging.
+
 > **A Note on JavaLogger**:
 > Avoid using of default ```JavaLogger()``` constructor - it was marked as deprecated and will be removed soon.
 
