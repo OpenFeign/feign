@@ -38,7 +38,7 @@ public class GsonDecoder implements Decoder, PredicatedDecoder, JsonDecoder {
     this(GsonFactory.create(adapters));
   }
 
-  public   GsonDecoder( ) {
+  public GsonDecoder() {
     this(Collections.<TypeAdapter<?>>emptyList());
   }
 
