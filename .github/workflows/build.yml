@@ -67,13 +67,13 @@ jobs:
         continue-on-error: true
         run: |
           ./mvnw -ntp -B -o -Pjdk28-modules com.cosium.code:git-code-format-maven-plugin:validate-code-format com.github.ekryd.sortpom:sortpom-maven-plugin:sort com.mycila:license-maven-plugin:check
-          ./mvnw -ntp -B -U -N org.apache.maven.plugins:maven-wrapper-plugin:wrapper
+          ./mvnw -ntp -B -o -N org.apache.maven.plugins:maven-wrapper-plugin:wrapper
           scripts/no-git-changes.sh
       - name: Apply the formatters to build the suggested fix
         if: steps.check.outcome == 'failure'
         run: |
           ./mvnw -ntp -B -o -Pjdk28-modules com.cosium.code:git-code-format-maven-plugin:format-code com.github.ekryd.sortpom:sortpom-maven-plugin:sort com.mycila:license-maven-plugin:format
-          ./mvnw -ntp -B -U -N org.apache.maven.plugins:maven-wrapper-plugin:wrapper
+          ./mvnw -ntp -B -o -N org.apache.maven.plugins:maven-wrapper-plugin:wrapper
           mkdir -p format-fix
           git diff > format-fix/format.patch
           echo "${{ github.event.pull_request.number }}" > format-fix/pr-number
@@ -111,8 +111,7 @@ jobs:
       - uses: actions/checkout@v7
       - name: Setup build environment
         uses: ./.github/actions/setup-build
-      - name: Install upstream modules, core included, without running their tests
-        if: matrix.group.name != 'core'
+      - name: Install the group and its upstream modules without running tests
         run: ./mvnw -ntp -B -o -Pjdk28-modules,quickbuild -T 1C -pl '${{ matrix.group.projects }}' -am install
       - name: Test ${{ matrix.group.projects }}
         run: ./mvnw -ntp -B -Pjdk28-modules -T 1C -pl '${{ matrix.group.projects }}' verify $SKIP_FORMAT_CHECKS

@@ -884,6 +884,20 @@
               <repositoryType>MAIN</repositoryType>
             </DynamicDependency>
             <DynamicDependency>
+              <groupId>org.apache.maven.plugins</groupId>
+              <artifactId>maven-wrapper-plugin</artifactId>
+              <version>${maven-wrapper-plugin.version}</version>
+              <repositoryType>PLUGIN</repositoryType>
+            </DynamicDependency>
+            <DynamicDependency>
+              <groupId>org.apache.maven.wrapper</groupId>
+              <artifactId>maven-wrapper-distribution</artifactId>
+              <version>${maven-wrapper-plugin.version}</version>
+              <classifier>only-script</classifier>
+              <type>zip</type>
+              <repositoryType>MAIN</repositoryType>
+            </DynamicDependency>
+            <DynamicDependency>
               <groupId>org.codehaus.mojo.signature</groupId>
               <artifactId>java18</artifactId>
               <version>${java18-signature.version}</version>
