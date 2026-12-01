@@ -58,6 +58,19 @@ public final class OkHttpClient implements Client, AsyncClient<Object> {
     this(new okhttp3.OkHttpClient());
   }
 
+  /**
+   * Creates an {@code OkHttpClient} backed by the supplied {@link okhttp3.OkHttpClient}.
+   *
+   * <p>On each request, if the delegate's {@code connectTimeoutMillis()}, {@code
+   * readTimeoutMillis()}, or {@code followRedirects()} differs from Feign's {@link
+   * feign.Request.Options}, a request-scoped client is derived from {@code delegate} with Feign's
+   * {@code Options} values applied while preserving other delegate settings (such as {@code
+   * writeTimeout} or interceptors). Because Feign always supplies a {@link feign.Request.Options}
+   * instance (defaulting to 10 seconds connect timeout, 60 seconds read timeout, and {@code
+   * followRedirects = true} when {@link feign.BaseBuilder#options(feign.Request.Options)} is not
+   * called), configure connect timeout, read timeout, and redirect handling via {@link
+   * feign.Request.Options} rather than on the underlying {@link okhttp3.OkHttpClient}.
+   */
   public OkHttpClient(okhttp3.OkHttpClient delegate) {
     this.delegate = delegate;
   }

@@ -73,6 +73,18 @@ public final class ApacheHttpClient implements Client {
     this(HttpClientBuilder.create().build());
   }
 
+  /**
+   * Creates an {@code ApacheHttpClient} backed by the supplied Apache {@link HttpClient}.
+   *
+   * <p>If {@code client} implements {@link Configurable}, its {@link RequestConfig} is copied for
+   * each request so client-level settings (such as connection request timeout or cookie policy) are
+   * preserved, while {@code connectTimeout}, {@code socketTimeout}, and {@code redirectsEnabled}
+   * are always overwritten from Feign's {@link Request.Options}. Because Feign always supplies a
+   * {@link Request.Options} instance (defaulting to 10 seconds connect timeout, 60 seconds read
+   * timeout, and {@code followRedirects = true} when {@link
+   * feign.BaseBuilder#options(Request.Options)} is not called), configure timeouts and redirect
+   * handling via {@link Request.Options} rather than on the underlying {@link RequestConfig}.
+   */
   public ApacheHttpClient(HttpClient client) {
     this.client = client;
   }
@@ -280,12 +292,12 @@ public final class ApacheHttpClient implements Client {
 
       @Override
       public void close() throws IOException {
-        EntityUtils.consume(entity);
         try {
           EntityUtils.consume(entity);
         } finally {
-          if (httpResponse instanceof CloseableHttpResponse)
+          if (httpResponse instanceof CloseableHttpResponse) {
             ((CloseableHttpResponse) httpResponse).close();
+          }
         }
       }
     };

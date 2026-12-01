@@ -48,7 +48,10 @@ public final class HystrixFeign {
 
     private SetterFactory setterFactory = new SetterFactory.Default();
 
-    /** Allows you to override hystrix properties such as thread pools and command keys. */
+    /**
+     * Allows you to override hystrix properties such as thread pools, command keys, and command
+     * execution timeouts.
+     */
     public Builder setterFactory(SetterFactory setterFactory) {
       this.setterFactory = setterFactory;
       return this;
@@ -198,6 +201,13 @@ public final class HystrixFeign {
       return (Builder) super.errorDecoder(errorDecoder);
     }
 
+    /**
+     * Configures the underlying HTTP client {@link Request.Options}.
+     *
+     * <p>Note that these timeouts apply only to the underlying Feign {@link Client} and do not
+     * override Hystrix's command execution timeout (default 1000 ms). Configure Hystrix execution
+     * timeouts via {@link #setterFactory(SetterFactory)} or Hystrix/Archaius command properties.
+     */
     @Override
     public Builder options(Request.Options options) {
       return (Builder) super.options(options);

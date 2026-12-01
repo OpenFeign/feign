@@ -80,15 +80,15 @@ Feign is a declarative HTTP client library with a modular design:
 - BOM (Bill of Materials) manages version consistency across modules
 
 ### Java Version Support
-- Source/target: Java 8 (for `src/main`)
-- Tests: Java 21 (for `src/test`)
-- Maintains backwards compatibility with Java 8 in main codebase
+- Source/target: Java 11 (for `src/main`)
+- Tests: Java 25 (for `src/test`)
+- Maintains backwards compatibility with Java 11 in main codebase
 
 ### Updating Java Version for a Module
 When a module's dependencies require a newer Java version (e.g., due to dependency upgrades), you need to override the Java version in that module's `pom.xml`:
 
 1. Add a `<properties>` section to the module's `pom.xml` (or update existing one)
-2. Set `<main.java.version>` to the required version (11, 17, 21, etc.)
+2. Set `<main.java.version>` to the required version (17 or newer)
 
 Example:
 ```xml
@@ -108,7 +108,7 @@ Example:
 - `dropwizard-metrics5/` - Java 17 (for Metrics 5.x)
 - `apt-test-generator/` - Java 17 (for Handlebars 4.5.0+)
 - `soap-jakarta/`, `jaxb-jakarta/` - Java 11 (for Jakarta namespace)
-- `jdk-json/` - This uses Java 28 (for `jdk.incubator.json`). It is in the `jdk28-modules` profile. This means builds without a JDK 28 toolchain still work. CI extracts the JDK 28 early-access build from the `openjdk:28-ea-jdk` image. This image is pinned to a specific digest in `.circleci/jdk28/Dockerfile`. Dependabot keeps this image up to date.
+- `jdk-json/` - This uses Java 28 (for `jdk.incubator.json`). It is in the `jdk28-modules` profile. This means builds without a JDK 28 toolchain still work. CI extracts the JDK 28 early-access build from the `openjdk:28-ea-jdk` image. This image is pinned to a specific digest in `.github/jdk28/Dockerfile`. Dependabot keeps this image up to date.
 
 ### Dependabot Configuration
 
@@ -167,6 +167,35 @@ Some modules define the same Maven property name (e.g., `jersey.version`, `vertx
 6. Loop `mvn -o install -DskipTests -Dgcf.skip=true -Dlicense.skip=true -Djapicmp.skip=true` until it compiles, adding `-rf :<module>` each round. Then format with `mvn -Pdev initialize`, then run the full `mvn install`.
 7. Modules behind JDK profiles (`jdk-json`, `-Pjdk28-modules`) are not compiled by the loop above. Check them separately.
 8. Keep the parent `pom.xml` japicmp `<excludes>` for the v14 breaking types. Master does not have them.
+
+## Reviewing Pull Requests
+
+A plain "review <PR>" request gets the lightweight review below. `/review` is the thorough one, and it runs only when the maintainer types it.
+
+### Lightweight review
+
+Do one pass yourself: no subagents, no published report.
+
+1. Check the state with `gh pr view <n> --json mergeable,mergeStateStatus,baseRefName,maintainerCanModify` and `gh pr checks <n>`. Name each failing check, and tell a known flake apart from a real failure.
+2. Read the whole diff and the linked issue, and check:
+   - **Compatibility**: public API and runtime behaviour, including what goes over the wire. A changed default is a blocker on a minor release line. Fix it by making the new behaviour configurable with the old one as the default, not by moving the PR to the next major branch.
+   - **Security**: untrusted input reaching URLs, headers, queries, deserialization, file paths or logs; new dependencies; secrets.
+   - **Tests**: new tests fail without the fix. Existing assertions change only for a stated reason. No `containsAnyOf` or `satisfiesAnyOf` assertions.
+   - **The rules in this file.**
+3. Report in the terminal. Give a verdict: merge, merge after fixes, or needs a decision. Then give two lists: **Worth doing** (blocking, or cheap and clearly better) and **Skip** (one line each on why). Then give the PR's size in files and lines added and removed.
+
+### Landing it
+
+Do this when asked to do the worth items, or when the request already says merge.
+
+- Push to the contributor's branch so they keep the author credit. Don't open a replacement PR.
+- Resolve conflicts yourself by merging the base branch in. Don't rebase a branch that has other people's commits. Never comment asking the contributor to rebase, merge or fix nits.
+- Run the affected modules' tests before pushing.
+- Report the PR's size before and after your changes.
+- Approve, then enable auto-merge with `gh pr merge <n> --auto --squash`. Don't use `--admin` unless told to.
+- A PR comment says only what you changed and why. If it reverses something a maintainer asked for earlier in the thread, say so and apologise.
+
+Stop and ask only for decisions that belong to the maintainer: a redesign, a breaking change, or which branch to target.
 
 ## Releasing
 

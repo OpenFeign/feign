@@ -1,0 +1,1 @@
+FROM openjdk:28-ea-jdk@sha256:96bd7dac4b8eece1050077de4e9622169552439a48cd9f335b1a8f02ca43435d

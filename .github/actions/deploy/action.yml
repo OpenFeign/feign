@@ -1,0 +1,41 @@
+name: "Deploy to Maven Central"
+description: "Import the signing key and deploy the published modules to Maven Central"
+
+inputs:
+  gpg-key:
+    description: "Signing key, base64-encoded or ASCII-armored"
+    required: true
+  gpg-passphrase:
+    description: "Passphrase of the signing key"
+    required: true
+  central-token-username:
+    description: "Maven Central user token name"
+    required: true
+  central-token-password:
+    description: "Maven Central user token password"
+    required: true
+
+runs:
+  using: "composite"
+  steps:
+    - name: Import GPG key
+      shell: bash
+      env:
+        GPG_KEY: ${{ inputs.gpg-key }}
+      run: |
+        if [[ "$GPG_KEY" == *"BEGIN PGP"* ]]; then
+          printf '%s\n' "$GPG_KEY" | gpg --batch --yes --import
+        else
+          printf '%s' "$GPG_KEY" | base64 -d | gpg --batch --yes --import
+        fi
+
+    - name: Deploy
+      shell: bash
+      env:
+        CENTRAL_TOKEN_USERNAME: ${{ inputs.central-token-username }}
+        CENTRAL_TOKEN_PASSWORD: ${{ inputs.central-token-password }}
+        GPG_PASSPHRASE: ${{ inputs.gpg-passphrase }}
+      run: >
+        ./mvnw -ntp -B -nsu -s .github/settings.xml -P release,jdk28-modules
+        -pl -:feign-benchmark,-:feign-vertx4-test,-:feign-vertx5-test,-:feign-example-github,-:feign-example-github-with-coroutine,-:feign-example-wikipedia,-:feign-example-wikipedia-with-springboot
+        -DskipTests=true deploy

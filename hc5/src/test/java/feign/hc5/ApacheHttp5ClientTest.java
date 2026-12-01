@@ -18,15 +18,18 @@ package feign.hc5;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
-import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import feign.Feign;
 import feign.Feign.Builder;
 import feign.FeignException;
 import feign.Request;
+import feign.RequestLine;
+import feign.Response;
 import feign.client.AbstractClientTest;
 import feign.jaxrs.JAXRSContract;
+import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import javax.ws.rs.GET;
 import javax.ws.rs.PUT;
 import javax.ws.rs.Path;
@@ -34,6 +37,7 @@ import javax.ws.rs.QueryParam;
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 import org.apache.hc.client5.http.impl.classic.HttpClientBuilder;
+import org.apache.hc.core5.http.ClassicHttpRequest;
 import org.junit.jupiter.api.Test;
 
 /** Tests client-specific behavior, such as ensuring Content-Length is sent when specified. */
@@ -60,6 +64,90 @@ public class ApacheHttp5ClientTest extends AbstractClientTest {
     final RecordedRequest request2 = server.takeRequest();
     assertThat(request2.getTarget()).isEqualTo("/withoutBody?foo=foo");
     assertThat(request2.getBody().string(StandardCharsets.UTF_8)).isEmpty();
+  }
+
+  /**
+   * GET is bodyless per RFC 7231, so a request without a body must not carry a 'Content-Length: 0'
+   * header: picky load balancers reject it. See #2085.
+   */
+  @Test
+  void getWithoutBodyDoesNotSendContentLength() throws Exception {
+    server.enqueue(new MockResponse.Builder().body("foo").build());
+
+    TestInterface api =
+        newBuilder().target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    api.get();
+
+    RecordedRequest recordedRequest = server.takeRequest();
+    assertThat(recordedRequest.getMethod()).isEqualTo("GET");
+    assertThat(recordedRequest.getHeaders().get("Content-Length")).isNull();
+  }
+
+  /** An explicitly empty GET body is still bodyless and must not send 'Content-Length: 0'. */
+  @Test
+  void getWithEmptyBodyDoesNotSendContentLength() throws Exception {
+    server.enqueue(new MockResponse.Builder().body("foo").build());
+
+    BodylessMethodInterface api =
+        newBuilder().target(BodylessMethodInterface.class, "http://localhost:" + server.getPort());
+
+    api.getWithBody("");
+
+    RecordedRequest recordedRequest = server.takeRequest();
+    assertThat(recordedRequest.getMethod()).isEqualTo("GET");
+    assertThat(recordedRequest.getHeaders().get("Content-Length")).isNull();
+    assertThat(recordedRequest.getBody()).isNull();
+  }
+
+  /** A GET with a non-empty body keeps the entity, so the body is transmitted. */
+  @Test
+  void getWithBodyKeepsTheEntity() throws Exception {
+    ApacheHttp5Client client = new ApacheHttp5Client();
+    Request request =
+        Request.create(
+            Request.HttpMethod.GET,
+            "http://localhost/",
+            Collections.emptyMap(),
+            Request.Body.of("foo"),
+            null);
+
+    ClassicHttpRequest httpRequest = client.toClassicHttpRequest(request, new Request.Options());
+
+    assertThat(httpRequest.getEntity()).isNotNull();
+    ByteArrayOutputStream written = new ByteArrayOutputStream();
+    httpRequest.getEntity().writeTo(written);
+    assertThat(written.toString(StandardCharsets.UTF_8)).isEqualTo("foo");
+  }
+
+  /** HEAD, like GET, is bodyless per RFC 7231 and must not send 'Content-Length: 0'. */
+  @Test
+  void headWithoutBodyDoesNotSendContentLength() throws Exception {
+    server.enqueue(new MockResponse.Builder().build());
+
+    BodylessMethodInterface api =
+        newBuilder().target(BodylessMethodInterface.class, "http://localhost:" + server.getPort());
+
+    api.head();
+
+    RecordedRequest recordedRequest = server.takeRequest();
+    assertThat(recordedRequest.getMethod()).isEqualTo("HEAD");
+    assertThat(recordedRequest.getHeaders().get("Content-Length")).isNull();
+  }
+
+  /** Methods that can carry a body keep 'Content-Length: 0' for an intentionally empty body. */
+  @Test
+  void postWithEmptyBodySendsContentLengthZero() throws Exception {
+    server.enqueue(new MockResponse.Builder().body("foo").build());
+
+    TestInterface api =
+        newBuilder().target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    api.post("");
+
+    RecordedRequest recordedRequest = server.takeRequest();
+    assertThat(recordedRequest.getMethod()).isEqualTo("POST");
+    assertThat(recordedRequest.getHeaders().get("Content-Length")).isEqualTo("0");
   }
 
   @Test
@@ -113,18 +201,6 @@ public class ApacheHttp5ClientTest extends AbstractClientTest {
     return new Request.Options(1, SECONDS, 1, SECONDS, followRedirects);
   }
 
-  @Override
-  @Test
-  public void veryLongResponseNullLength() {
-    assumeTrue(false, "HC5 client seems to hang with response size equalto Long.MAX");
-  }
-
-  @Override
-  @Test
-  public void contentTypeDefaultsToRequestCharset() throws Exception {
-    assumeTrue(false, "this test is flaky on windows, but works fine.");
-  }
-
   @Path("/")
   public interface JaxRsTestInterface {
     @PUT
@@ -138,5 +214,15 @@ public class ApacheHttp5ClientTest extends AbstractClientTest {
     @GET
     @Path("/withRequestOptions")
     String withOptions(Request.Options options);
+  }
+
+  /** Used to exercise GET/HEAD requests that carry an explicit (possibly empty) body. */
+  interface BodylessMethodInterface {
+
+    @RequestLine("GET /")
+    String getWithBody(String body);
+
+    @RequestLine("HEAD /")
+    Response head();
   }
 }

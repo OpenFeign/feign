@@ -111,6 +111,11 @@ public class JacksonJrDecoder extends JacksonJrMapper
     }
     if (type instanceof Class) {
       Class<?> clazz = (Class<?>) type;
+      // jackson-jr 2.23.0 throws exception when calling `beanFrom` with raw Map
+      // See https://github.com/FasterXML/jackson-jr/issues/229
+      if (clazz.equals(Map.class)) {
+        return JSON::mapFrom;
+      }
       return (mapper, reader) -> mapper.beanFrom(clazz, reader);
     }
     throw new DecodeException(500, "Cannot decode type: " + type.getTypeName(), response.request());
@@ -132,7 +137,13 @@ public class JacksonJrDecoder extends JacksonJrMapper
       type = rawType;
     }
     if (type instanceof Class) {
-      return mapper.beanFrom((Class<?>) type, json);
+      Class<?> clazz = (Class<?>) type;
+      // jackson-jr 2.23.0 throws exception when calling `beanFrom` with raw Map
+      // See https://github.com/FasterXML/jackson-jr/issues/229
+      if (clazz.equals(Map.class)) {
+        return mapper.mapFrom(json);
+      }
+      return mapper.beanFrom(clazz, json);
     }
     throw new IOException("Cannot convert to type: " + type.getTypeName());
   }

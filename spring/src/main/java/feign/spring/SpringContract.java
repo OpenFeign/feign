@@ -103,7 +103,9 @@ public class SpringContract extends DeclarativeContract {
     registerMethodAnnotation(
         ResponseBody.class,
         (body, data) -> {
-          handleProducesAnnotation(data, "application/json");
+          if (!data.template().headers().containsKey(ACCEPT)) {
+            handleProducesAnnotation(data, "application/json");
+          }
         });
     registerMethodAnnotation(
         ExceptionHandler.class,
@@ -116,7 +118,9 @@ public class SpringContract extends DeclarativeContract {
         RequestBody.class,
         (body, data, paramIndex) -> {
           data.setBodyRequired(body.required());
-          handleConsumesAnnotation(data, "application/json");
+          if (!data.template().headers().containsKey(CONTENT_TYPE)) {
+            handleConsumesAnnotation(data, "application/json");
+          }
         });
     registerParameterAnnotation(RequestParam.class, requestParamParameterAnnotationProcessor());
     registerParameterAnnotation(RequestPart.class, requestPartParameterAnnotationProcessor());

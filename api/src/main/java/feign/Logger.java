@@ -109,6 +109,20 @@ public abstract class Logger {
     log(configKey, "---> RETRYING");
   }
 
+  /**
+   * Logs the response and, when {@code logLevel} is at least {@link Level#HEADERS}, reads and
+   * rebuffers the response body into memory so the byte length (and body, at {@link Level#FULL})
+   * can be logged.
+   *
+   * <p>When rebuffering occurs (for any non-null body on a status other than 204 or 205), the
+   * original {@link Response.Body} stream is fully read and closed, and a new {@link Response}
+   * backed by the buffered {@code byte[]} is returned with the original headers intact. As a
+   * result, streaming or compressed bodies (such as a {@code GZIPInputStream} or {@code
+   * InflaterInputStream} wrapped by {@link DefaultClient}) are eagerly consumed and decompressed
+   * before reaching the {@link feign.codec.Decoder}, while response headers such as {@code
+   * Content-Encoding} remain unchanged. At {@link Level#NONE} and {@link Level#BASIC}, the response
+   * body is not read or rebuffered.
+   */
   protected Response logAndRebufferResponse(
       String configKey, Level logLevel, Response response, long elapsedTime) throws IOException {
     String protocolVersion = resolveProtocolVersion(response.protocolVersion());
@@ -187,9 +201,19 @@ public abstract class Logger {
     NONE,
     /** Log only the request method and URL and the response status code and execution time. */
     BASIC,
-    /** Log the basic information along with request and response headers. */
+    /**
+     * Log the basic information along with request and response headers.
+     *
+     * <p>Note: logging at this level reads and rebuffers the response body into memory in order to
+     * log its byte length (closing the original stream and re-wrapping it as a {@code byte[]}).
+     */
     HEADERS,
-    /** Log the headers, body, and metadata for both requests and responses. */
+    /**
+     * Log the headers, body, and metadata for both requests and responses.
+     *
+     * <p>Note: logging at this level reads and rebuffers the response body into memory (closing the
+     * original stream and re-wrapping it as a {@code byte[]}).
+     */
     FULL;
 
     /** Returns {@code true} if this level is at least as verbose as {@code other}. */

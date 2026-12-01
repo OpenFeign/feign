@@ -31,6 +31,8 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 public class RequestTemplateTest {
 
@@ -84,6 +86,31 @@ public class RequestTemplateTest {
   }
 
   @Test
+  void copyOfResolvedTemplateCanBuildRequest() {
+    RequestTemplate resolved =
+        new RequestTemplate()
+            .method(HttpMethod.GET)
+            .uri("/users/{user}")
+            .resolve(mapOf("user", "a b"));
+
+    RequestTemplate copy = RequestTemplate.from(resolved);
+    copy.header("X-Added", "copy-only");
+
+    assertThat(copy.resolved()).isTrue();
+    assertThat(copy.target("http://localhost").request().url())
+        .isEqualTo("http://localhost/users/a%20b");
+    assertThat(copy.headers()).containsEntry("X-Added", Collections.singletonList("copy-only"));
+    assertThat(resolved.headers()).doesNotContainKey("X-Added");
+  }
+
+  @Test
+  void unresolvedTemplateCopyStaysUnresolved() {
+    RequestTemplate copy = RequestTemplate.from(new RequestTemplate().uri("/users/{user}"));
+
+    assertThat(copy.resolved()).isFalse();
+  }
+
+  @Test
   void resolveTemplateWithParameterizedPathSkipsEncodingSlash() {
     RequestTemplate template = new RequestTemplate().method(HttpMethod.GET).uri("{zoneId}");
 
@@ -127,12 +154,29 @@ public class RequestTemplateTest {
   }
 
   @Test
-  void rejectsAbsoluteUriWithCaseInsensitiveScheme() {
-    for (String scheme : Arrays.asList("HTTP", "HTTPS", "hTtP", "hTtPs")) {
-      assertThatExceptionOfType(IllegalArgumentException.class)
-          .isThrownBy(() -> new RequestTemplate().uri(scheme + "://example.com/path"))
-          .withMessage("url values must be not be absolute.");
-    }
+  void acceptsRelativeUriStartingWithHttp() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .method(HttpMethod.GET)
+            .uri("httpbin/get")
+            .target("https://example.com");
+
+    assertThat(template).hasUrl("https://example.com/httpbin/get");
+  }
+
+  @Test
+  void rejectsTargetWithoutScheme() {
+    assertThatExceptionOfType(IllegalArgumentException.class)
+        .isThrownBy(() -> new RequestTemplate().target("httpbin.org"))
+        .withMessage("target values must be absolute.");
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"HTTP", "HTTPS", "hTtP", "hTtPs"})
+  void rejectsAbsoluteUriWithCaseInsensitiveScheme(String scheme) {
+    assertThatExceptionOfType(IllegalArgumentException.class)
+        .isThrownBy(() -> new RequestTemplate().uri(scheme + "://example.com/path"))
+        .withMessage("url values must be not be absolute.");
   }
 
   @Test
@@ -472,6 +516,18 @@ public class RequestTemplateTest {
     assertThat(template.headers().get("tesT")).hasSize(2);
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"content-type", "CONTENT-TYPE", "Content-type"})
+  void contentTypeIsReplacedWhateverTheCaseOfTheHeaderName(String headerName) {
+    final RequestTemplate template = new RequestTemplate();
+    template.header("Content-Type", "application/json");
+
+    template.header(headerName, "text/plain");
+
+    assertThat(template.headers()).hasSize(1);
+    assertThat(template.headers().get("Content-Type")).containsExactly("text/plain");
+  }
+
   @Test
   void encodeSlashTest() {
     RequestTemplate template =
@@ -510,6 +566,70 @@ public class RequestTemplateTest {
     RequestTemplate template = new RequestTemplate().query("params[]", "foo%20bar");
     assertThat(template.queryLine()).isEqualTo("?params%5B%5D=foo%20bar");
     assertThat(template).hasQueries(entry("params[]", Collections.singletonList("foo%20bar")));
+  }
+
+  @Test
+  void emptyQueryValueRendersBareByDefault() {
+    RequestTemplate template = new RequestTemplate().query("param", "");
+    assertThat(template.queryLine()).isEqualTo("?param");
+    assertThat(template.queries()).containsExactly(entry("param", Collections.emptyList()));
+  }
+
+  @Test
+  void emptyQueryValueIsKept() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP)
+            .query("param", "");
+    assertThat(template.queryLine()).isEqualTo("?param=");
+  }
+
+  @Test
+  void keepingEmptyQueryValuesRestoresDeclaredEmptyValues() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .uri("/path?param=")
+            .decodeSlash(false)
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP);
+    assertThat(template.queryLine()).isEqualTo("?param=");
+  }
+
+  @Test
+  void droppedQueryIsHiddenFromQueries() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.DROP)
+            .query("param", "")
+            .query("other", "value");
+    assertThat(template.queryLine()).isEqualTo("?other=value");
+    assertThat(template.queries())
+        .containsExactly(entry("other", Collections.singletonList("value")));
+  }
+
+  @Test
+  void resolvedEmptyExpressionIsKept() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP)
+            .uri("/path?param={param}")
+            .resolve(Collections.singletonMap("param", ""));
+    assertThat(template.url()).isEqualTo("/path?param=");
+  }
+
+  @Test
+  void nullQueryValueIsOmitted() {
+    RequestTemplate template = new RequestTemplate().query("param", (String[]) null);
+    assertThat(template.queryLine()).isEmpty();
+    assertThat(template.queries()).isEmpty();
+  }
+
+  @Test
+  void queryCollectionKeepsEmptyEntry() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP)
+            .query("param", Arrays.asList("", "value"));
+    assertThat(template.queryLine()).isEqualTo("?param=&param=value");
   }
 
   @Test

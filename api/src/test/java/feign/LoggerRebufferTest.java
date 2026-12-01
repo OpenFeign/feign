@@ -18,8 +18,14 @@ package feign;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import feign.Request.HttpMethod;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Map;
+import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.Test;
 
 class LoggerRebufferTest {
@@ -198,5 +204,83 @@ class LoggerRebufferTest {
 
     // then
     assertThat(result.body()).as("Body should remain null").isNull();
+  }
+
+  @Test
+  void headersLevelDecompressesAndRebuffersGzipStreamWhilePreservingHeader() throws Exception {
+    // given
+    TestLogger logger = new TestLogger();
+    String payload = "{\"message\":\"compressed payload\"}";
+    byte[] gzipped = gzip(payload);
+    Map<String, Collection<String>> headers =
+        Collections.singletonMap(
+            Util.CONTENT_ENCODING, Collections.singletonList(Util.ENCODING_GZIP));
+    Response response =
+        Response.builder()
+            .status(200)
+            .reason("OK")
+            .request(
+                Request.create(HttpMethod.GET, "/api/gzip", Collections.emptyMap(), null, null))
+            .headers(headers)
+            .body(new GZIPInputStream(new ByteArrayInputStream(gzipped)), null)
+            .build();
+
+    assertThat(response.body().isRepeatable())
+        .as("Original GZIP stream body is not repeatable")
+        .isFalse();
+
+    // when
+    Response result =
+        logger.logAndRebufferResponse(CONFIG_KEY, Logger.Level.HEADERS, response, 100);
+
+    // then
+    assertThat(result.body().isRepeatable())
+        .as("Rebuffered body should be repeatable byte[]")
+        .isTrue();
+    assertThat(result.headers().get(Util.CONTENT_ENCODING))
+        .as("Content-Encoding header is preserved on the rebuffered response")
+        .containsExactly(Util.ENCODING_GZIP);
+    assertThat(Util.toString(result.body().asReader(Util.UTF_8))).isEqualTo(payload);
+    assertThat(Util.toString(result.body().asReader(Util.UTF_8))).isEqualTo(payload);
+  }
+
+  @Test
+  void basicLevelLeavesGzipStreamUnconsumed() throws Exception {
+    // given
+    TestLogger logger = new TestLogger();
+    String payload = "{\"message\":\"compressed payload\"}";
+    byte[] gzipped = gzip(payload);
+    Map<String, Collection<String>> headers =
+        Collections.singletonMap(
+            Util.CONTENT_ENCODING, Collections.singletonList(Util.ENCODING_GZIP));
+    Response response =
+        Response.builder()
+            .status(200)
+            .reason("OK")
+            .request(
+                Request.create(HttpMethod.GET, "/api/gzip", Collections.emptyMap(), null, null))
+            .headers(headers)
+            .body(new GZIPInputStream(new ByteArrayInputStream(gzipped)), null)
+            .build();
+
+    // when
+    Response result = logger.logAndRebufferResponse(CONFIG_KEY, Logger.Level.BASIC, response, 100);
+
+    // then
+    assertThat(result)
+        .as("BASIC level should return the original response unchanged")
+        .isSameAs(response);
+    assertThat(result.body().isRepeatable())
+        .as("Original stream body should remain unbuffered")
+        .isFalse();
+    assertThat(Util.toString(result.body().asReader(Util.UTF_8))).isEqualTo(payload);
+  }
+
+  private static byte[] gzip(String text) throws IOException {
+    ByteArrayOutputStream out = new ByteArrayOutputStream();
+    try (GZIPOutputStream gzip = new GZIPOutputStream(out)) {
+      gzip.write(text.getBytes(Util.UTF_8));
+    }
+    return out.toByteArray();
   }
 }

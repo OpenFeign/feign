@@ -18,16 +18,23 @@ package feign.googlehttpclient;
 import static feign.Util.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.entry;
-import static org.junit.jupiter.api.Assumptions.assumeFalse;
 
 import feign.Feign;
 import feign.Feign.Builder;
+import feign.Headers;
+import feign.Request;
+import feign.RequestLine;
 import feign.Response;
 import feign.Util;
 import feign.assertj.MockWebServerAssertions;
 import feign.client.AbstractClientTest;
+import java.util.Collection;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.Map;
 import mockwebserver3.MockResponse;
+import mockwebserver3.RecordedRequest;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 public class GoogleHttpClientTest extends AbstractClientTest {
@@ -36,57 +43,35 @@ public class GoogleHttpClientTest extends AbstractClientTest {
     return Feign.builder().client(new GoogleHttpClient());
   }
 
-  // Google http client doesn't support PATCH. See:
-  // https://github.com/googleapis/google-http-java-client/issues/167
-  @Override
   @Test
-  public void noResponseBodyForPatch() {}
-
+  @Disabled("NetHttpTransport does not support PATCH")
   @Override
-  @Test
   public void patch() {}
 
-  // NetHttpTransport is backed by HttpURLConnection, which does not support QUERY.
-  @Override
-  public void query() throws Exception {}
-
-  @Override
   @Test
+  @Disabled("NetHttpTransport does not support PATCH")
+  @Override
+  public void noResponseBodyForPatch() {}
+
+  @Test
+  @Disabled("NetHttpTransport does not support QUERY")
+  @Override
+  public void query() {}
+
+  @Test
+  @Disabled("NetHttpTransport returns an empty body for 401 responses")
+  @Override
   public void parsesUnauthorizedResponseBody() {}
 
-  /*
-   * Google HTTP client with NetHttpTransport does not support gzip and deflate compression
-   * out-of-the-box. You can replace the transport with Apache HTTP Client.
-   */
-  @Override
   @Test
-  public void canSupportGzip() throws Exception {
-    assumeFalse(false, "Google HTTP client client do not support gzip compression");
-  }
+  @Disabled("NetHttpTransport decompresses gzip but not deflate")
+  @Override
+  public void canSupportDeflate() {}
 
-  @Override
   @Test
-  public void canSupportGzipOnError() throws Exception {
-    assumeFalse(false, "Google HTTP client client do not support gzip compression");
-  }
-
+  @Disabled("NetHttpTransport decompresses gzip but not deflate")
   @Override
-  @Test
-  public void canSupportDeflate() throws Exception {
-    assumeFalse(false, "Google HTTP client client do not support deflate compression");
-  }
-
-  @Override
-  @Test
-  public void canSupportDeflateOnError() throws Exception {
-    assumeFalse(false, "Google HTTP client client do not support deflate compression");
-  }
-
-  @Override
-  @Test
-  public void canExceptCaseInsensitiveHeader() throws Exception {
-    assumeFalse(false, "Google HTTP client client do not support gzip compression");
-  }
+  public void canSupportDeflateOnError() {}
 
   @Test
   void contentTypeHeaderGetsAddedOnce() throws Exception {
@@ -105,9 +90,40 @@ public class GoogleHttpClientTest extends AbstractClientTest {
         .hasMethod("POST");
   }
 
-  @Override
   @Test
-  public void veryLongResponseNullLength() {
-    assumeFalse(false, "JaxRS client hang if the response doesn't have a payload");
+  void lowerCaseContentTypeHeaderIsSentOnce() throws Exception {
+    server.enqueue(new MockResponse.Builder().build());
+    LowerCaseContentTypeApi api =
+        newBuilder().target(LowerCaseContentTypeApi.class, "http://localhost:" + server.getPort());
+
+    api.post("foo");
+
+    RecordedRequest request = server.takeRequest();
+    assertThat(request.getHeaders().values("Content-Type")).containsExactly("text/plain");
+  }
+
+  @Test
+  void lowerCaseContentTypeIsUsedForTheBodyWithCaseSensitiveHeaders() throws Exception {
+    server.enqueue(new MockResponse.Builder().build());
+    Map<String, Collection<String>> headers = new HashMap<>();
+    headers.put("content-type", Collections.singletonList("application/json"));
+    Request request =
+        Request.create(
+            Request.HttpMethod.POST,
+            "http://localhost:" + server.getPort(),
+            headers,
+            Request.Body.of("{}", UTF_8),
+            null);
+
+    new GoogleHttpClient().execute(request, new Request.Options());
+
+    assertThat(server.takeRequest().getHeaders().values("Content-Type"))
+        .containsExactly("application/json");
+  }
+
+  interface LowerCaseContentTypeApi {
+    @RequestLine("POST /")
+    @Headers("content-type: text/plain")
+    void post(String body);
   }
 }

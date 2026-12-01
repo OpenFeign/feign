@@ -3,7 +3,7 @@
 # Feign simplifies the process of writing Java HTTP clients
 
 [![Join the chat at https://gitter.im/OpenFeign/feign](https://badges.gitter.im/Join%20Chat.svg)](https://gitter.im/OpenFeign/feign?utm_source=badge&utm_medium=badge&utm_campaign=pr-badge&utm_content=badge)
-[![CircleCI](https://dl.circleci.com/status-badge/img/gh/OpenFeign/feign/tree/master.svg?style=shield)](https://dl.circleci.com/status-badge/redirect/gh/OpenFeign/feign/tree/master)
+[![Build](https://github.com/OpenFeign/feign/actions/workflows/build.yml/badge.svg?branch=master)](https://github.com/OpenFeign/feign/actions/workflows/build.yml)
 [![Maven Central](https://img.shields.io/maven-central/v/io.github.openfeign/feign-core)](https://central.sonatype.com/artifact/io.github.openfeign/feign-core)
 
 Feign is a Java to HTTP client binder inspired by [Retrofit](https://github.com/square/retrofit), [JAXRS-2.0](https://jax-rs-spec.java.net/nonav/2.0/apidocs/index.html), and [WebSocket](http://www.oracle.com/technetwork/articles/java/jsr356-1937161.html).  Feign's first goal was reducing the complexity of binding [Denominator](https://github.com/Netflix/Denominator) uniformly to HTTP APIs regardless of [ReSTfulness](http://www.slideshare.net/adrianfcole/99problems).
@@ -20,6 +20,8 @@ Feign works by processing annotations into a templatized request. Arguments are 
 ### Java Version Compatibility
 
 Feign 10.x and above are built on Java 8 and should work on Java 9, 10, and 11.  For those that need JDK 6 compatibility, please use Feign 9.x
+
+To compile Feign itself from a checkout, see [Building from source](HACKING.md#building-from-source).
 
 ## Feature overview
 
@@ -254,7 +256,32 @@ public void test() {
 ```
 Result
 ```
-http://localhost:8080/test?param=
+http://localhost:8080/test?param
+```
+
+By default an empty value renders as a bare `param`, as it did in 13.x. Use `emptyQueryValueStrategy` on the builder
+to pick another rendering. This applies to `@Param` expressions, request line literals such as `?param=`, `@QueryMap`
+entries and queries added by interceptors. `null` values always remove the parameter.
+
+| Strategy                                | Result                              |
+|-----------------------------------------|-------------------------------------|
+| `StandardEmptyQueryValueStrategy.BARE`  | `http://localhost:8080/test?param`  |
+| `StandardEmptyQueryValueStrategy.KEEP`  | `http://localhost:8080/test?param=` |
+| `StandardEmptyQueryValueStrategy.DROP`  | `http://localhost:8080/test`        |
+
+```java
+DemoClient client = Feign.builder()
+    .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP)
+    .target(DemoClient.class, "http://localhost:8080");
+```
+
+`EmptyQueryValueStrategy` is a functional interface, so a lambda can decide per parameter:
+
+```java
+Feign.builder()
+    .emptyQueryValueStrategy((name, values) -> name.equals("filter")
+        ? StandardEmptyQueryValueStrategy.KEEP.apply(name, values)
+        : StandardEmptyQueryValueStrategy.DROP.apply(name, values));
 ```
 
 *Missing*
@@ -366,6 +393,44 @@ public class BankService {
   }
 }
 ```
+
+Feign always applies a `Request.Options` instance on every request. If you do not call
+`.options(...)` on the builder (and do not pass a per-call `Request.Options` argument),
+Feign uses `new Request.Options()` defaults: 10 seconds connect timeout, 60 seconds read
+timeout, and `followRedirects = true`. Built-in HTTP clients (such as `OkHttpClient`,
+`ApacheHttpClient`, `ApacheHttp5Client`, `Http2Client`, and `GoogleHttpClient`) apply these
+values per request, overriding matching timeout and redirect settings configured directly on
+the underlying HTTP client while preserving other client-specific settings (for example,
+OkHttp's `writeTimeout` or Apache `RequestConfig`'s connection request timeout). Configure
+connect/read timeouts and redirects through `Request.Options` rather than directly on the
+wrapped client.
+
+### Per-Call Timeouts
+
+A synchronous client method can take a `Request.Options` argument to override the
+builder settings for one invocation. Feign uses a non-null argument as request
+configuration and does not serialize it into the request body.
+
+```java
+interface AccountApi {
+  @RequestLine("GET /accounts/{id}")
+  String getAccount(@Param("id") String id, Request.Options options);
+
+  @RequestLine("GET /accounts/{id}")
+  String getAccount(@Param("id") String id);
+}
+
+AccountApi api = Feign.builder()
+    .options(new Request.Options(10, TimeUnit.SECONDS, 60, TimeUnit.SECONDS, true))
+    .target(AccountApi.class, "https://api.examplebank.com");
+
+String account = api.getAccount("42",
+    new Request.Options(5, TimeUnit.SECONDS, 5, TimeUnit.SECONDS, true));
+```
+
+`getAccount("42", options)` uses the supplied timeouts for that invocation.
+In this example, `getAccount("42")` uses the builder defaults of 10 seconds to
+connect and 60 seconds to read.
 
 ### Multiple Interfaces
 Feign can produce multiple api interfaces.  These are defined as `Target<T>` (default `HardCodedTarget<T>`), which allow for dynamic discovery and decoration of requests prior to execution.
@@ -545,6 +610,31 @@ public class Example {
 }
 ```
 
+#### Combining contracts
+
+> This API is `@Experimental` and may change incompatibly, or be removed, in a future release.
+
+`MultiContract` lets one interface use the annotations of several declarative contracts, for
+example while moving it from Feign's annotations to Spring MVC ones:
+
+```java
+interface GitHub {
+  @RequestLine("GET /repos/{owner}/{repo}/contributors")
+  List<Contributor> contributors(@Param("owner") String owner, @Param("repo") String repo);
+
+  @GetMapping("/repos/{owner}/{repo}/issues")
+  List<Issue> issues(@PathVariable("owner") String owner, @PathVariable("repo") String repo);
+}
+
+GitHub github = Feign.builder()
+                     .contracts(new DefaultContract(), new SpringContract())
+                     .target(GitHub.class, "https://api.github.com");
+```
+
+Each annotation is handled by the first contract in the list that understands it, so put the
+contract whose interpretation should win first. `.contracts(...)` is shorthand for
+`.contract(MultiContract.of(...))`. Clients configured with a single contract are not affected.
+
 ### Client
 
 #### OkHttp
@@ -650,6 +740,35 @@ public class Example {
   }
 }
 ```
+
+A `ResponseMapper` can also add headers before decoding. `Response.headers()` is read-only, so
+copy the headers and return a rebuilt response.
+
+```java
+import feign.Feign;
+import feign.codec.Decoder;
+import java.util.Collection;
+import java.util.Collections;
+import java.util.Map;
+import java.util.TreeMap;
+
+class HeaderExample {
+  static Feign.Builder withClientSource(Decoder decoder) {
+    return Feign.builder().mapAndDecode(
+        (response, type) -> {
+          Map<String, Collection<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+          headers.putAll(response.headers());
+          headers.put("X-Client-Source", Collections.singletonList("feign"));
+          return response.toBuilder().headers(headers).build();
+        },
+        decoder);
+  }
+}
+```
+
+The mapper runs when Feign calls the decoder. To enrich headers returned to callers through
+`Response` or `TypedResponse.headers()`, decorate the `Client` and return the enriched response
+from `Client.execute`.
 
 If any methods in your interface return type `Stream`, you'll need to configure a `StreamDecoder`.
 
@@ -991,6 +1110,14 @@ public class Example {
 }
 ```
 
+`@Body` parses values containing `{` as templates. In particular, `@Body("{}")` is rejected
+as an empty expression at client creation. A static `@Body("%7B%7D")` value is sent as written
+and is not URL-decoded.
+
+For a literal JSON document, including `{}`, use an unannotated `String` or `byte[]` body
+parameter with the default encoder, and specify a `Content-Type` header. See
+[Encoders](#encoders) for an example. A custom encoder may serialize a `String` differently.
+
 ### Headers
 Feign supports settings headers on requests either as part of the api or as part of the client
 depending on the use case.
@@ -1149,13 +1276,39 @@ public class Example {
 }
 ```
 
+> **A Note on Response Rebuffering**:
+> At `Logger.Level.HEADERS` and `Logger.Level.FULL`, Feign's `Logger.logAndRebufferResponse` reads the entire response body into memory, closes the original stream, and re-wraps the response with a `byte[]` body so that the byte length (and body, at `FULL`) can be logged. For streaming or compressed responses (for example `GZIPInputStream`/`InflaterInputStream` wrapped by `DefaultClient`), this eagerly consumes and decompresses the stream before decoding while keeping original headers such as `Content-Encoding` intact. Use `Logger.Level.NONE` or `Logger.Level.BASIC` to avoid reading and rebuffering the response body during logging.
+
 > **A Note on JavaLogger**:
 > Avoid using of default ```JavaLogger()``` constructor - it was marked as deprecated and will be removed soon.
 
 The SLF4JLogger (see above) may also be of interest.
 
-To filter out sensitive information like authorization or tokens
-override methods `shouldLogRequestHeader` or `shouldLogResponseHeader`.
+To omit selected HTTP headers from the log, override `shouldLogRequestHeader`
+and `shouldLogResponseHeader`. Header names are case-insensitive. For example:
+
+```java
+Logger logger = new Logger.JavaLogger("GitHub.Logger") {
+  @Override
+  protected boolean shouldLogRequestHeader(String header) {
+    return !"Authorization".equalsIgnoreCase(header)
+        && !"Cookie".equalsIgnoreCase(header);
+  }
+
+  @Override
+  protected boolean shouldLogResponseHeader(String header) {
+    return !"Set-Cookie".equalsIgnoreCase(header);
+  }
+};
+```
+
+Configure the builder with `.logger(logger).logLevel(Logger.Level.HEADERS)` to log
+headers without request or response bodies.
+
+These hooks filter HTTP header lines only. They do not inspect or redact bodies.
+At `FULL`, a server that echoes request headers in a JSON response body can still
+expose those values in the log. Use `HEADERS` to omit bodies, or provide a custom
+`Logger` if you need to redact body content.
 
 #### Request Interceptors
 When you need to change all requests, regardless of their target, you'll want to configure a `RequestInterceptor`.
@@ -1187,6 +1340,23 @@ public class Example {
                  .decoder(accountDecoder)
                  .requestInterceptor(new BasicAuthRequestInterceptor(username, password))
                  .target(Bank.class, "https://api.examplebank.com");
+  }
+}
+```
+
+#### Request Interceptors and Retries
+
+When a request is retried, the interceptor runs again on the same `RequestTemplate`, and
+`header`/`query` append values rather than replace them. Values added by an interceptor on the
+failed attempt are still on the template for the next attempt. If your interceptor computes
+per-attempt values, such as a token or checksum, clear the previous value first by passing an
+empty value.
+
+```java
+static class ChecksumInterceptor implements RequestInterceptor {
+  @Override public void apply(RequestTemplate template) {
+    template.header("X-Checksum", Collections.emptyList()); // remove value from previous attempt
+    template.header("X-Checksum", checksumOf(template.body()));
   }
 }
 ```

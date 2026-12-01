@@ -233,7 +233,7 @@ public final class AsyncFeign<C> {
               logLevel,
               propagationPolicy,
               methodInfoResolver,
-              new RequestTemplateFactoryResolver(encoder, queryMapEncoder),
+              new RequestTemplateFactoryResolver(encoder, queryMapEncoder, emptyQueryValueStrategy),
               options);
       final ReflectiveFeign<C> feign =
           new ReflectiveFeign<>(

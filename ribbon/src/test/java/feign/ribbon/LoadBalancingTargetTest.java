@@ -76,7 +76,7 @@ public class LoadBalancingTargetTest {
 
   @Test
   void loadBalancingTargetPath() throws Exception {
-    String name = "LoadBalancingTargetTest-loadBalancingDefaultPolicyRoundRobin";
+    String name = "LoadBalancingTargetTest-loadBalancingTargetPath";
     String serverListKey = name + ".ribbon.listOfServers";
 
     server1.enqueue(new MockResponse.Builder().body("success!").build());
@@ -108,6 +108,7 @@ public class LoadBalancingTargetTest {
 
   @AfterEach
   void afterEachTest() throws IOException {
+    server1.close();
     server2.close();
   }
 }

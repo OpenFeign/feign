@@ -78,7 +78,7 @@ public class GoogleHttpClient implements Client {
       // We already set the Content-Type header via ByteArrayContent
       // Content-Type is defined as a singleton field
       // https://www.rfc-editor.org/rfc/rfc9110.html#section-8.3-7
-      if (!header.getKey().equals("Content-Type")) {
+      if (!isContentType(header.getKey())) {
         headers.set(header.getKey(), header.getValue());
       }
     }
@@ -103,13 +103,22 @@ public class GoogleHttpClient implements Client {
     }
 
     final Request.Body requestBody = inputRequest.body().get();
-    final Collection<String> contentTypeValues = inputRequest.headers().get("Content-Type");
-    final String contentType =
-        contentTypeValues != null && !contentTypeValues.isEmpty()
-            ? contentTypeValues.stream().findFirst().get()
-            : "application/octet-stream";
+    String contentType = "application/octet-stream";
+    for (final Map.Entry<String, Collection<String>> header : inputRequest.headers().entrySet()) {
+      if (isContentType(header.getKey())
+          && header.getValue() != null
+          && !header.getValue().isEmpty()) {
+        contentType = header.getValue().iterator().next();
+        break;
+      }
+    }
 
     return new FeignBodyContent(requestBody, contentType);
+  }
+
+  // Header names are case-insensitive, and Request does not guarantee a case-insensitive map
+  private static boolean isContentType(final String headerName) {
+    return "Content-Type".equalsIgnoreCase(headerName);
   }
 
   private final Response convertResponse(

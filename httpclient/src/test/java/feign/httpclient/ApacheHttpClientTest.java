@@ -31,10 +31,13 @@ import feign.Retryer;
 import feign.Util;
 import feign.client.AbstractClientTest;
 import feign.jaxrs.JAXRSContract;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.ws.rs.GET;
 import javax.ws.rs.POST;
 import javax.ws.rs.PUT;
@@ -45,11 +48,15 @@ import mockwebserver3.RecordedRequest;
 import mockwebserver3.SocketEffect;
 import org.apache.http.HttpEntity;
 import org.apache.http.HttpEntityEnclosingRequest;
+import org.apache.http.HttpVersion;
 import org.apache.http.ProtocolException;
 import org.apache.http.client.ClientProtocolException;
+import org.apache.http.client.methods.CloseableHttpResponse;
 import org.apache.http.client.methods.HttpUriRequest;
+import org.apache.http.entity.BasicHttpEntity;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClientBuilder;
+import org.apache.http.message.BasicHttpResponse;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -269,6 +276,112 @@ public class ApacheHttpClientTest extends AbstractClientTest {
     assertThat(putRequest.getMethod()).isEqualTo("PUT");
     assertThat(putRequest.getTarget()).isEqualTo("/withoutBody?foo=foo");
     assertThat(putRequest.getBody().string(StandardCharsets.UTF_8)).isEqualTo("");
+  }
+
+  @Test
+  void closeClosesHttpResponseEvenWhenEntityConsumeFails() {
+    AtomicInteger contentCalls = new AtomicInteger();
+    BasicHttpEntity entity =
+        new BasicHttpEntity() {
+          @Override
+          public InputStream getContent() {
+            contentCalls.incrementAndGet();
+            return new ByteArrayInputStream(new byte[0]) {
+              @Override
+              public void close() throws IOException {
+                throw new IOException("stream close failure");
+              }
+            };
+          }
+        };
+    entity.setContent(new ByteArrayInputStream(new byte[0]));
+    StubCloseableHttpResponse httpResponse = new StubCloseableHttpResponse(entity);
+
+    Response.Body body = new ApacheHttpClient().toFeignBody(httpResponse);
+    IOException thrown = assertThrows(IOException.class, body::close);
+
+    assertThat(thrown).hasMessage("stream close failure");
+    assertThat(contentCalls.get()).isEqualTo(1);
+    assertThat(httpResponse.closeCalls.get()).isEqualTo(1);
+  }
+
+  @Test
+  void closeConsumesEntityOnlyOnceAndClosesHttpResponse() throws Exception {
+    AtomicInteger contentCalls = new AtomicInteger();
+    AtomicInteger streamCloseCalls = new AtomicInteger();
+    BasicHttpEntity entity =
+        new BasicHttpEntity() {
+          @Override
+          public InputStream getContent() {
+            contentCalls.incrementAndGet();
+            return new ByteArrayInputStream(new byte[0]) {
+              @Override
+              public void close() throws IOException {
+                streamCloseCalls.incrementAndGet();
+                super.close();
+              }
+            };
+          }
+        };
+    entity.setContent(new ByteArrayInputStream(new byte[0]));
+    StubCloseableHttpResponse httpResponse = new StubCloseableHttpResponse(entity);
+
+    Response.Body body = new ApacheHttpClient().toFeignBody(httpResponse);
+    body.close();
+
+    assertThat(contentCalls.get()).isEqualTo(1);
+    assertThat(streamCloseCalls.get()).isEqualTo(1);
+    assertThat(httpResponse.closeCalls.get()).isEqualTo(1);
+  }
+
+  @Test
+  void closeConsumesNonCloseableHttpResponseOnce() throws Exception {
+    AtomicInteger contentCalls = new AtomicInteger();
+    AtomicInteger streamCloseCalls = new AtomicInteger();
+    BasicHttpEntity entity =
+        new BasicHttpEntity() {
+          @Override
+          public InputStream getContent() {
+            contentCalls.incrementAndGet();
+            return new ByteArrayInputStream(new byte[0]) {
+              @Override
+              public void close() throws IOException {
+                streamCloseCalls.incrementAndGet();
+                super.close();
+              }
+            };
+          }
+        };
+    entity.setContent(new ByteArrayInputStream(new byte[0]));
+    BasicHttpResponse httpResponse = new BasicHttpResponse(HttpVersion.HTTP_1_1, 200, "OK");
+    httpResponse.setEntity(entity);
+
+    Response.Body body = new ApacheHttpClient().toFeignBody(httpResponse);
+    body.close();
+
+    assertThat(contentCalls.get()).isEqualTo(1);
+    assertThat(streamCloseCalls.get()).isEqualTo(1);
+  }
+
+  @Test
+  void toFeignBodyReturnsNullWhenEntityIsNull() {
+    BasicHttpResponse httpResponse = new BasicHttpResponse(HttpVersion.HTTP_1_1, 204, "No Content");
+    assertThat(new ApacheHttpClient().toFeignBody(httpResponse)).isNull();
+  }
+
+  private static final class StubCloseableHttpResponse extends BasicHttpResponse
+      implements CloseableHttpResponse {
+    private final AtomicInteger closeCalls = new AtomicInteger();
+
+    private StubCloseableHttpResponse(HttpEntity entity) {
+      super(HttpVersion.HTTP_1_1, 200, "OK");
+      setEntity(entity);
+    }
+
+    @Override
+    public void close() {
+      closeCalls.incrementAndGet();
+    }
   }
 
   private Response execute(CloseableHttpClient httpClient, Request request) throws IOException {

@@ -46,6 +46,7 @@ import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -86,6 +87,10 @@ class SpringContractTest {
             .noContent(HttpMethod.GET, "/health/header/map")
             .noContent(HttpMethod.GET, "/health/header/pojo")
             .noContent(HttpMethod.GET, "/health/header/jdk")
+            .noContent(HttpMethod.POST, "/health/xml")
+            .noContent(HttpMethod.GET, "/health/plain")
+            .noContent(HttpMethod.GET, "/health/plain-before")
+            .noContent(HttpMethod.POST, "/health/dynamic-content-type")
             .ok(HttpMethod.GET, "/health/generic", "{}")
             .add(HttpMethod.POST, "/health/text", response);
     resource =
@@ -302,6 +307,112 @@ class SpringContractTest {
     }
   }
 
+  @Test
+  void explicitConsumesIsPreservedWithRequestBody() {
+    resource.postXml(new UserObject());
+
+    Request request = mockClient.verifyOne(HttpMethod.POST, "/health/xml");
+    assertThat(request.headers()).containsEntry("Content-Type", Arrays.asList("application/xml"));
+    assertThat(request.headers()).containsEntry("Accept", Arrays.asList("text/plain"));
+  }
+
+  @Test
+  void explicitProducesIsPreservedWhenResponseBodyAppearsAfterMapping() {
+    resource.getPlainResponseBodyAfterMapping();
+
+    Request request = mockClient.verifyOne(HttpMethod.GET, "/health/plain");
+    assertThat(request.headers()).containsEntry("Accept", Arrays.asList("text/plain"));
+  }
+
+  @Test
+  void explicitProducesIsPreservedWhenResponseBodyAppearsBeforeMapping() {
+    resource.getPlainResponseBodyBeforeMapping();
+
+    Request request = mockClient.verifyOne(HttpMethod.GET, "/health/plain-before");
+    assertThat(request.headers()).containsEntry("Accept", Arrays.asList("text/plain"));
+  }
+
+  @Test
+  void classLevelProducesIsPreservedWithMethodResponseBody() {
+    resource.getStatus();
+
+    Request request = mockClient.verifyOne(HttpMethod.GET, "/health");
+    assertThat(request.headers()).containsEntry("Accept", Arrays.asList("text/html"));
+  }
+
+  @Test
+  void requestHeaderContentTypeIsPreservedWithRequestBody() {
+    resource.postWithDynamicContentType(MediaType.APPLICATION_XML_VALUE, new UserObject());
+
+    Request request = mockClient.verifyOne(HttpMethod.POST, "/health/dynamic-content-type");
+    assertThat(request.headers()).containsEntry("Content-Type", Arrays.asList("application/xml"));
+  }
+
+  @Test
+  void defaultsToJsonWhenNoConsumesOrProducesDeclared() {
+    MockClient client =
+        new MockClient()
+            .noContent(HttpMethod.GET, "/default-accept")
+            .noContent(HttpMethod.POST, "/default-content-type");
+    DefaultMediaTypeResource defaultResource =
+        Feign.builder()
+            .contract(new SpringContract())
+            .encoder(new JacksonEncoder())
+            .client(client)
+            .target(new MockTarget<>(DefaultMediaTypeResource.class));
+
+    defaultResource.defaultAccept();
+    Request acceptRequest = client.verifyOne(HttpMethod.GET, "/default-accept");
+    assertThat(acceptRequest.headers()).containsEntry("Accept", Arrays.asList("application/json"));
+
+    defaultResource.defaultContentType(new UserObject());
+    Request contentTypeRequest = client.verifyOne(HttpMethod.POST, "/default-content-type");
+    assertThat(contentTypeRequest.headers())
+        .containsEntry("Content-Type", Arrays.asList("application/json"));
+  }
+
+  @Test
+  void classLevelConsumesIsPreservedWithRequestBodyAndOverriddenByMethodConsumes() {
+    MockClient client =
+        new MockClient()
+            .noContent(HttpMethod.POST, "/xml-api/inherit")
+            .noContent(HttpMethod.POST, "/xml-api/override");
+    XmlConsumesResource xmlResource =
+        Feign.builder()
+            .contract(new SpringContract())
+            .encoder(new JacksonEncoder())
+            .client(client)
+            .target(new MockTarget<>(XmlConsumesResource.class));
+
+    xmlResource.inheritClassConsumes(new UserObject());
+    Request inherited = client.verifyOne(HttpMethod.POST, "/xml-api/inherit");
+    assertThat(inherited.headers()).containsEntry("Content-Type", Arrays.asList("application/xml"));
+
+    xmlResource.overrideClassConsumes(new UserObject());
+    Request overridden = client.verifyOne(HttpMethod.POST, "/xml-api/override");
+    assertThat(overridden.headers()).containsEntry("Content-Type", Arrays.asList("text/plain"));
+  }
+
+  interface DefaultMediaTypeResource {
+
+    @RequestMapping(method = RequestMethod.GET, value = "/default-accept")
+    @ResponseBody
+    String defaultAccept();
+
+    @PostMapping(value = "/default-content-type")
+    void defaultContentType(@RequestBody UserObject data);
+  }
+
+  @RequestMapping(value = "/xml-api", consumes = MediaType.APPLICATION_XML_VALUE)
+  interface XmlConsumesResource {
+
+    @PostMapping(value = "/inherit")
+    void inheritClassConsumes(@RequestBody UserObject data);
+
+    @PostMapping(value = "/override", consumes = MediaType.TEXT_PLAIN_VALUE)
+    void overrideClassConsumes(@RequestBody UserObject data);
+  }
+
   interface GenericResource<DTO> {
 
     @RequestMapping(value = "generic", method = RequestMethod.GET)
@@ -376,6 +487,30 @@ class SpringContractTest {
     @RequestMapping(value = "/header/jdk", method = RequestMethod.GET)
     void checkRequestHeaderJdkTypes(
         @RequestHeader(name = "ids") List<String> ids, @RequestHeader(name = "grade1") int grade);
+
+    @PostMapping(
+        value = "/xml",
+        consumes = MediaType.APPLICATION_XML_VALUE,
+        produces = MediaType.TEXT_PLAIN_VALUE)
+    void postXml(@RequestBody UserObject data);
+
+    @RequestMapping(
+        method = RequestMethod.GET,
+        value = "/plain",
+        produces = MediaType.TEXT_PLAIN_VALUE)
+    @ResponseBody
+    String getPlainResponseBodyAfterMapping();
+
+    @ResponseBody
+    @RequestMapping(
+        method = RequestMethod.GET,
+        value = "/plain-before",
+        produces = MediaType.TEXT_PLAIN_VALUE)
+    String getPlainResponseBodyBeforeMapping();
+
+    @PostMapping(value = "/dynamic-content-type")
+    void postWithDynamicContentType(
+        @RequestHeader("Content-Type") String contentType, @RequestBody UserObject data);
   }
 
   class UserObject {

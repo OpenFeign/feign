@@ -104,6 +104,6 @@ updates:
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "docker"
-    directory: "/.circleci/jdk28"
+    directory: "/.github/jdk28"
     schedule:
       interval: "daily"
