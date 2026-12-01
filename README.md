@@ -244,7 +244,32 @@ public void test() {
 ```
 Result
 ```
-http://localhost:8080/test?param=
+http://localhost:8080/test?param
+```
+
+By default an empty value renders as a bare `param`, as it did in 13.x. Use `emptyQueryValueStrategy` on the builder
+to pick another rendering. This applies to `@Param` expressions, request line literals such as `?param=`, `@QueryMap`
+entries and queries added by interceptors. `null` values always remove the parameter.
+
+| Strategy                                | Result                              |
+|-----------------------------------------|-------------------------------------|
+| `StandardEmptyQueryValueStrategy.BARE`  | `http://localhost:8080/test?param`  |
+| `StandardEmptyQueryValueStrategy.KEEP`  | `http://localhost:8080/test?param=` |
+| `StandardEmptyQueryValueStrategy.DROP`  | `http://localhost:8080/test`        |
+
+```java
+DemoClient client = Feign.builder()
+    .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP)
+    .target(DemoClient.class, "http://localhost:8080");
+```
+
+`EmptyQueryValueStrategy` is a functional interface, so a lambda can decide per parameter:
+
+```java
+Feign.builder()
+    .emptyQueryValueStrategy((name, values) -> name.equals("filter")
+        ? StandardEmptyQueryValueStrategy.KEEP.apply(name, values)
+        : StandardEmptyQueryValueStrategy.DROP.apply(name, values));
 ```
 
 *Missing*

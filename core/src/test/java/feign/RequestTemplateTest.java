@@ -578,6 +578,70 @@ public class RequestTemplateTest {
   }
 
   @Test
+  void emptyQueryValueRendersBareByDefault() {
+    RequestTemplate template = new RequestTemplate().query("param", "");
+    assertThat(template.queryLine()).isEqualTo("?param");
+    assertThat(template.queries()).containsExactly(entry("param", Collections.emptyList()));
+  }
+
+  @Test
+  void emptyQueryValueIsKept() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP)
+            .query("param", "");
+    assertThat(template.queryLine()).isEqualTo("?param=");
+  }
+
+  @Test
+  void keepingEmptyQueryValuesRestoresDeclaredEmptyValues() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .uri("/path?param=")
+            .decodeSlash(false)
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP);
+    assertThat(template.queryLine()).isEqualTo("?param=");
+  }
+
+  @Test
+  void droppedQueryIsHiddenFromQueries() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.DROP)
+            .query("param", "")
+            .query("other", "value");
+    assertThat(template.queryLine()).isEqualTo("?other=value");
+    assertThat(template.queries())
+        .containsExactly(entry("other", Collections.singletonList("value")));
+  }
+
+  @Test
+  void resolvedEmptyExpressionIsKept() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP)
+            .uri("/path?param={param}")
+            .resolve(Collections.singletonMap("param", ""));
+    assertThat(template.url()).isEqualTo("/path?param=");
+  }
+
+  @Test
+  void nullQueryValueIsOmitted() {
+    RequestTemplate template = new RequestTemplate().query("param", (String[]) null);
+    assertThat(template.queryLine()).isEmpty();
+    assertThat(template.queries()).isEmpty();
+  }
+
+  @Test
+  void queryCollectionKeepsEmptyEntry() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP)
+            .query("param", Arrays.asList("", "value"));
+    assertThat(template.queryLine()).isEqualTo("?param=&param=value");
+  }
+
+  @Test
   void encodedQueryWithUnsafeCharactersMixedWithUnencoded() {
     RequestTemplate template =
         new RequestTemplate()

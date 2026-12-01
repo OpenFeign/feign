@@ -16,6 +16,7 @@
 package feign;
 
 import static feign.ExceptionPropagationPolicy.NONE;
+import static feign.Util.checkNotNull;
 
 import feign.Feign.ResponseMappingDecoder;
 import feign.Logger.NoOpLogger;
@@ -64,6 +65,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   protected InvocationHandlerFactory invocationHandlerFactory =
       new DefaultInvocationHandlerFactory();
   protected boolean dismiss404;
+  protected EmptyQueryValueStrategy emptyQueryValueStrategy = StandardEmptyQueryValueStrategy.BARE;
   protected boolean decodeErrorResponses;
   protected ExceptionPropagationPolicy propagationPolicy = NONE;
   protected List<Capability> capabilities = new ArrayList<>();
@@ -241,6 +243,21 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
    */
   public B dismiss404() {
     this.dismiss404 = true;
+    return thisB();
+  }
+
+  /**
+   * Sets how empty query values are rendered, {@link StandardEmptyQueryValueStrategy#BARE} by
+   * default. {@link StandardEmptyQueryValueStrategy#KEEP} renders {@code ?name=} as described by <a
+   * href="https://datatracker.ietf.org/doc/html/rfc6570#section-3.2.8">RFC 6570</a> and {@link
+   * StandardEmptyQueryValueStrategy#DROP} removes the parameter. This applies to {@code @Param}
+   * expressions, request line literals such as {@code ?name=}, query maps and queries added by
+   * interceptors. {@code null} values always remove the parameter.
+   *
+   * @since 13.19
+   */
+  public B emptyQueryValueStrategy(EmptyQueryValueStrategy emptyQueryValueStrategy) {
+    this.emptyQueryValueStrategy = checkNotNull(emptyQueryValueStrategy, "emptyQueryValueStrategy");
     return thisB();
   }
 
@@ -515,6 +532,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
         .filter(field -> !Objects.equals(field.getName(), "methodInterceptors"))
         // caller-owned lifecycle resources are not capability-enriched
         .filter(field -> !Objects.equals(field.getName(), "executorService"))
+        .filter(field -> !Objects.equals(field.getName(), "emptyQueryValueStrategy"))
         // skip primitive types
         .filter(field -> !field.getType().isPrimitive())
         // skip enumerations

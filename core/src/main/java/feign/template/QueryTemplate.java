@@ -16,6 +16,8 @@
 package feign.template;
 
 import feign.CollectionFormat;
+import feign.EmptyQueryValueStrategy;
+import feign.StandardEmptyQueryValueStrategy;
 import feign.Util;
 import feign.template.Template.EncodingOptions;
 import feign.template.Template.ExpansionOptions;
@@ -23,10 +25,10 @@ import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
@@ -37,8 +39,10 @@ public final class QueryTemplate {
 
   private static final String UNDEF = "undef";
   private List<Template> values;
+  private final List<String> declaredValues;
   private final Template name;
   private final CollectionFormat collectionFormat;
+  private final EmptyQueryValueStrategy emptyValueStrategy;
   private boolean pure = false;
 
   /**
@@ -74,6 +78,28 @@ public final class QueryTemplate {
       Charset charset,
       CollectionFormat collectionFormat,
       boolean decodeSlash) {
+    return create(
+        name, values, charset, collectionFormat, decodeSlash, StandardEmptyQueryValueStrategy.BARE);
+  }
+
+  /**
+   * Create a new Query Template.
+   *
+   * @param name of the query parameter.
+   * @param values in the template.
+   * @param charset for the template.
+   * @param collectionFormat to use.
+   * @param decodeSlash if slash characters should be decoded
+   * @param emptyValueStrategy deciding how empty values are rendered
+   * @return a QueryTemplate
+   */
+  public static QueryTemplate create(
+      String name,
+      Iterable<String> values,
+      Charset charset,
+      CollectionFormat collectionFormat,
+      boolean decodeSlash,
+      EmptyQueryValueStrategy emptyValueStrategy) {
     if (Util.isBlank(name)) {
       throw new IllegalArgumentException("name is required.");
     }
@@ -82,13 +108,13 @@ public final class QueryTemplate {
       throw new IllegalArgumentException("values are required");
     }
 
-    /* remove all empty values from the array */
-    Collection<String> remaining =
+    List<String> remaining =
         StreamSupport.stream(values.spliterator(), false)
-            .filter(Util::isNotBlank)
+            .filter(Objects::nonNull)
             .collect(Collectors.toList());
 
-    return new QueryTemplate(name, remaining, charset, collectionFormat, decodeSlash);
+    return new QueryTemplate(
+        name, remaining, charset, collectionFormat, decodeSlash, emptyValueStrategy);
   }
 
   /**
@@ -103,17 +129,18 @@ public final class QueryTemplate {
       Iterable<String> values,
       CollectionFormat collectionFormat,
       boolean decodeSlash) {
-    List<String> queryValues = new ArrayList<>(queryTemplate.getValues());
+    List<String> queryValues = new ArrayList<>(queryTemplate.declaredValues);
     queryValues.addAll(
         StreamSupport.stream(values.spliterator(), false)
-            .filter(Util::isNotBlank)
+            .filter(Objects::nonNull)
             .collect(Collectors.toList()));
     return create(
         queryTemplate.getName(),
         queryValues,
         StandardCharsets.UTF_8,
         collectionFormat,
-        decodeSlash);
+        decodeSlash,
+        queryTemplate.emptyValueStrategy);
   }
 
   /**
@@ -125,11 +152,14 @@ public final class QueryTemplate {
    */
   private QueryTemplate(
       String name,
-      Iterable<String> values,
+      List<String> values,
       Charset charset,
       CollectionFormat collectionFormat,
-      boolean decodeSlash) {
+      boolean decodeSlash,
+      EmptyQueryValueStrategy emptyValueStrategy) {
     this.values = new CopyOnWriteArrayList<>();
+    this.declaredValues = Collections.unmodifiableList(values);
+    this.emptyValueStrategy = emptyValueStrategy;
     this.name =
         new Template(
             name,
@@ -139,13 +169,13 @@ public final class QueryTemplate {
             charset);
     this.collectionFormat = collectionFormat;
 
-    /* parse each value into a template chunk for resolution later */
-    for (String value : values) {
-      if (value.isEmpty()) {
-        /* skip */
-        continue;
-      }
+    List<String> rendered = values.isEmpty() ? values : emptyValueStrategy.apply(name, values);
+    if (rendered == null) {
+      return;
+    }
 
+    /* parse each value into a template chunk for resolution later */
+    for (String value : rendered) {
       this.values.add(
           new Template(
               value, ExpansionOptions.REQUIRED, EncodingOptions.REQUIRED, !decodeSlash, charset));
@@ -160,6 +190,24 @@ public final class QueryTemplate {
   public List<String> getValues() {
     return Collections.unmodifiableList(
         this.values.stream().map(Template::toString).collect(Collectors.toList()));
+  }
+
+  /**
+   * The values as declared, before the {@link EmptyQueryValueStrategy} is applied.
+   *
+   * @return the declared values.
+   */
+  public List<String> getDeclaredValues() {
+    return declaredValues;
+  }
+
+  /**
+   * If the {@link EmptyQueryValueStrategy} removed this parameter.
+   *
+   * @return true if this parameter is not rendered.
+   */
+  public boolean isDropped() {
+    return !this.pure && this.values.isEmpty();
   }
 
   public List<String> getVariables() {
@@ -197,7 +245,12 @@ public final class QueryTemplate {
     for (Template template : this.values) {
       String result = template.expand(variables);
       if (result == null) {
-        continue;
+        if (template.getTemplateChunks().isEmpty()) {
+          /* an empty literal value is resolved and renders as an empty string */
+          result = "";
+        } else {
+          continue;
+        }
       }
 
       /*

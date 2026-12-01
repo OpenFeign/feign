@@ -18,6 +18,7 @@ package feign.template;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import feign.CollectionFormat;
+import feign.StandardEmptyQueryValueStrategy;
 import feign.Util;
 import java.util.Arrays;
 import java.util.Collections;
@@ -104,6 +105,50 @@ class QueryTemplateTest {
         QueryTemplate.create("name", Collections.singletonList("{value}"), Util.UTF_8);
     String expanded = template.expand(Collections.singletonMap("value", ""));
     assertThat(expanded).isEqualToIgnoringCase("name=");
+  }
+
+  @Test
+  void emptyLiteralValueRendersBareByDefault() {
+    QueryTemplate template =
+        QueryTemplate.create("param", Collections.singletonList(""), Util.UTF_8);
+    String expanded = template.expand(Collections.emptyMap());
+    assertThat(expanded).isEqualToIgnoringCase("param");
+  }
+
+  @Test
+  void emptyLiteralValueIsKept() {
+    QueryTemplate template =
+        QueryTemplate.create(
+            "param",
+            Collections.singletonList(""),
+            Util.UTF_8,
+            CollectionFormat.EXPLODED,
+            true,
+            StandardEmptyQueryValueStrategy.KEEP);
+    String expanded = template.expand(Collections.emptyMap());
+    assertThat(expanded).isEqualToIgnoringCase("param=");
+  }
+
+  @Test
+  void nullLiteralValueRendersBareParameter() {
+    QueryTemplate template =
+        QueryTemplate.create("param", Collections.singletonList((String) null), Util.UTF_8);
+    String expanded = template.expand(Collections.emptyMap());
+    assertThat(expanded).isEqualToIgnoringCase("param");
+  }
+
+  @Test
+  void collectionKeepsEmptyEntry() {
+    QueryTemplate template =
+        QueryTemplate.create(
+            "param",
+            Arrays.asList("", "value"),
+            Util.UTF_8,
+            CollectionFormat.EXPLODED,
+            true,
+            StandardEmptyQueryValueStrategy.KEEP);
+    String expanded = template.expand(Collections.emptyMap());
+    assertThat(expanded).isEqualToIgnoringCase("param=&param=value");
   }
 
   @Test
