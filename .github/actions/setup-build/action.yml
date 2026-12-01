@@ -1,5 +1,5 @@
 name: "Setup build environment"
-description: "Install JDKs (8/11/17/21/25 and 28 early access), generate Maven toolchains.xml, and restore the Maven wrapper and dependency caches"
+description: "Install JDKs (8/11/17/25 and 28 early access), generate Maven toolchains.xml, and restore the Maven wrapper and dependency caches"
 
 inputs:
   cache:
@@ -9,7 +9,19 @@ inputs:
 runs:
   using: "composite"
   steps:
-    - name: Set up JDKs 8, 11, 17, 21 and 25
+    - name: Pick the JDK 8 cache key for this month
+      id: jdk8-key
+      shell: bash
+      run: echo "key=jdk8-${{ runner.os }}-$(date +%Y-%m)" >> "$GITHUB_OUTPUT"
+
+    - name: Restore JDK 8
+      id: jdk8
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ runner.tool_cache }}/Java_Temurin-Hotspot_jdk/8.*
+        key: ${{ steps.jdk8-key.outputs.key }}
+
+    - name: Set up JDKs 8, 11, 17 and 25
       uses: actions/setup-java@v6
       with:
         distribution: "temurin"
@@ -17,8 +29,14 @@ runs:
           8
           11
           17
-          21
           25
+
+    - name: Save JDK 8
+      if: inputs.cache == 'warm-up' && steps.jdk8.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ${{ runner.tool_cache }}/Java_Temurin-Hotspot_jdk/8.*
+        key: ${{ steps.jdk8-key.outputs.key }}
 
     - name: Restore JDK 28 early access
       id: jdk28
@@ -67,11 +85,6 @@ runs:
             <type>jdk</type>
             <provides><version>17</version></provides>
             <configuration><jdkHome>${JAVA_HOME_17_X64}</jdkHome></configuration>
-          </toolchain>
-          <toolchain>
-            <type>jdk</type>
-            <provides><version>21</version></provides>
-            <configuration><jdkHome>${JAVA_HOME_21_X64}</jdkHome></configuration>
           </toolchain>
           <toolchain>
             <type>jdk</type>
