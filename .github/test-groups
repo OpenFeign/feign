@@ -1,7 +1,5 @@
 core core
-vertx vertx/feign-vertx
-vertx4 vertx/feign-vertx4-test
-vertx5 vertx/feign-vertx5-test
+vertx vertx/feign-vertx,vertx/feign-vertx4-test,vertx/feign-vertx5-test
 java11 java11
 kotlin kotlin,webflux,example-github-with-coroutine
 form form,form-spring,example-wikipedia-with-springboot
