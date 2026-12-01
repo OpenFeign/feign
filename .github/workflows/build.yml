@@ -113,7 +113,7 @@ jobs:
         uses: ./.github/actions/setup-build
       - name: Install upstream modules, core included, without running their tests
         if: matrix.group.name != 'core'
-        run: ./mvnw -ntp -B -o -Pjdk28-modules -T 1C -pl '${{ matrix.group.projects }}' -am install -DskipTests $SKIP_FORMAT_CHECKS
+        run: ./mvnw -ntp -B -o -Pjdk28-modules,quickbuild -T 1C -pl '${{ matrix.group.projects }}' -am install
       - name: Test ${{ matrix.group.projects }}
         run: ./mvnw -ntp -B -o -Pjdk28-modules -T 1C -pl '${{ matrix.group.projects }}' verify $SKIP_FORMAT_CHECKS
 
