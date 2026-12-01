@@ -334,6 +334,15 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
     return thisB();
   }
 
+  /**
+   * Configures the default {@link Options} (connect timeout, read timeout, and redirect policy)
+   * applied to every request unless overridden by a per-call {@link Options} argument.
+   *
+   * <p>If this method is not called, Feign uses {@link Options#Options()} defaults (10 seconds
+   * connect timeout, 60 seconds read timeout, and {@code followRedirects = true}). Built-in {@link
+   * Client} implementations apply these values on every request, overriding matching timeout and
+   * redirect settings configured on an underlying HTTP client.
+   */
   public B options(Options options) {
     this.options = options;
     return thisB();

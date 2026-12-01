@@ -382,6 +382,17 @@ public class BankService {
 }
 ```
 
+Feign always applies a `Request.Options` instance on every request. If you do not call
+`.options(...)` on the builder (and do not pass a per-call `Request.Options` argument),
+Feign uses `new Request.Options()` defaults: 10 seconds connect timeout, 60 seconds read
+timeout, and `followRedirects = true`. Built-in HTTP clients (such as `OkHttpClient`,
+`ApacheHttpClient`, `ApacheHttp5Client`, `Http2Client`, and `GoogleHttpClient`) apply these
+values per request, overriding matching timeout and redirect settings configured directly on
+the underlying HTTP client while preserving other client-specific settings (for example,
+OkHttp's `writeTimeout` or Apache `RequestConfig`'s connection request timeout). Configure
+connect/read timeouts and redirects through `Request.Options` rather than directly on the
+wrapped client.
+
 ### Per-Call Timeouts
 
 A synchronous client method can take a `Request.Options` argument to override the

@@ -10,3 +10,10 @@ GitHub github = Feign.builder()
                      .client(new OkHttpClient())
                      .target(GitHub.class, "https://api.github.com");
 ```
+
+When wrapping a pre-configured `okhttp3.OkHttpClient`, Feign still applies `Request.Options`
+on every request (defaulting to 10s connect timeout, 60s read timeout, and `followRedirects = true`
+when `.options(...)` is not set on `Feign.builder()`). This overrides the delegate's connect
+timeout, read timeout, and redirect policy, while preserving other settings such as
+`writeTimeout` or interceptors. Configure connect/read timeouts and redirects via
+`Feign.builder().options(...)` or a per-call `Request.Options` parameter.

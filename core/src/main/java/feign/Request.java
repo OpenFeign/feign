@@ -327,7 +327,17 @@ public final class Request implements Serializable {
 
   /**
    * Controls the per-request settings currently required to be implemented by all {@link Client
-   * clients}
+   * clients}.
+   *
+   * <p>Feign always supplies an {@code Options} instance on every request. When {@link
+   * BaseBuilder#options(Options)} is not called (and no per-call {@code Options} argument is
+   * passed), Feign uses {@link #Options()} defaults (10 seconds connect timeout, 60 seconds read
+   * timeout, and {@code followRedirects = true}).
+   *
+   * <p>Built-in {@link Client} implementations apply these values per request, overriding the
+   * corresponding timeouts and redirect policy configured directly on an underlying HTTP client.
+   * Configure connect timeout, read timeout, and redirect handling through {@code Options} rather
+   * than on the wrapped HTTP client.
    */
   public static class Options {
 
