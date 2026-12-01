@@ -99,6 +99,10 @@ runs:
         </toolchains>
         EOF
 
+    - name: Give the Maven daemon more time to start on busy runners
+      shell: bash
+      run: echo "mvnd.connectTimeout=60 seconds" >> ~/.m2/mvnd.properties
+
     - name: Restore Maven wrapper distribution
       id: wrapper
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
