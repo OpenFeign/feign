@@ -254,7 +254,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
    * expressions, request line literals such as {@code ?name=}, query maps and queries added by
    * interceptors. {@code null} values always remove the parameter.
    *
-   * @since 14.0
+   * @since 13.19
    */
   public B emptyQueryValueStrategy(EmptyQueryValueStrategy emptyQueryValueStrategy) {
     this.emptyQueryValueStrategy = checkNotNull(emptyQueryValueStrategy, "emptyQueryValueStrategy");
