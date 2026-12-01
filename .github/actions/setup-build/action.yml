@@ -1,0 +1,131 @@
+name: "Setup build environment"
+description: "Install JDKs (8/11/17/21/25 and 28 early access), generate Maven toolchains.xml, and restore the Maven wrapper and dependency caches"
+
+inputs:
+  cache:
+    description: "warm-up: download and save whatever cache is missing; require: fail on a cache miss; restore: restore what exists"
+    default: "require"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Set up JDKs 8, 11, 17, 21 and 25
+      uses: actions/setup-java@v6
+      with:
+        distribution: "temurin"
+        java-version: |
+          8
+          11
+          17
+          21
+          25
+
+    - name: Restore JDK 28 early access
+      id: jdk28
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/jdk28
+        key: jdk28-${{ runner.os }}-${{ hashFiles('.github/jdk28/Dockerfile') }}
+        fail-on-cache-miss: ${{ inputs.cache == 'require' }}
+
+    - name: Extract JDK 28 early access from the pinned image
+      if: steps.jdk28.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        image=$(sed -n 's/^FROM //p' .github/jdk28/Dockerfile)
+        docker pull -q "$image"
+        image_java_home=$(docker run --rm --entrypoint sh "$image" -c 'echo "$JAVA_HOME"')
+        container=$(docker create "$image")
+        docker cp "$container:$image_java_home" ~/jdk28
+        docker rm "$container"
+
+    - name: Save JDK 28 early access
+      if: inputs.cache == 'warm-up' && steps.jdk28.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/jdk28
+        key: ${{ steps.jdk28.outputs.cache-primary-key }}
+
+    - name: Generate Maven toolchains.xml
+      shell: bash
+      run: |
+        mkdir -p ~/.m2
+        cat > ~/.m2/toolchains.xml <<EOF
+        <?xml version="1.0" encoding="UTF-8"?>
+        <toolchains>
+          <toolchain>
+            <type>jdk</type>
+            <provides><version>1.8</version></provides>
+            <configuration><jdkHome>${JAVA_HOME_8_X64}</jdkHome></configuration>
+          </toolchain>
+          <toolchain>
+            <type>jdk</type>
+            <provides><version>11</version></provides>
+            <configuration><jdkHome>${JAVA_HOME_11_X64}</jdkHome></configuration>
+          </toolchain>
+          <toolchain>
+            <type>jdk</type>
+            <provides><version>17</version></provides>
+            <configuration><jdkHome>${JAVA_HOME_17_X64}</jdkHome></configuration>
+          </toolchain>
+          <toolchain>
+            <type>jdk</type>
+            <provides><version>21</version></provides>
+            <configuration><jdkHome>${JAVA_HOME_21_X64}</jdkHome></configuration>
+          </toolchain>
+          <toolchain>
+            <type>jdk</type>
+            <provides><version>25</version></provides>
+            <configuration><jdkHome>${JAVA_HOME_25_X64}</jdkHome></configuration>
+          </toolchain>
+          <toolchain>
+            <type>jdk</type>
+            <provides><version>28</version></provides>
+            <configuration><jdkHome>${HOME}/jdk28</jdkHome></configuration>
+          </toolchain>
+        </toolchains>
+        EOF
+
+    - name: Restore Maven wrapper distribution
+      id: wrapper
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/.m2/wrapper
+        key: mvnw-${{ runner.os }}-${{ hashFiles('.mvn/wrapper/maven-wrapper.properties') }}
+        fail-on-cache-miss: ${{ inputs.cache == 'require' }}
+
+    - name: Restore Maven dependencies
+      id: deps
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/.m2/repository
+        key: maven-deps-${{ runner.os }}-${{ hashFiles('**/pom.xml', '.mvn/extensions.xml', '.mvn/maven.config', '.mvn/wrapper/maven-wrapper.properties', '.github/actions/setup-build/action.yml') }}
+        lookup-only: ${{ inputs.cache == 'warm-up' }}
+        fail-on-cache-miss: ${{ inputs.cache == 'require' }}
+
+    - name: Download Maven wrapper distribution
+      if: inputs.cache == 'warm-up' && steps.wrapper.outputs.cache-hit != 'true'
+      shell: bash
+      run: ./mvnw -B --version
+
+    - name: Save Maven wrapper distribution
+      if: inputs.cache == 'warm-up' && steps.wrapper.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/.m2/wrapper
+        key: ${{ steps.wrapper.outputs.cache-primary-key }}
+
+    - name: Download Maven dependencies
+      if: inputs.cache == 'warm-up' && steps.deps.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        ./mvnw -B -Pjdk28-modules -pl -:feign-benchmark de.qaware.maven:go-offline-maven-plugin:resolve-dependencies
+        ./mvnw -B -Pjdk28-modules install -DskipTests
+        find ~/.m2/repository/io/github/openfeign -type d -name '*-SNAPSHOT' -prune -exec rm -rf {} +
+
+    - name: Save Maven dependencies
+      if: inputs.cache == 'warm-up' && steps.deps.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+      with:
+        path: ~/.m2/repository
+        key: ${{ steps.deps.outputs.cache-primary-key }}
