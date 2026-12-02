@@ -94,6 +94,7 @@ public abstract class Feign {
    */
   public abstract <T> T newInstance(Target<T> target);
 
+  @SuppressWarnings("deprecation")
   public static class Builder extends BaseBuilder<Builder, Feign> {
 
     private Client client = new DefaultClient(null, null);
@@ -114,9 +115,18 @@ public abstract class Feign {
       return this;
     }
 
+    /**
+     * @deprecated removed in Feign 14; use {@link #retryPolicy(RetryPolicy)}.
+     */
+    @Deprecated
     @Override
     public Builder retryer(Retryer retryer) {
       return super.retryer(retryer);
+    }
+
+    @Override
+    public Builder retryPolicy(RetryPolicy retryPolicy) {
+      return super.retryPolicy(retryPolicy);
     }
 
     @Override
@@ -195,6 +205,11 @@ public abstract class Feign {
       return super.decodeVoid();
     }
 
+    /**
+     * @deprecated removed in Feign 14; unwrap exceptions in a {@link
+     *     feign.interceptor.MethodInterceptor}.
+     */
+    @Deprecated
     @Override
     public Builder exceptionPropagationPolicy(ExceptionPropagationPolicy propagationPolicy) {
       return super.exceptionPropagationPolicy(propagationPolicy);
@@ -230,6 +245,7 @@ public abstract class Feign {
           new SynchronousMethodHandler.Factory(
               client,
               retryer,
+              retryPolicy,
               requestInterceptors,
               methodInterceptors,
               responseHandler,

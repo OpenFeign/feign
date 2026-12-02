@@ -118,8 +118,8 @@ builder run before them.
 - Cancelling collection cancels the in-flight request and closes the connection.
 - A `Request.Options` argument overrides the builder options for that call. How much of it a
   stream can honor depends on the client; `WebClientSseClient` documents what it ignores.
-- Feign's `Logger` and `Retryer` are not used for `@Sse` methods. There is no automatic
-  reconnection, and no `Last-Event-ID` tracking or replay.
+- Feign's `Logger`, `Retryer` and `RetryPolicy` are not used for `@Sse` methods. There is no
+  automatic reconnection, and no `Last-Event-ID` tracking or replay.
 - Request interceptors run when the flow is collected, on the collector's thread. Do not read
   caller-thread state such as a `ThreadLocal` in them.
 - Errors during streaming surface as flow errors. HTTP error statuses go through the configured

@@ -15,6 +15,12 @@
  */
 package feign;
 
+/**
+ * @deprecated removed in Feign 14; unwrap exceptions in a {@link
+ *     feign.interceptor.MethodInterceptor}. A {@link RetryPolicy} propagates the last failure
+ *     itself.
+ */
+@Deprecated
 public enum ExceptionPropagationPolicy {
   NONE,
   UNWRAP

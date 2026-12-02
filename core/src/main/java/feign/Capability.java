@@ -81,8 +81,21 @@ public interface Capability {
     return client;
   }
 
+  /**
+   * @deprecated removed in Feign 14; use {@link #enrich(RetryPolicy)}.
+   */
+  @Deprecated
   default Retryer enrich(Retryer retryer) {
     return retryer;
+  }
+
+  /**
+   * Enriches the {@link RetryPolicy}. Only called when one is configured.
+   *
+   * @since 13.20
+   */
+  default RetryPolicy enrich(RetryPolicy retryPolicy) {
+    return retryPolicy;
   }
 
   default RequestInterceptor enrich(RequestInterceptor requestInterceptor) {

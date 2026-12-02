@@ -33,8 +33,11 @@ class BaseBuilderTest {
   void checkEnrichTouchesAllAsyncBuilderFields()
       throws IllegalArgumentException, IllegalAccessException {
     test(
-        AsyncFeign.builder().requestInterceptor(_ -> {}).responseInterceptor((ic, c) -> c.next(ic)),
-        12);
+        AsyncFeign.builder()
+            .requestInterceptor(_ -> {})
+            .responseInterceptor((ic, c) -> c.next(ic))
+            .retryPolicy(RetryPolicy.never()),
+        13);
   }
 
   private void test(BaseBuilder<?, ?> builder, int expectedFieldsCount)
@@ -63,7 +66,11 @@ class BaseBuilderTest {
   void checkEnrichTouchesAllBuilderFields()
       throws IllegalArgumentException, IllegalAccessException {
     test(
-        Feign.builder().requestInterceptor(_ -> {}).responseInterceptor((ic, c) -> c.next(ic)), 10);
+        Feign.builder()
+            .requestInterceptor(_ -> {})
+            .responseInterceptor((ic, c) -> c.next(ic))
+            .retryPolicy(RetryPolicy.never()),
+        11);
   }
 
   @Test

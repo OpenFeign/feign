@@ -93,12 +93,14 @@ public final class VertxFeign extends Feign {
   }
 
   /** VertxFeign builder. */
+  @SuppressWarnings("deprecation")
   public static final class Builder extends Feign.Builder {
     private WebClient webClient;
     private final List<RequestInterceptor> requestInterceptors = new ArrayList<>();
     private Logger.Level logLevel = Logger.Level.NONE;
     private Contract contract = new VertxDelegatingContract(new DefaultContract());
     private Retryer retryer = new DefaultRetryer();
+    private RetryPolicy retryPolicy;
     private Logger logger = new Logger.NoOpLogger();
     private Encoder encoder = new DefaultEncoder();
     private Decoder decoder = new DefaultDecoder();
@@ -163,10 +165,25 @@ public final class VertxFeign extends Feign {
      *
      * @param retryer retryer
      * @return this builder
+     * @deprecated removed in Feign 14; use {@link #retryPolicy(RetryPolicy)}.
      */
+    @Deprecated
     @Override
     public Builder retryer(final Retryer retryer) {
       this.retryer = checkNotNull(retryer, "Argument retryer must be not null");
+      return this;
+    }
+
+    /**
+     * Sets the retry policy, which replaces the {@link #retryer(Retryer) retryer}. Delays between
+     * attempts do not block the event loop.
+     *
+     * @param retryPolicy retry policy
+     * @return this builder
+     */
+    @Override
+    public Builder retryPolicy(final RetryPolicy retryPolicy) {
+      this.retryPolicy = checkNotNull(retryPolicy, "Argument retryPolicy must be not null");
       return this;
     }
 
@@ -376,7 +393,7 @@ public final class VertxFeign extends Feign {
       final VertxHttpClient client = new VertxHttpClient(webClient, timeout, requestPreProcessor);
       final VertxMethodHandler.Factory methodHandlerFactory =
           new VertxMethodHandler.Factory(
-              client, retryer, requestInterceptors, logger, logLevel, decode404);
+              client, retryer, retryPolicy, requestInterceptors, logger, logLevel, decode404);
       final ParseHandlersByName handlersByName =
           new ParseHandlersByName(
               contract,

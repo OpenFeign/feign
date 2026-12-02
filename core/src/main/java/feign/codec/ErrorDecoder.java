@@ -98,11 +98,11 @@ public interface ErrorDecoder {
 
     private final DateTimeFormatter dateTimeFormatter;
 
-    RetryAfterDecoder() {
+    public RetryAfterDecoder() {
       this(RFC_1123_DATE_TIME);
     }
 
-    RetryAfterDecoder(DateTimeFormatter dateTimeFormatter) {
+    public RetryAfterDecoder(DateTimeFormatter dateTimeFormatter) {
       this.dateTimeFormatter = checkNotNull(dateTimeFormatter, "dateTimeFormatter");
     }
 
