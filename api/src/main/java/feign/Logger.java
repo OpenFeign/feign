@@ -49,9 +49,9 @@ import java.util.logging.SimpleFormatter;
  * {@link DefaultClient} for a concrete example.
  *
  * <p>Bodies are never buffered. At {@link Level#FULL} a repeatable body is logged up to {@link
- * #withMaxBodyLogBytes(int) the body cap} straight away. A streamed response body is captured, up
- * to the same cap, while the caller reads it and is logged once it reaches end of stream or is
- * closed. A non-repeatable request body is reported by size only.
+ * #setMaxBodyLogBytes(int) the body cap} straight away. A streamed response body is captured, up to
+ * the same cap, while the caller reads it and is logged once it reaches end of stream or is closed.
+ * A non-repeatable request body is reported by size only.
  */
 public abstract class Logger {
 
@@ -69,7 +69,7 @@ public abstract class Logger {
    *
    * @return this logger
    */
-  public Logger withMaxBodyLogBytes(int maxBodyLogBytes) {
+  public Logger setMaxBodyLogBytes(int maxBodyLogBytes) {
     if (maxBodyLogBytes < 0) {
       throw new IllegalArgumentException("maxBodyLogBytes must not be negative");
     }
@@ -532,7 +532,7 @@ public abstract class Logger {
     HEADERS,
     /**
      * Log the headers, body, and metadata for both requests and responses. Bodies are capped by
-     * {@link Logger#withMaxBodyLogBytes(int)}; a streamed response body is logged once it is fully
+     * {@link Logger#setMaxBodyLogBytes(int)}; a streamed response body is logged once it is fully
      * read or closed.
      */
     FULL;

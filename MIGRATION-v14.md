@@ -689,7 +689,7 @@ Methods run on an `AsyncClient` wait between attempts with `CompletableFuture.de
 
 - Before, at `HEADERS` and `FULL`, the response body was read into a `byte[]`, so you could read it more than once. Now it is passed through unchanged. A decoder or `ErrorDecoder` that reads a streamed body twice must buffer it itself.
 - At `FULL`, body logging is a capped streaming tee. Up to 8192 bytes of a streamed response body are captured while the decoder or your code reads it. The body lines and `<--- END HTTP` are logged when the stream reaches its end or is closed, which can be after decoding has started. A body closed before its end is logged as `<--- END HTTP (N bytes read before close)`. A repeatable (`byte[]`) body is still logged straight away.
-- Bodies longer than the cap are cut on a character boundary and followed by `<body truncated after N bytes>`. Change the cap with `logger.withMaxBodyLogBytes(n)`.
+- Bodies longer than the cap are cut on a character boundary and followed by `<body truncated after N bytes>`. Change the cap with `logger.setMaxBodyLogBytes(n)`.
 - At `HEADERS`, `<--- END HTTP (N-byte body)` is logged only when the length is known up front. Otherwise it reads `<--- END HTTP (unknown length)`. A request body of unknown length likewise ends with `---> END HTTP (unknown length)`.
 - At `FULL`, a non-repeatable request body is logged as `<streaming body, N bytes>` and is not read. A repeatable one is capped like response bodies.
 
