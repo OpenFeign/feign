@@ -26,7 +26,6 @@ import io.dropwizard.metrics5.Timer;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Supplier;
 
 /** Warp feign {@link AsyncClient} with metrics. */
 public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient<Object> {
@@ -50,23 +49,13 @@ public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient
     this.asyncClient = asyncClient;
   }
 
-  @Deprecated
   @Override
   public CompletableFuture<Response> execute(
       Request request, Options options, Optional<Object> requestContext) {
-    return measure(request, options, () -> asyncClient.execute(request, options, requestContext));
-  }
-
-  @Override
-  public CompletableFuture<Response> executeAsync(Request request, Options options) {
-    return measure(request, options, () -> asyncClient.executeAsync(request, options));
-  }
-
-  private CompletableFuture<Response> measure(
-      Request request, Options options, Supplier<CompletableFuture<Response>> call) {
     final RequestTemplate template = request.requestTemplate();
     final Timer.Context timer = createTimer(template);
-    return call.get()
+    return asyncClient
+        .execute(request, options, requestContext)
         .whenComplete(
             (response, th) -> {
               if (th == null) {

@@ -32,21 +32,14 @@ public interface InvocationHandlerFactory {
 
     Object invoke(Object[] argv) throws Throwable;
 
-    /**
-     * @param <C> request context type. The type parameter is removed in Feign 14.
-     */
     interface Factory<C> {
 
       /**
-       * @deprecated replaced by {@link #create(Target, MethodMetadata)} without the context in
-       *     Feign 14. Until then Feign calls this method.
+       * @deprecated use {@link #create(Target, MethodMetadata)}.
        */
       @Deprecated
       MethodHandler create(Target<?> target, MethodMetadata md, C requestContext);
 
-      /**
-       * The Feign 14 form of {@link #create(Target, MethodMetadata, Object)}, without a context.
-       */
       default MethodHandler create(Target<?> target, MethodMetadata md) {
         return create(target, md, null);
       }

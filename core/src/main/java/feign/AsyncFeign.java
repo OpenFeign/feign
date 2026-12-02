@@ -42,18 +42,14 @@ import java.util.function.Supplier;
  * the thread be short - generally, this should involve notifying some other thread of the work to
  * be done (for example, creating and submitting a task to an {@link ExecutorService}).
  *
- * @deprecated will be removed in Feign 14. Use {@code Feign.builder().asyncClient(asyncClient)},
- *     see {@link Feign.Builder#asyncClient(AsyncClient)}. Kotlin users keep {@code
- *     feign.kotlin.CoroutineFeign} as the entry point; it drops its context type parameter in Feign
- *     14.
+ * @deprecated use {@link Feign.Builder#asyncClient(AsyncClient)}.
  */
 @Deprecated
 @Experimental
 public final class AsyncFeign<C> {
 
   /**
-   * @deprecated will be removed in Feign 14. Use {@link Feign#builder()} with {@link
-   *     Feign.Builder#asyncClient(AsyncClient)}.
+   * @deprecated use {@link Feign.Builder#asyncClient(AsyncClient)}.
    */
   @Deprecated
   public static <C> AsyncBuilder<C> builder() {
@@ -86,8 +82,7 @@ public final class AsyncFeign<C> {
   }
 
   /**
-   * @deprecated will be removed in Feign 14. Use {@link Feign.Builder} with {@link
-   *     Feign.Builder#asyncClient(AsyncClient)}.
+   * @deprecated use {@link Feign.Builder#asyncClient(AsyncClient)}.
    */
   @Deprecated
   public static class AsyncBuilder<C> extends BaseBuilder<AsyncBuilder<C>, AsyncFeign<C>> {
@@ -172,11 +167,7 @@ public final class AsyncFeign<C> {
     }
 
     /**
-     * @deprecated will be removed in Feign 14, together with the {@link AsyncClient} context type
-     *     parameter. Use {@link Feign.Builder#asyncClient(AsyncClient)} and keep per-client state
-     *     in the {@link AsyncClient}, for example with the {@code feign-hc5} {@code
-     *     AsyncApacheHttp5Client(CloseableHttpAsyncClient, Supplier<HttpClientContext>)}
-     *     constructor.
+     * @deprecated keep per-request state in the {@link AsyncClient}.
      */
     @Deprecated
     public AsyncBuilder<C> defaultContextSupplier(AsyncContextSupplier<C> supplier) {
@@ -189,7 +180,7 @@ public final class AsyncFeign<C> {
     }
 
     /**
-     * @deprecated will be removed in Feign 14 with the {@link AsyncClient} context type parameter.
+     * @deprecated keep per-request state in the {@link AsyncClient}.
      */
     @Deprecated
     public <T> T target(Class<T> apiType, String url, C context) {
@@ -201,7 +192,7 @@ public final class AsyncFeign<C> {
     }
 
     /**
-     * @deprecated will be removed in Feign 14 with the {@link AsyncClient} context type parameter.
+     * @deprecated keep per-request state in the {@link AsyncClient}.
      */
     @Deprecated
     public <T> T target(Target<T> target, C context) {
@@ -266,36 +257,13 @@ public final class AsyncFeign<C> {
 
     @Override
     public AsyncFeign<C> internalBuild() {
-      final AsyncClient<C> client = resolveClient();
-      AsyncResponseHandler responseHandler =
-          (AsyncResponseHandler)
-              Capability.enrich(
-                  new AsyncResponseHandler(
-                      logLevel,
-                      logger,
-                      decoder,
-                      errorDecoder,
-                      dismiss404,
-                      closeAfterDecode,
-                      decodeVoid,
-                      decodeErrorResponses,
-                      responseInterceptorChain()),
-                  AsyncResponseHandler.class,
-                  capabilities);
-
       final MethodHandler.Factory<C> methodHandlerFactory =
-          new AsynchronousMethodHandler.Factory<>(
-              client,
-              retryer,
-              requestInterceptors,
-              methodInterceptors,
-              responseHandler,
-              logger,
-              logLevel,
-              propagationPolicy,
+          asynchronousMethodHandlerFactory(
+              resolveClient(),
               methodInfoResolver,
-              new RequestTemplateFactoryResolver(encoder, queryMapEncoder, emptyQueryValueStrategy),
-              options);
+              responseInterceptorChain(),
+              new RequestTemplateFactoryResolver(
+                  encoder, queryMapEncoder, emptyQueryValueStrategy));
       final ReflectiveFeign<C> feign =
           new ReflectiveFeign<>(
               contract, methodHandlerFactory, invocationHandlerFactory, defaultContextSupplier);
@@ -314,7 +282,7 @@ public final class AsyncFeign<C> {
   }
 
   /**
-   * @deprecated will be removed in Feign 14 with the {@link AsyncClient} context type parameter.
+   * @deprecated keep per-request state in the {@link AsyncClient}.
    */
   @Deprecated
   public <T> T newInstance(Target<T> target, C context) {

@@ -40,7 +40,7 @@ class FeignBuilderHttp2ClientAsyncTest {
   }
 
   @AfterEach
-  void shutdown() throws Exception {
+  void shutdownMockWebServer() throws Exception {
     server.shutdown();
   }
 
@@ -52,7 +52,6 @@ class FeignBuilderHttp2ClientAsyncTest {
 
     MixedApi api =
         Feign.builder()
-            .client(client)
             .asyncClient(client)
             .target(MixedApi.class, "http://localhost:" + server.getPort());
 

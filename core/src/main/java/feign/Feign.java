@@ -23,12 +23,9 @@ import feign.codec.Encoder;
 import feign.codec.ErrorDecoder;
 import feign.interceptor.MethodInterceptor;
 import java.io.IOException;
-import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
-import java.util.List;
 import java.util.concurrent.CompletableFuture;
-import java.util.stream.Collectors;
 
 /**
  * Feign's purpose is to ease development against http apis that feign restfulness. <br>
@@ -101,7 +98,6 @@ public abstract class Feign {
   public static class Builder extends BaseBuilder<Builder, Feign> {
 
     private Client client = new DefaultClient(null, null);
-    private boolean clientConfigured;
     private AsyncClient<Object> asyncClient;
 
     @Override
@@ -116,22 +112,20 @@ public abstract class Feign {
 
     public Builder client(Client client) {
       this.client = client;
-      this.clientConfigured = true;
 
       return this;
     }
 
     /**
-     * Executes methods returning {@link CompletableFuture} with the given {@link AsyncClient},
-     * without blocking the caller. Without an async client, such methods keep the synchronous
-     * behaviour: the response is decoded into the {@code CompletableFuture} type by the {@link
-     * Decoder}.
+     * Runs every method on the given {@link AsyncClient}. The {@link #client(Client) blocking
+     * client} is not used. Methods that return a {@link CompletableFuture} do not make the caller
+     * wait. Other methods wait for the result. If you do not set an async client, methods that
+     * return a {@code CompletableFuture} keep the synchronous behaviour: the {@link Decoder}
+     * decodes the response into the {@code CompletableFuture} type.
      *
-     * <p>Other methods keep using the {@link #client(Client) blocking client} when one is set;
-     * otherwise they also go through the async client and wait for its result. {@link
-     * AsyncClient.Pseudo} and {@link DefaultAsyncClient} adapt a blocking {@link Client}, on the
-     * calling thread or on an executor respectively. The request context passed to the async client
-     * is always empty.
+     * <p>{@link AsyncClient.Pseudo} and {@link DefaultAsyncClient} adapt a blocking {@link Client},
+     * either on the calling thread or on an executor. The request context passed to the async
+     * client is always empty.
      */
     @SuppressWarnings("unchecked")
     public Builder asyncClient(AsyncClient<?> asyncClient) {
@@ -239,21 +233,19 @@ public abstract class Feign {
     }
 
     @Override
-    List<Field> getFieldsToEnrich() {
-      if (asyncClient != null) {
-        return super.getFieldsToEnrich();
-      }
-      return super.getFieldsToEnrich().stream()
-          .filter(
-              field ->
-                  field.getDeclaringClass() != Builder.class
-                      || !field.getName().equals("asyncClient"))
-          .collect(Collectors.toList());
-    }
-
-    @Override
     public Feign internalBuild() {
-      final ResponseInterceptor.Chain responseInterceptorChain = responseInterceptorChain();
+      if (asyncClient != null) {
+        return new ReflectiveFeign<>(
+            contract,
+            asynchronousMethodHandlerFactory(
+                asyncClient,
+                MethodInfo::new,
+                responseInterceptorChain(),
+                new RequestTemplateFactoryResolver(
+                    encoder, queryMapEncoder, emptyQueryValueStrategy)),
+            invocationHandlerFactory,
+            () -> null);
+      }
       final ResponseHandler responseHandler =
           new ResponseHandler(
               logLevel,
@@ -264,8 +256,8 @@ public abstract class Feign {
               closeAfterDecode,
               decodeVoid,
               decodeErrorResponses,
-              responseInterceptorChain);
-      MethodHandler.Factory<Object> synchronousFactory =
+              responseInterceptorChain());
+      MethodHandler.Factory<Object> methodHandlerFactory =
           new SynchronousMethodHandler.Factory(
               client,
               retryer,
@@ -277,54 +269,8 @@ public abstract class Feign {
               propagationPolicy,
               new RequestTemplateFactoryResolver(encoder, queryMapEncoder, emptyQueryValueStrategy),
               options);
-      MethodHandler.Factory<Object> methodHandlerFactory =
-          asyncClient == null
-              ? synchronousFactory
-              : returnTypeDrivenFactory(synchronousFactory, responseInterceptorChain);
       return new ReflectiveFeign<>(
           contract, methodHandlerFactory, invocationHandlerFactory, () -> null);
-    }
-
-    @SuppressWarnings("deprecation")
-    private MethodHandler.Factory<Object> returnTypeDrivenFactory(
-        MethodHandler.Factory<Object> synchronousFactory,
-        ResponseInterceptor.Chain responseInterceptorChain) {
-      final AsyncResponseHandler responseHandler =
-          (AsyncResponseHandler)
-              Capability.enrich(
-                  new AsyncResponseHandler(
-                      logLevel,
-                      logger,
-                      decoder,
-                      errorDecoder,
-                      dismiss404,
-                      closeAfterDecode,
-                      decodeVoid,
-                      decodeErrorResponses,
-                      responseInterceptorChain),
-                  AsyncResponseHandler.class,
-                  capabilities);
-      final AsynchronousMethodHandler.Factory<Object> asynchronousFactory =
-          new AsynchronousMethodHandler.Factory<>(
-              asyncClient,
-              retryer,
-              requestInterceptors,
-              methodInterceptors,
-              responseHandler,
-              logger,
-              logLevel,
-              propagationPolicy,
-              MethodInfo::new,
-              new RequestTemplateFactoryResolver(encoder, queryMapEncoder, emptyQueryValueStrategy),
-              options);
-      final boolean blockingClientConfigured = clientConfigured;
-      return (target, metadata, requestContext) -> {
-        MethodInfo methodInfo = new MethodInfo(metadata.returnType());
-        if (methodInfo.isAsyncReturnType() || !blockingClientConfigured) {
-          return asynchronousFactory.create(target, metadata, requestContext, methodInfo);
-        }
-        return synchronousFactory.create(target, metadata, requestContext);
-      };
     }
   }
 

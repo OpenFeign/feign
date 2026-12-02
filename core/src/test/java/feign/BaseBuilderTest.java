@@ -33,7 +33,10 @@ class BaseBuilderTest {
   void checkEnrichTouchesAllAsyncBuilderFields()
       throws IllegalArgumentException, IllegalAccessException {
     test(
-        AsyncFeign.builder().requestInterceptor(_ -> {}).responseInterceptor((ic, c) -> c.next(ic)),
+        AsyncFeign.builder()
+            .client(new AsyncClient.Pseudo<>(new DefaultClient(null, null)))
+            .requestInterceptor(_ -> {})
+            .responseInterceptor((ic, c) -> c.next(ic)),
         12);
   }
 
@@ -61,13 +64,6 @@ class BaseBuilderTest {
 
   @Test
   void checkEnrichTouchesAllBuilderFields()
-      throws IllegalArgumentException, IllegalAccessException {
-    test(
-        Feign.builder().requestInterceptor(_ -> {}).responseInterceptor((ic, c) -> c.next(ic)), 10);
-  }
-
-  @Test
-  void checkEnrichTouchesAsyncClientOnlyWhenConfigured()
       throws IllegalArgumentException, IllegalAccessException {
     test(
         Feign.builder()

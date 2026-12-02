@@ -36,11 +36,6 @@ import java.util.function.Supplier;
 import kotlin.coroutines.Continuation;
 import kotlinx.coroutines.future.FutureKt;
 
-/**
- * Builds Feign clients whose {@code suspend} functions run on an {@link AsyncClient}.
- *
- * @param <C> request context type. The type parameter is removed in Feign 14.
- */
 @Experimental
 public class CoroutineFeign<C> {
   public static <C> CoroutineBuilder<C> builder() {
@@ -120,9 +115,6 @@ public class CoroutineFeign<C> {
     }
   }
 
-  /**
-   * @param <C> request context type. The type parameter is removed in Feign 14.
-   */
   public static class CoroutineBuilder<C>
       extends BaseBuilder<CoroutineBuilder<C>, CoroutineFeign<C>> {
 
@@ -139,10 +131,6 @@ public class CoroutineFeign<C> {
       return this;
     }
 
-    /**
-     * Sets the {@link AsyncClient}. In Feign 14 this takes an {@code AsyncClient} without a type
-     * parameter.
-     */
     public CoroutineBuilder<C> client(AsyncClient<C> client) {
       this.client = client;
       return this;
@@ -166,10 +154,7 @@ public class CoroutineFeign<C> {
     }
 
     /**
-     * @deprecated removed in Feign 14 together with the context type parameter. Configure
-     *     per-request state on the client instead, for example {@code
-     *     AsyncApacheHttp5Client(client, Supplier<HttpClientContext>)} passed to {@code
-     *     client(...)}.
+     * @deprecated keep per-request state in the {@link AsyncClient}.
      */
     @Deprecated
     public CoroutineBuilder<C> defaultContextSupplier(AsyncContextSupplier<C> supplier) {
@@ -187,10 +172,7 @@ public class CoroutineFeign<C> {
     }
 
     /**
-     * @deprecated removed in Feign 14 together with the context type parameter. Configure
-     *     per-request state on the client instead, for example {@code
-     *     AsyncApacheHttp5Client(client, Supplier<HttpClientContext>)} passed to {@code
-     *     client(...)}.
+     * @deprecated keep per-request state in the {@link AsyncClient}.
      */
     @Deprecated
     public <T> T target(Class<T> apiType, String url, C context) {
@@ -202,10 +184,7 @@ public class CoroutineFeign<C> {
     }
 
     /**
-     * @deprecated removed in Feign 14 together with the context type parameter. Configure
-     *     per-request state on the client instead, for example {@code
-     *     AsyncApacheHttp5Client(client, Supplier<HttpClientContext>)} passed to {@code
-     *     client(...)}.
+     * @deprecated keep per-request state in the {@link AsyncClient}.
      */
     @Deprecated
     public <T> T target(Target<T> target, C context) {
@@ -249,8 +228,7 @@ public class CoroutineFeign<C> {
   private final AsyncFeign<C> feign;
 
   /**
-   * @deprecated replaced by {@code CoroutineFeign(Feign)} in Feign 14, when {@link AsyncFeign} is
-   *     removed. Build instances with {@link #builder()}.
+   * @deprecated build instances with {@link #builder()}.
    */
   @Deprecated
   protected CoroutineFeign(AsyncFeign<C> feign) {
@@ -263,9 +241,7 @@ public class CoroutineFeign<C> {
   }
 
   /**
-   * @deprecated removed in Feign 14 together with the context type parameter. Configure per-request
-   *     state on the client instead, for example {@code AsyncApacheHttp5Client(client,
-   *     Supplier<HttpClientContext>)} passed to {@code client(...)}.
+   * @deprecated keep per-request state in the {@link AsyncClient}.
    */
   @Deprecated
   @SuppressWarnings("deprecation")

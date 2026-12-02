@@ -43,8 +43,6 @@ import reactor.core.publisher.Mono;
  * and codecs - is reused as is. Of the per request {@link Options}, only the read timeout is
  * applied; the connect timeout and redirect handling belong to the underlying connector and should
  * be configured there, ex. {@code HttpClient.create().responseTimeout(...)} for Reactor Netty.
- *
- * @param <C> unused request context. The type parameter is removed in Feign 14.
  */
 public class WebClientAsyncClient<C> implements AsyncClient<C> {
 

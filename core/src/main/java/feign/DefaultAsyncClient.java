@@ -21,11 +21,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 
-/**
- * Runs a blocking {@link Client} on an {@link ExecutorService}.
- *
- * @param <C> unused request context. The type parameter is removed in Feign 14.
- */
+/** Runs a blocking {@link Client} on an {@link ExecutorService}. */
 @Experimental
 public class DefaultAsyncClient<C> implements AsyncClient<C> {
 

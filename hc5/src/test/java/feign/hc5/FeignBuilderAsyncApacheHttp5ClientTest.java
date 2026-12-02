@@ -44,7 +44,7 @@ class FeignBuilderAsyncApacheHttp5ClientTest {
   }
 
   @AfterEach
-  void shutdown() throws Exception {
+  void shutdownMockWebServer() throws Exception {
     server.shutdown();
   }
 
@@ -72,7 +72,7 @@ class FeignBuilderAsyncApacheHttp5ClientTest {
     CloseableHttpAsyncClient httpClient = HttpAsyncClients.createDefault();
     httpClient.start();
 
-    try (AsyncApacheHttp5Client client =
+    try (AsyncApacheHttp5Client asyncApacheHttp5Client =
         new AsyncApacheHttp5Client(
             httpClient,
             () -> {
@@ -82,7 +82,7 @@ class FeignBuilderAsyncApacheHttp5ClientTest {
             })) {
       MixedApi api =
           Feign.builder()
-              .asyncClient(client)
+              .asyncClient(asyncApacheHttp5Client)
               .target(MixedApi.class, "http://localhost:" + server.getPort());
 
       api.async().get(5, TimeUnit.SECONDS);

@@ -25,7 +25,6 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
-import java.util.function.Supplier;
 
 /** Wrap feign {@link Client} with metrics. */
 public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient<Object> {
@@ -49,22 +48,12 @@ public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient
     this.client = client;
   }
 
-  @Deprecated
   @Override
   public CompletableFuture<Response> execute(
       Request request, Options options, Optional<Object> requestContext) {
-    return measure(request, options, () -> client.execute(request, options, requestContext));
-  }
-
-  @Override
-  public CompletableFuture<Response> executeAsync(Request request, Options options) {
-    return measure(request, options, () -> client.executeAsync(request, options));
-  }
-
-  private CompletableFuture<Response> measure(
-      Request request, Options options, Supplier<CompletableFuture<Response>> call) {
     final Timer.Sample sample = Timer.start(meterRegistry);
-    return call.get()
+    return client
+        .execute(request, options, requestContext)
         .whenComplete(
             (response, th) -> {
               Timer timer;

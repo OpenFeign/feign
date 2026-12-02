@@ -1710,17 +1710,15 @@ public class MyApp {
 }
 ```
 
-The handler is picked per method from its return type:
-- Methods returning `CompletableFuture<T>` run on the async client. The response is decoded to `T`. Retryer, interceptors, error decoder, logger and capabilities apply as they do for blocking methods. Failures complete the future exceptionally.
-- Other methods run on the blocking `client(...)` if one is set. Otherwise they run on the async client and wait for its result.
+With `asyncClient(...)` set, every method runs on the async client and `client(...)` is not used:
+- Methods returning `CompletableFuture<T>` return without waiting. The response is decoded to `T`. Retryer, interceptors, error decoder, logger and capabilities apply as they do for blocking methods. Failures complete the future exceptionally.
+- Other methods wait for the async client's result.
 - Without `asyncClient(...)` nothing changes. A `CompletableFuture` return type is handed to the `Decoder`, as before.
 
 These classes implement `AsyncClient`:
 - `DefaultAsyncClient`: runs a blocking `Client` on an `ExecutorService` that you supply and shut down.
 - `AsyncClient.Pseudo`: runs a blocking `Client` on the calling thread.
 - `AsyncApacheHttp5Client` (`feign-hc5`), `Http2Client` (`feign-java11`), `OkHttpClient` (`feign-okhttp`) and `WebClientAsyncClient` (`feign-webflux`).
-
-`Http2Client` and `OkHttpClient` implement both `Client` and `AsyncClient`. You can pass the same instance to `client(...)` and `asyncClient(...)`.
 
 Feign 14 removes the `AsyncClient` context. `execute(Request, Options, Optional<C>)` is deprecated and renamed to `executeAsync(Request, Options)`. To migrate a custom `AsyncClient` now, implement `executeAsync` and make `execute(...)` call it. Feign 13 still calls `execute(...)`.
 

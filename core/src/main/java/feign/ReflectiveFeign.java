@@ -27,9 +27,6 @@ import java.lang.reflect.WildcardType;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
-/**
- * @param <C> request context type. The type parameter is removed in Feign 14.
- */
 public class ReflectiveFeign<C> extends Feign {
 
   private final ParseHandlersByName<C> targetToHandlersByName;
@@ -59,7 +56,7 @@ public class ReflectiveFeign<C> extends Feign {
   }
 
   /**
-   * @deprecated will be removed in Feign 14 with the {@link AsyncClient} context type parameter.
+   * @deprecated keep per-request state in the {@link AsyncClient}.
    */
   @Deprecated
   @SuppressWarnings("unchecked")

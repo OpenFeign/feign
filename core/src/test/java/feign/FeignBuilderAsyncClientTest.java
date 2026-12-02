@@ -53,45 +53,46 @@ class FeignBuilderAsyncClientTest {
   }
 
   @AfterEach
-  void shutdown() throws Exception {
+  void shutdownExecutorAndServer() throws Exception {
     executor.shutdownNow();
     server.shutdown();
   }
 
-  private String url() {
+  private String getServerUrl() {
     return "http://localhost:" + server.getPort();
   }
 
   @Test
   void completableFutureMethodRunsOnAsyncClient() throws Exception {
-    CompletableFuture<Void> release = new CompletableFuture<>();
-    List<String> threads = new ArrayList<>();
-    Client blocking =
+    CompletableFuture<Void> clientGate = new CompletableFuture<>();
+    List<String> clientThreadNames = new ArrayList<>();
+    Client blockingClient =
         (request, options) -> {
-          threads.add(Thread.currentThread().getName());
-          release.join();
+          clientThreadNames.add(Thread.currentThread().getName());
+          clientGate.join();
           return new DefaultClient(null, null).execute(request, options);
         };
     server.enqueue(new MockResponse().setBody("async"));
 
     MixedApi api =
         Feign.builder()
-            .asyncClient(new DefaultAsyncClient<>(blocking, executor))
-            .target(MixedApi.class, url());
+            .asyncClient(new DefaultAsyncClient<>(blockingClient, executor))
+            .target(MixedApi.class, getServerUrl());
 
-    CompletableFuture<String> result = api.async();
-    assertThat(result).isNotDone();
-    release.complete(null);
+    CompletableFuture<String> asyncBodyFuture = api.async();
+    assertThat(asyncBodyFuture).isNotDone();
+    clientGate.complete(null);
 
-    assertThat(result.get(5, TimeUnit.SECONDS)).isEqualTo("async");
-    assertThat(threads).containsExactly("feign-async-test");
+    assertThat(asyncBodyFuture.get(5, TimeUnit.SECONDS)).isEqualTo("async");
+    assertThat(clientThreadNames).containsExactly("feign-async-test");
     assertThat(server.takeRequest().getPath()).isEqualTo("/async");
   }
 
   @Test
-  void syncMethodJoinsAsyncClientWhenNoBlockingClientConfigured() throws Exception {
+  void syncMethodJoinsAsyncClient() throws Exception {
     AtomicInteger asyncCalls = new AtomicInteger();
-    AsyncClient.Pseudo<Object> pseudo = new AsyncClient.Pseudo<>(new DefaultClient(null, null));
+    AsyncClient.Pseudo<Object> pseudoAsyncClient =
+        new AsyncClient.Pseudo<>(new DefaultClient(null, null));
     server.enqueue(new MockResponse().setBody("sync"));
     server.enqueue(new MockResponse().setBody("async"));
 
@@ -100,9 +101,9 @@ class FeignBuilderAsyncClientTest {
             .asyncClient(
                 (request, options, context) -> {
                   asyncCalls.incrementAndGet();
-                  return pseudo.execute(request, options, context);
+                  return pseudoAsyncClient.execute(request, options, context);
                 })
-            .target(MixedApi.class, url());
+            .target(MixedApi.class, getServerUrl());
 
     assertThat(api.sync()).isEqualTo("sync");
     assertThat(api.async().get(5, TimeUnit.SECONDS)).isEqualTo("async");
@@ -110,34 +111,35 @@ class FeignBuilderAsyncClientTest {
   }
 
   @Test
-  void syncMethodUsesBlockingClientWhenBothConfigured() throws Exception {
+  void asyncClientRunsEveryMethodWhenBlockingClientAlsoConfigured() throws Exception {
     AtomicInteger blockingCalls = new AtomicInteger();
     AtomicInteger asyncCalls = new AtomicInteger();
-    Client blocking =
+    Client blockingClient =
         (request, options) -> {
           blockingCalls.incrementAndGet();
           return new DefaultClient(null, null).execute(request, options);
         };
-    AsyncClient.Pseudo<Object> pseudo = new AsyncClient.Pseudo<>(new DefaultClient(null, null));
+    AsyncClient.Pseudo<Object> pseudoAsyncClient =
+        new AsyncClient.Pseudo<>(new DefaultClient(null, null));
     server.enqueue(new MockResponse().setBody("sync"));
     server.enqueue(new MockResponse().setBody("async"));
     server.enqueue(new MockResponse().setBody("ignored"));
 
     MixedApi api =
         Feign.builder()
-            .client(blocking)
+            .client(blockingClient)
             .asyncClient(
                 (request, options, context) -> {
                   asyncCalls.incrementAndGet();
-                  return pseudo.execute(request, options, context);
+                  return pseudoAsyncClient.execute(request, options, context);
                 })
-            .target(MixedApi.class, url());
+            .target(MixedApi.class, getServerUrl());
 
     assertThat(api.sync()).isEqualTo("sync");
     assertThat(api.async().get(5, TimeUnit.SECONDS)).isEqualTo("async");
     assertThat(api.asyncVoid().get(5, TimeUnit.SECONDS)).isNull();
-    assertThat(blockingCalls).hasValue(1);
-    assertThat(asyncCalls).hasValue(2);
+    assertThat(blockingCalls).hasValue(0);
+    assertThat(asyncCalls).hasValue(3);
   }
 
   @Test
@@ -156,7 +158,7 @@ class FeignBuilderAsyncClientTest {
                         response.request().httpMethod(),
                         response.request()))
             .asyncClient(new DefaultAsyncClient<>(new DefaultClient(null, null), executor))
-            .target(MixedApi.class, url());
+            .target(MixedApi.class, getServerUrl());
 
     assertThat(api.async().get(5, TimeUnit.SECONDS)).isEqualTo("recovered");
     assertThat(server.getRequestCount()).isEqualTo(2);
@@ -170,11 +172,11 @@ class FeignBuilderAsyncClientTest {
         Feign.builder()
             .errorDecoder((methodKey, response) -> new IllegalStateException(methodKey))
             .asyncClient(new DefaultAsyncClient<>(new DefaultClient(null, null), executor))
-            .target(MixedApi.class, url());
+            .target(MixedApi.class, getServerUrl());
 
-    CompletableFuture<String> result = api.async();
+    CompletableFuture<String> asyncFuture = api.async();
 
-    assertThatThrownBy(() -> result.get(5, TimeUnit.SECONDS))
+    assertThatThrownBy(() -> asyncFuture.get(5, TimeUnit.SECONDS))
         .isInstanceOf(ExecutionException.class)
         .cause()
         .isInstanceOf(IllegalStateException.class)
@@ -198,17 +200,17 @@ class FeignBuilderAsyncClientTest {
                 })
             .methodInterceptor(
                 (invocation, chain) -> {
-                  Object result = chain.next(invocation);
-                  methodResults.add(result);
-                  return result;
+                  Object invocationResult = chain.next(invocation);
+                  methodResults.add(invocationResult);
+                  return invocationResult;
                 })
             .asyncClient(new DefaultAsyncClient<>(new DefaultClient(null, null), executor))
-            .target(MixedApi.class, url());
+            .target(MixedApi.class, getServerUrl());
 
-    CompletableFuture<String> result = api.async();
+    CompletableFuture<String> asyncResponse = api.async();
 
-    assertThat(result.get(5, TimeUnit.SECONDS)).isEqualTo("intercepted");
-    assertThat(methodResults).containsExactly(result);
+    assertThat(asyncResponse.get(5, TimeUnit.SECONDS)).isEqualTo("intercepted");
+    assertThat(methodResults).containsExactly(asyncResponse);
     assertThat(responseBodies).containsExactly("intercepted");
     assertThat(server.takeRequest().getHeader("X-Test")).isEqualTo("yes");
   }
@@ -226,7 +228,7 @@ class FeignBuilderAsyncClientTest {
                   return CompletableFuture.completedFuture(
                       new StringDecoder().decode(response, String.class));
                 })
-            .target(MixedApi.class, url());
+            .target(MixedApi.class, getServerUrl());
 
     assertThat(api.async().get()).isEqualTo("decoded");
     assertThat(decodedTypes).hasSize(1);
@@ -241,7 +243,12 @@ class FeignBuilderAsyncClientTest {
             .status(200)
             .request(
                 Request.create(
-                    Request.HttpMethod.GET, url(), Collections.emptyMap(), null, Util.UTF_8, null))
+                    Request.HttpMethod.GET,
+                    getServerUrl(),
+                    Collections.emptyMap(),
+                    null,
+                    Util.UTF_8,
+                    null))
             .build();
     AsyncClient<String> client =
         (request, options, context) -> {
