@@ -329,6 +329,7 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
     }
 
     @Override
+    @SuppressWarnings("deprecation")
     public MethodHandler create(Target<?> target, MethodMetadata metadata, C requestContext) {
       final RequestTemplate.Factory buildTemplateFromArgs =
           requestTemplateFactoryResolver.resolve(target, metadata);

@@ -25,6 +25,7 @@ import feign.interceptor.MethodInterceptor;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Feign's purpose is to ease development against http apis that feign restfulness. <br>
@@ -98,6 +99,7 @@ public abstract class Feign {
   public static class Builder extends BaseBuilder<Builder, Feign> {
 
     private Client client = new DefaultClient(null, null);
+    private AsyncClient<Object> asyncClient;
 
     @Override
     public Builder logLevel(Logger.Level logLevel) {
@@ -112,6 +114,23 @@ public abstract class Feign {
     public Builder client(Client client) {
       this.client = client;
 
+      return this;
+    }
+
+    /**
+     * Runs every method on the given {@link AsyncClient}. The {@link #client(Client) blocking
+     * client} is not used. Methods that return a {@link CompletableFuture} do not make the caller
+     * wait. Other methods wait for the result. If you do not set an async client, methods that
+     * return a {@code CompletableFuture} keep the synchronous behaviour: the {@link Decoder}
+     * decodes the response into the {@code CompletableFuture} type.
+     *
+     * <p>{@link AsyncClient.Pseudo} and {@link DefaultAsyncClient} adapt a blocking {@link Client},
+     * either on the calling thread or on an executor. The request context passed to the async
+     * client is always empty.
+     */
+    @SuppressWarnings("unchecked")
+    public Builder asyncClient(AsyncClient<?> asyncClient) {
+      this.asyncClient = (AsyncClient<Object>) asyncClient;
       return this;
     }
 
@@ -223,6 +242,18 @@ public abstract class Feign {
 
     @Override
     public Feign internalBuild() {
+      if (asyncClient != null) {
+        return new ReflectiveFeign<>(
+            contract,
+            asynchronousMethodHandlerFactory(
+                asyncClient,
+                MethodInfo::new,
+                responseInterceptorChain(),
+                new RequestTemplateFactoryResolver(
+                    encoder, queryMapEncoder, emptyQueryValueStrategy)),
+            invocationHandlerFactory,
+            () -> null);
+      }
       final ResponseHandler responseHandler =
           new ResponseHandler(
               logLevel,

@@ -19,8 +19,8 @@ import java.nio.charset.Charset;
 
 /**
  * URI Template, as defined by <a href="https://tools.ietf.org/html/rfc6570">RFC 6570</a>,
- * supporting <a href="https://tools.ietf.org/html/rfc6570#section-3.2.2">Level 1</a> expressions,
- * with the following differences:
+ * supporting Level 1 expressions, and Level 2 to 4 when {@link Expressions#RFC6570_PROPERTY} is
+ * set, with the following differences:
  *
  * <ol>
  *   <li>unresolved variables are preserved as literals

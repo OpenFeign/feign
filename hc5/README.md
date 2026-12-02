@@ -10,3 +10,31 @@ GitHub github = Feign.builder()
                      .client(new ApacheHttp5Client())
                      .target(GitHub.class, "https://api.github.com");
 ```
+
+### Async client
+
+`AsyncApacheHttp5Client` runs methods that return `CompletableFuture` without blocking. You can use it with `Feign.builder()`:
+
+```java
+GitHub github = Feign.builder()
+                     .asyncClient(new AsyncApacheHttp5Client())
+                     .target(GitHub.class, "https://api.github.com");
+```
+
+`Feign.builder()` gives each request an empty context, so by default every request gets a fresh `HttpClientContext`. To keep state such as cookies across requests, pass a context supplier:
+
+```java
+CloseableHttpAsyncClient httpClient = HttpAsyncClients.createDefault();
+httpClient.start();
+CookieStore cookieStore = new BasicCookieStore();
+
+GitHub github = Feign.builder()
+                     .asyncClient(new AsyncApacheHttp5Client(httpClient, () -> {
+                       HttpClientContext context = HttpClientContext.create();
+                       context.setCookieStore(cookieStore);
+                       return context;
+                     }))
+                     .target(GitHub.class, "https://api.github.com");
+```
+
+The supplier is called once per request. It must return a new context each time, because the client writes per-request timeouts into it. Share state such as the `CookieStore` instead.

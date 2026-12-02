@@ -36,8 +36,15 @@ public interface AsyncClient<C> {
    * @return a {@link CompletableFuture} to be completed with the response, or completed
    *     exceptionally otherwise, for example with an {@link java.io.IOException} on a network error
    *     connecting to {@link Request#url()}.
+   * @deprecated implement {@link #executeAsync(Request, Options)} and delegate to it.
    */
+  @Deprecated
   CompletableFuture<Response> execute(Request request, Options options, Optional<C> requestContext);
+
+  /** Executes the request without a request context. Feign 13 still calls {@code execute}. */
+  default CompletableFuture<Response> executeAsync(Request request, Options options) {
+    return execute(request, options, Optional.empty());
+  }
 
   /**
    * @deprecated use {@link DefaultAsyncClient} instead.
@@ -63,9 +70,15 @@ public interface AsyncClient<C> {
       this.client = client;
     }
 
+    @Deprecated
     @Override
     public CompletableFuture<Response> execute(
         Request request, Options options, Optional<C> requestContext) {
+      return executeAsync(request, options);
+    }
+
+    @Override
+    public CompletableFuture<Response> executeAsync(Request request, Options options) {
       final CompletableFuture<Response> result = new CompletableFuture<>();
       try {
         result.complete(client.execute(request, options));

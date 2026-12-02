@@ -214,6 +214,20 @@ class RetryTest {
   }
 
   @Test
+  void builderWithAnAsyncClientUsesTheRetryPolicy() throws IOException {
+    Api api =
+        Feign.builder()
+            .asyncClient(new AsyncClient.Pseudo<>(failingOnce))
+            .decoder(new StringDecoder())
+            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
+            .target(Api.class, "http://localhost:0");
+
+    assertThat(api.post("payload")).isEqualTo("success!");
+    assertThat(calls).hasValue(2);
+  }
+
+  @Test
   void asyncBuilderUsesTheRetryPolicy() throws Exception {
     AsyncApi api =
         AsyncFeign.builder()

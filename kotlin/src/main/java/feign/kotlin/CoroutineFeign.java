@@ -153,6 +153,10 @@ public class CoroutineFeign<C> {
       return this;
     }
 
+    /**
+     * @deprecated keep per-request state in the {@link AsyncClient}.
+     */
+    @Deprecated
     public CoroutineBuilder<C> defaultContextSupplier(AsyncContextSupplier<C> supplier) {
       this.defaultContextSupplier = supplier;
       return this;
@@ -167,6 +171,10 @@ public class CoroutineFeign<C> {
       return target(new HardCodedTarget<>(apiType, url));
     }
 
+    /**
+     * @deprecated keep per-request state in the {@link AsyncClient}.
+     */
+    @Deprecated
     public <T> T target(Class<T> apiType, String url, C context) {
       return target(new HardCodedTarget<>(apiType, url), context);
     }
@@ -175,6 +183,10 @@ public class CoroutineFeign<C> {
       return build().newInstance(target);
     }
 
+    /**
+     * @deprecated keep per-request state in the {@link AsyncClient}.
+     */
+    @Deprecated
     public <T> T target(Target<T> target, C context) {
       return build().newInstance(target, context);
     }
@@ -215,8 +227,13 @@ public class CoroutineFeign<C> {
     }
   }
 
+  @SuppressWarnings("deprecation")
   private final AsyncFeign<C> feign;
 
+  /**
+   * @deprecated build instances with {@link #builder()}.
+   */
+  @Deprecated
   protected CoroutineFeign(AsyncFeign<C> feign) {
     this.feign = feign;
   }
@@ -226,6 +243,11 @@ public class CoroutineFeign<C> {
     return wrap(target.type(), instance);
   }
 
+  /**
+   * @deprecated keep per-request state in the {@link AsyncClient}.
+   */
+  @Deprecated
+  @SuppressWarnings("deprecation")
   public <T> T newInstance(Target<T> target, C context) {
     T instance = feign.newInstance(target, context);
     return wrap(target.type(), instance);

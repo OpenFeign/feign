@@ -1,0 +1,425 @@
+{
+  "orderings": {
+    "spec-examples.json": {
+      "Level 4 Examples": {
+        "{keys*}": "semi=%3B,dot=.,comma=%2C",
+        "{+keys}": "semi,;,dot,.,comma,,",
+        "{+keys*}": "semi=;,dot=.,comma=,",
+        "{#keys}": "#semi,;,dot,.,comma,,",
+        "{#keys*}": "#semi=;,dot=.,comma=,",
+        "X{.keys}": "X.semi,%3B,dot,.,comma,%2C",
+        "{/keys}": "/semi,%3B,dot,.,comma,%2C",
+        "{/keys*}": "/semi=%3B/dot=./comma=%2C",
+        "{;keys*}": ";semi=%3B;dot=.;comma=%2C",
+        "{?keys}": "?keys=semi,%3B,dot,.,comma,%2C",
+        "{?keys*}": "?semi=%3B&dot=.&comma=%2C",
+        "{&keys}": "&keys=semi,%3B,dot,.,comma,%2C",
+        "{&keys*}": "&semi=%3B&dot=.&comma=%2C"
+      }
+    },
+    "spec-examples-by-section.json": {
+      "3.2.2 Simple String Expansion": {
+        "{keys*}": "semi=%3B,dot=.,comma=%2C"
+      },
+      "3.2.3 Reserved Expansion": {
+        "{+keys}": "semi,;,dot,.,comma,,",
+        "{+keys*}": "semi=;,dot=.,comma=,"
+      },
+      "3.2.4 Fragment Expansion": {
+        "{#keys}": "#semi,;,dot,.,comma,,"
+      },
+      "3.2.5 Label Expansion with Dot-Prefix": {
+        "{#keys}": "#semi,;,dot,.,comma,,",
+        "{#keys*}": "#semi=;,dot=.,comma=,"
+      },
+      "3.2.6 Path Segment Expansion": {
+        "{/keys}": "/semi,%3B,dot,.,comma,%2C",
+        "{/keys*}": "/semi=%3B/dot=./comma=%2C"
+      },
+      "3.2.7 Path-Style Parameter Expansion": {
+        "{;keys*}": ";semi=%3B;dot=.;comma=%2C"
+      },
+      "3.2.8 Form-Style Query Expansion": {
+        "{?keys}": "?keys=semi,%3B,dot,.,comma,%2C",
+        "{?keys*}": "?semi=%3B&dot=.&comma=%2C"
+      },
+      "3.2.9 Form-Style Query Continuation": {
+        "{&keys}": "&keys=semi,%3B,dot,.,comma,%2C",
+        "{&keys*}": "&semi=%3B&dot=.&comma=%2C"
+      }
+    },
+    "extended-tests.json": {
+      "Additional Examples 4: Numeric Keys": {
+        "{?german*}": "?11=elf&12=zw%C3%B6lf"
+      },
+      "Additional Examples 5: Explode Combinations": {
+        "{?id,token,keys*}": "?id=admin&token=12345&key1=val1&key2=val2",
+        "{/id}{?token,keys*}": "/admin?token=12345&key1=val1&key2=val2",
+        "{?id,token}{&keys*}": "?id=admin&token=12345&key1=val1&key2=val2",
+        "/user{/id}{?token,tab}{&keys*}": "/user/admin?token=12345&tab=overview&key1=val1&key2=val2"
+      }
+    }
+  },
+  "deviations": {
+    "spec-examples.json": {
+      "Level 4 Examples": {
+        "{var:3}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{var:30}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{keys}": {
+          "reason": "MAP_AS_PAIRS",
+          "output": "semi=%3B,dot=.,comma=%2C"
+        },
+        "{+path:6}/here": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B+path:6%7D/here"
+        },
+        "{#path:6}/here": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B#path:6%7D/here"
+        },
+        "X{.var:3}": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "X%7B.var:3%7D"
+        },
+        "{/var:1,var}": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B/var:1,var%7D"
+        },
+        "{/list*,path:4}": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B/list*,path:4%7D"
+        },
+        "{;hello:5}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{;list}": {
+          "reason": "PATH_STYLE_REPEATS_NAME",
+          "output": ";list=red;list=green;list=blue"
+        },
+        "{;keys}": {
+          "reason": "MAP_AS_PAIRS",
+          "output": ";semi=%3B;dot=.;comma=%2C"
+        },
+        "{?var:3}": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B?var:3%7D"
+        },
+        "{&var:3}": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B&var:3%7D"
+        }
+      }
+    },
+    "spec-examples-by-section.json": {
+      "3.2.1 Variable Expansion": {
+        "{;count}": {
+          "reason": "PATH_STYLE_REPEATS_NAME",
+          "output": ";count=one;count=two;count=three"
+        }
+      },
+      "3.2.2 Simple String Expansion": {
+        "{var:3}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{var:30}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{keys}": {
+          "reason": "MAP_AS_PAIRS",
+          "output": "semi=%3B,dot=.,comma=%2C"
+        }
+      },
+      "3.2.3 Reserved Expansion": {
+        "{+path:6}/here": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B+path:6%7D/here"
+        }
+      },
+      "3.2.4 Fragment Expansion": {
+        "{#path:6}/here": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B#path:6%7D/here"
+        }
+      },
+      "3.2.5 Label Expansion with Dot-Prefix": {
+        "X{.var:3}": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "X%7B.var:3%7D"
+        }
+      },
+      "3.2.6 Path Segment Expansion": {
+        "{/var:1,var}": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B/var:1,var%7D"
+        },
+        "{/list*,path:4}": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B/list*,path:4%7D"
+        }
+      },
+      "3.2.7 Path-Style Parameter Expansion": {
+        "{;empty}": {
+          "reason": "PATH_STYLE_REPEATS_NAME",
+          "output": ";empty="
+        },
+        "{;hello:5}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{;list}": {
+          "reason": "PATH_STYLE_REPEATS_NAME",
+          "output": ";list=red;list=green;list=blue"
+        },
+        "{;keys}": {
+          "reason": "MAP_AS_PAIRS",
+          "output": ";semi=%3B;dot=.;comma=%2C"
+        }
+      },
+      "3.2.8 Form-Style Query Expansion": {
+        "{?var:3}": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B?var:3%7D"
+        }
+      },
+      "3.2.9 Form-Style Query Continuation": {
+        "{&var:3}": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B&var:3%7D"
+        }
+      }
+    },
+    "negative-tests.json": {
+      "Failure Tests": {
+        "{/id*": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "%7B/id*"
+        },
+        "/id*}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "/id*%7D"
+        },
+        "{/?id}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "%7B/?id%7D"
+        },
+        "{var:prefix}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{hello:2*}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{??hello}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "%7B??hello%7D"
+        },
+        "{!hello}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "%7B!hello%7D"
+        },
+        "{with space}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "%7Bwith%20space%7D"
+        },
+        "{ leading_space}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "%7B%20leading_space%7D"
+        },
+        "{trailing_space }": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "%7Btrailing_space%20%7D"
+        },
+        "{=path}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "%7B=path%7D"
+        },
+        "{$var}": {
+          "reason": "LENIENT_VARIABLE_NAMES",
+          "output": null
+        },
+        "{|var*}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "%7B%7Cvar*%7D"
+        },
+        "{*keys?}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "%7B*keys?%7D"
+        },
+        "{?empty=default,var}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "%7B?empty=default,var%7D"
+        },
+        "{var}{-prefix|/-/|var}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "value%7B-prefix%7C/-/%7Cvar%7D"
+        },
+        "?q={searchTerms}&amp;c={example:color?}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "x{?empty|foo=none}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "x%7B?empty%7Cfoo=none%7D"
+        },
+        "/h{#hello+}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "/h%7B#hello+%7D"
+        },
+        "/h#{hello+}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "/h#%7Bhello+%7D"
+        },
+        "{keys:1}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{+keys:1}": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B+keys:1%7D"
+        },
+        "{;keys:1*}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "?{-join|&|var,list}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "?%7B-join%7C&%7Cvar,list%7D"
+        },
+        "/people/{~thing}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "/people/%7B~thing%7D"
+        },
+        "/{default-graph-uri}": {
+          "reason": "LENIENT_VARIABLE_NAMES",
+          "output": "/http%3A%2F%2Fwww.example%2Fbook%2F,http%3A%2F%2Fwww.example%2Fpapers%2F"
+        },
+        "/sparql{?query,default-graph-uri}": {
+          "reason": "LENIENT_VARIABLE_NAMES",
+          "output": "/sparql?query=PREFIX%20dc%3A%20%3Chttp%3A%2F%2Fpurl.org%2Fdc%2Felements%2F1.1%2F%3E%20SELECT%20%3Fbook%20%3Fwho%20WHERE%20%7B%20%3Fbook%20dc%3Acreator%20%3Fwho%20%7D&default-graph-uri=http%3A%2F%2Fwww.example%2Fbook%2F,http%3A%2F%2Fwww.example%2Fpapers%2F"
+        },
+        "/sparql{?query){&default-graph-uri*}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "/sparql%7B?query)%7B&default-graph-uri*%7D"
+        },
+        "/resolution{?x, y}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "/resolution%7B?x,%20y%7D"
+        },
+        "{var:0}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{var:01}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{var:10000}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{var:}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{x.}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "%7Bx.%7D"
+        },
+        "{x..y}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "%7Bx..y%7D"
+        },
+        "{%2x}": {
+          "reason": "MALFORMED_IS_LITERAL",
+          "output": "%7B%252x%7D"
+        }
+      }
+    },
+    "extended-tests.json": {
+      "Additional Examples 3: Empty Variables": {
+        "{/empty_list}": {
+          "reason": "EMPTY_EXPANSION_IS_NULL",
+          "output": null
+        },
+        "{/empty_list*}": {
+          "reason": "EMPTY_EXPANSION_IS_NULL",
+          "output": null
+        },
+        "{?empty_list}": {
+          "reason": "EMPTY_EXPANSION_IS_NULL",
+          "output": null
+        },
+        "{?empty_list*}": {
+          "reason": "EMPTY_EXPANSION_IS_NULL",
+          "output": null
+        },
+        "{?empty_assoc}": {
+          "reason": "EMPTY_EXPANSION_IS_NULL",
+          "output": null
+        },
+        "{?empty_assoc*}": {
+          "reason": "EMPTY_EXPANSION_IS_NULL",
+          "output": null
+        }
+      },
+      "Additional Examples 6: Reserved Expansion": {
+        "{id}": {
+          "reason": "PRE_ENCODED_VALUES",
+          "output": "admin%2F"
+        },
+        "{list}": {
+          "reason": "PRE_ENCODED_VALUES",
+          "output": "red%25,%2Fgreen,blue%20"
+        },
+        "{keys}": {
+          "reason": "MAP_AS_PAIRS",
+          "output": "key1=val1%2F,key2=val2%2F"
+        }
+      },
+      "Additional Examples 7: Prefix Modifiers with Multibyte Characters": {
+        "{greek:1}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{greek:2}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{+greek:2}": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B+greek:2%7D"
+        },
+        "{greek:30}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{currency:1}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{?currency:1}": {
+          "reason": "PREFIX_IS_REGEX",
+          "output": "%7B?currency:1%7D"
+        },
+        "{clef:1}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        },
+        "{var:9999}": {
+          "reason": "PREFIX_IS_REGEX",
+          "throws": "IllegalArgumentException"
+        }
+      }
+    }
+  }
+}

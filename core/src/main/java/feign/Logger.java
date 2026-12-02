@@ -16,7 +16,6 @@
 package feign;
 
 import static feign.Util.UTF_8;
-import static feign.Util.decodeOrDefault;
 import static feign.Util.ensureClosed;
 import static feign.Util.valuesOrEmpty;
 import static java.util.Objects.nonNull;
@@ -25,6 +24,12 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.nio.Buffer;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
+import java.nio.charset.CodingErrorAction;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.FileHandler;
@@ -41,6 +46,8 @@ import java.util.logging.SimpleFormatter;
  * {@link DefaultClient} for a concrete example.
  */
 public abstract class Logger {
+
+  private int maxBodyLogBytes = Integer.MAX_VALUE;
 
   protected static String methodTag(String configKey) {
     return '[' + configKey.substring(0, configKey.indexOf('(')) + "] ";
@@ -76,6 +83,42 @@ public abstract class Logger {
     return true;
   }
 
+  /**
+   * Caps how many body bytes are logged at {@link Level#FULL}. Bodies larger than {@code
+   * maxBodyLogBytes} are logged as their longest prefix of at most {@code maxBodyLogBytes} bytes
+   * that ends on a character boundary, followed by {@code ... (truncated, N bytes)}, where {@code
+   * N} is the full body size. Only that prefix is decoded. Only the logged text is affected: the
+   * response body is still fully rebuffered for the {@link feign.codec.Decoder}. Bodies are logged
+   * in full by default.
+   *
+   * @param maxBodyLogBytes maximum number of body bytes to log, at least zero
+   * @return this logger
+   */
+  public Logger setMaxBodyLogBytes(int maxBodyLogBytes) {
+    if (maxBodyLogBytes < 0) {
+      throw new IllegalArgumentException("maxBodyLogBytes must not be negative");
+    }
+    this.maxBodyLogBytes = maxBodyLogBytes;
+    return this;
+  }
+
+  private String decodeBodyOrNull(byte[] body, Charset charset, CodingErrorAction onError) {
+    int length = Math.min(body.length, maxBodyLogBytes);
+    boolean truncated = length < body.length;
+    CharsetDecoder decoder =
+        charset.newDecoder().onMalformedInput(onError).onUnmappableCharacter(onError);
+    CharBuffer loggedPrefix =
+        CharBuffer.allocate((int) Math.ceil(length * (double) decoder.maxCharsPerByte()));
+    if (decoder.decode(ByteBuffer.wrap(body, 0, length), loggedPrefix, !truncated).isError()
+        || (!truncated && decoder.flush(loggedPrefix).isError())) {
+      return null;
+    }
+    ((Buffer) loggedPrefix).flip();
+    return truncated
+        ? loggedPrefix + "... (truncated, " + body.length + " bytes)"
+        : loggedPrefix.toString();
+  }
+
   protected void logRequest(String configKey, Level logLevel, Request request) {
     String protocolVersion = resolveProtocolVersion(request.protocolVersion());
     log(configKey, "---> %s %s %s", request.httpMethod().name(), request.url(), protocolVersion);
@@ -94,7 +137,9 @@ public abstract class Logger {
         bodyLength = request.length();
         if (logLevel.atLeast(Level.FULL)) {
           String bodyText =
-              request.charset() != null ? new String(request.body(), request.charset()) : null;
+              request.charset() != null
+                  ? decodeBodyOrNull(request.body(), request.charset(), CodingErrorAction.REPLACE)
+                  : null;
           log(configKey, ""); // CRLF
           log(configKey, "%s", bodyText != null ? bodyText : "Binary data");
         }
@@ -142,7 +187,8 @@ public abstract class Logger {
         byte[] bodyData = rebufferBody(response);
         bodyLength = bodyData.length;
         if (logLevel.atLeast(Level.FULL) && bodyLength > 0) {
-          log(configKey, "%s", decodeOrDefault(bodyData, UTF_8, "Binary data"));
+          String bodyText = decodeBodyOrNull(bodyData, UTF_8, CodingErrorAction.REPORT);
+          log(configKey, "%s", bodyText != null ? bodyText : "Binary data");
         }
         log(configKey, "<--- END HTTP (%s-byte body)", bodyLength);
         return response.toBuilder().body(bodyData).build();

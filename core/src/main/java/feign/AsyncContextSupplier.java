@@ -15,6 +15,11 @@
  */
 package feign;
 
+/**
+ * @deprecated Will be removed in Feign 14. Use {@link Feign.Builder#asyncClient(AsyncClient)} and
+ *     keep state for each client inside the {@link AsyncClient}.
+ */
+@Deprecated
 public interface AsyncContextSupplier<C> {
 
   C newContext();

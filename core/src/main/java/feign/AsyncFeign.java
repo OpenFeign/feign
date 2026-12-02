@@ -40,9 +40,17 @@ import java.util.function.Supplier;
  * completion is done by the {@link AsyncClient}, it is important that any subsequent processing on
  * the thread be short - generally, this should involve notifying some other thread of the work to
  * be done (for example, creating and submitting a task to an {@link ExecutorService}).
+ *
+ * @deprecated use {@link Feign.Builder#asyncClient(AsyncClient)}.
  */
+@Deprecated
 @Experimental
 public final class AsyncFeign<C> {
+
+  /**
+   * @deprecated use {@link Feign.Builder#asyncClient(AsyncClient)}.
+   */
+  @Deprecated
   public static <C> AsyncBuilder<C> builder() {
     return new AsyncBuilder<>();
   }
@@ -72,6 +80,10 @@ public final class AsyncFeign<C> {
         });
   }
 
+  /**
+   * @deprecated use {@link Feign.Builder#asyncClient(AsyncClient)}.
+   */
+  @Deprecated
   @SuppressWarnings("deprecation")
   public static class AsyncBuilder<C> extends BaseBuilder<AsyncBuilder<C>, AsyncFeign<C>> {
 
@@ -154,6 +166,10 @@ public final class AsyncFeign<C> {
       return super.decodeVoid();
     }
 
+    /**
+     * @deprecated keep per-request state in the {@link AsyncClient}.
+     */
+    @Deprecated
     public AsyncBuilder<C> defaultContextSupplier(AsyncContextSupplier<C> supplier) {
       this.defaultContextSupplier = supplier;
       return this;
@@ -163,6 +179,10 @@ public final class AsyncFeign<C> {
       return target(new HardCodedTarget<>(apiType, url));
     }
 
+    /**
+     * @deprecated keep per-request state in the {@link AsyncClient}.
+     */
+    @Deprecated
     public <T> T target(Class<T> apiType, String url, C context) {
       return target(new HardCodedTarget<>(apiType, url), context);
     }
@@ -171,6 +191,10 @@ public final class AsyncFeign<C> {
       return build().newInstance(target);
     }
 
+    /**
+     * @deprecated keep per-request state in the {@link AsyncClient}.
+     */
+    @Deprecated
     public <T> T target(Target<T> target, C context) {
       return build().newInstance(target, context);
     }
@@ -233,37 +257,13 @@ public final class AsyncFeign<C> {
 
     @Override
     public AsyncFeign<C> internalBuild() {
-      final AsyncClient<C> client = resolveClient();
-      AsyncResponseHandler responseHandler =
-          (AsyncResponseHandler)
-              Capability.enrich(
-                  new AsyncResponseHandler(
-                      logLevel,
-                      logger,
-                      decoder,
-                      errorDecoder,
-                      dismiss404,
-                      closeAfterDecode,
-                      decodeVoid,
-                      decodeErrorResponses,
-                      responseInterceptorChain()),
-                  AsyncResponseHandler.class,
-                  capabilities);
-
       final MethodHandler.Factory<C> methodHandlerFactory =
-          new AsynchronousMethodHandler.Factory<>(
-              client,
-              retryer,
-              retryPolicy,
-              requestInterceptors,
-              methodInterceptors,
-              responseHandler,
-              logger,
-              logLevel,
-              propagationPolicy,
+          asynchronousMethodHandlerFactory(
+              resolveClient(),
               methodInfoResolver,
-              new RequestTemplateFactoryResolver(encoder, queryMapEncoder, emptyQueryValueStrategy),
-              options);
+              responseInterceptorChain(),
+              new RequestTemplateFactoryResolver(
+                  encoder, queryMapEncoder, emptyQueryValueStrategy));
       final ReflectiveFeign<C> feign =
           new ReflectiveFeign<>(
               contract, methodHandlerFactory, invocationHandlerFactory, defaultContextSupplier);
@@ -281,6 +281,10 @@ public final class AsyncFeign<C> {
     return feign.newInstance(target);
   }
 
+  /**
+   * @deprecated keep per-request state in the {@link AsyncClient}.
+   */
+  @Deprecated
   public <T> T newInstance(Target<T> target, C context) {
     return feign.newInstance(target, context);
   }

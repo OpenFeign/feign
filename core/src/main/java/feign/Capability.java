@@ -146,10 +146,18 @@ public interface Capability {
     return queryMapEncoder;
   }
 
+  /**
+   * @deprecated enrich the {@link Decoder}, {@link ErrorDecoder} or {@link ResponseInterceptor}.
+   */
+  @Deprecated
   default AsyncResponseHandler enrich(AsyncResponseHandler asyncResponseHandler) {
     return asyncResponseHandler;
   }
 
+  /**
+   * @deprecated keep per-request state in the {@link AsyncClient}.
+   */
+  @Deprecated
   default <C> AsyncContextSupplier<C> enrich(AsyncContextSupplier<C> asyncContextSupplier) {
     return asyncContextSupplier;
   }

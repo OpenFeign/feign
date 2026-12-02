@@ -34,6 +34,7 @@ class BaseBuilderTest {
       throws IllegalArgumentException, IllegalAccessException {
     test(
         AsyncFeign.builder()
+            .client(new AsyncClient.Pseudo<>(new DefaultClient(null, null)))
             .requestInterceptor(_ -> {})
             .responseInterceptor((ic, c) -> c.next(ic))
             .retryPolicy(RetryPolicy.never()),
@@ -67,10 +68,11 @@ class BaseBuilderTest {
       throws IllegalArgumentException, IllegalAccessException {
     test(
         Feign.builder()
+            .asyncClient(new AsyncClient.Pseudo<>(new DefaultClient(null, null)))
             .requestInterceptor(_ -> {})
             .responseInterceptor((ic, c) -> c.next(ic))
             .retryPolicy(RetryPolicy.never()),
-        11);
+        12);
   }
 
   @Test

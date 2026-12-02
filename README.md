@@ -39,7 +39,7 @@ Short Term - What we're working on now. ⏰
   * Support caching of api responses.  Allow for users to define under what conditions a response is eligible for caching and what type of caching mechanism should be used.
   * Support in-memory caching and external cache implementations (EhCache, Google, Spring, etc...)
 * Complete URI Template expression support
-  * Support [level 1 through level 4](https://tools.ietf.org/html/rfc6570#section-1.2) URI template expressions.
+  * Support [level 1 through level 4](https://tools.ietf.org/html/rfc6570#section-1.2) URI template expressions. Available on 13.x behind the `feign.template.rfc6570` system property.
   * Use [URI Templates TCK](https://github.com/uri-templates/uritemplate-test) to verify compliance.
 * `Logger` API refactor
   * Refactor the `Logger` API to adhere closer to frameworks like SLF4J providing a common mental model for logging within Feign.  This model will be used by Feign itself throughout and provide clearer direction on how the `Logger` will be used.
@@ -204,7 +204,7 @@ one element at a time.
 ```
 {;who}             ;who=fred
 {;half}            ;half=50%25
-{;empty}           ;empty
+{;empty}           ;empty=
 {;list}            ;list=red;list=green;list=blue
 {;map}             ;semi=%3B;dot=.;comma=%2C
 ```
@@ -225,6 +225,64 @@ public interface MatrixService {
 If `owners` in the above example is defined as `Matt, Jeff, Susan`, the uri will expand to `/repos;owners=Matt;owners=Jeff;owners=Susan` 
 
 For more information see [RFC 6570, Section 3.2.7](https://datatracker.ietf.org/doc/html/rfc6570#section-3.2.7)
+
+#### RFC 6570 Operators (opt-in)
+
+Set the `feign.template.rfc6570` system property to `true`. This enables Level 2 to 4 operators
+like `+ # . / ; ? &`. It also enables variable lists (`{x,y}`) and the explode modifier
+(`{list*}`) in `@RequestLine` and query templates.
+
+By default, this setting is off. When it is off, templates work the same as before.
+
+Templates are parsed when the client is built. You must set this property before calling
+`target(...)`. You can do this on the command line using `-Dfeign.template.rfc6570=true` or by
+using `System.setProperty`.
+
+```java
+public interface Search {
+
+  @RequestLine("GET /files/{+path}")
+  Response file(@Param("path") String path);
+
+  @RequestLine("GET /search{?q,page}")
+  Response search(@Param("q") String q, @Param("page") Integer page);
+
+  @RequestLine("GET /items{/id}{?tags*}")
+  Response items(@Param("id") String id, @Param("tags") List<String> tags);
+}
+```
+
+```
+{+path}            docs/read%20me.txt   (reserved characters are kept)
+{?q,page}          ?q=a%20b&page=2      (undefined variables are omitted)
+{/id}{?tags*}      /42?tags=x&tags=y
+?fixed=yes{&q}     ?fixed=yes&q=z
+{x,y}              1,2
+```
+
+If you do not turn on this property, operator expressions stay as encoded literals (for example,
+`{+path}` becomes `%7B+path%7D`). Also, `{x,y}` or `{list*}` will be read as a single variable
+with that literal name. This variable never resolves and always expands to an empty string.
+Turning on the property fixes both problems.
+
+**Warning:** `{+x}` and `{#x}` do not encode reserved characters such as `/`, `?`, `#` and `@`.
+Never pass untrusted values to them, because such a value can change the path, query or fragment
+of the request.
+
+Feign intentionally differs from the RFC in these ways, even when the property is enabled:
+
+* `:` starts a regular expression, not a prefix length, so `{var:3}` is not supported.
+* Single variable `{var}` and `{;var}` expressions work the same way as described above:
+  * Maps expand as `key=value` pairs.
+  * `{;list}` repeats the name for every member.
+  * If a value is already pct-encoded, it is not encoded again.
+* Variable names can also include `-`, `$`, `[` and `]`. If an expression is malformed, it stays
+  as a literal instead of causing an error.
+* Operators are not supported in `@Headers` and `@Body` templates.
+
+The [uritemplate-test](https://github.com/uri-templates/uritemplate-test) suite tests
+`UriTemplate` when the property is turned on. You can find a list of every deviation in
+`core/src/test/resources/uritemplate-test/feign-expectations.json`.
 
 #### Undefined vs. Empty Values ####
 
@@ -1298,6 +1356,20 @@ At `FULL`, a server that echoes request headers in a JSON response body can stil
 expose those values in the log. Use `HEADERS` to omit bodies, or provide a custom
 `Logger` if you need to redact body content.
 
+Large bodies can flood the log at `FULL`. Any `Logger`, including `Slf4jLogger`, can cap the
+number of body bytes it writes:
+
+```java
+GitHub github = Feign.builder()
+                     .logger(new Slf4jLogger().setMaxBodyLogBytes(1024))
+                     .logLevel(Logger.Level.FULL)
+                     .target(GitHub.class, "https://api.github.com");
+```
+
+A larger body is logged as at most its first 1024 bytes, cut on a character boundary, followed by
+`... (truncated, 10240 bytes)` with the full body size. Only that prefix is decoded for the log; the
+decoder still receives the whole response body. Bodies are logged in full unless a limit is set.
+
 #### Request Interceptors
 When you need to change all requests, regardless of their target, you'll want to configure a `RequestInterceptor`.
 For example, if you are acting as an intermediary, you might want to propagate the `X-Forwarded-For` header.
@@ -1728,17 +1800,21 @@ interface GitHub {
 
 ### Async execution via `CompletableFuture`
 
-Feign 10.8 introduces a new builder `AsyncFeign` that allow methods to return `CompletableFuture` instances.
+Methods may return `CompletableFuture` when `Feign.builder()` is given an `AsyncClient` through `asyncClient(...)`.
 
 ```java
 interface GitHub {
   @RequestLine("GET /repos/{owner}/{repo}/contributors")
   CompletableFuture<List<Contributor>> contributors(@Param("owner") String owner, @Param("repo") String repo);
+
+  @RequestLine("GET /repos/{owner}/{repo}")
+  Repository repository(@Param("owner") String owner, @Param("repo") String repo);
 }
 
 public class MyApp {
   public static void main(String... args) {
-    GitHub github = AsyncFeign.builder()
+    GitHub github = Feign.builder()
+                         .asyncClient(new AsyncApacheHttp5Client())
                          .decoder(new GsonDecoder())
                          .target(GitHub.class, "https://api.github.com");
 
@@ -1751,9 +1827,19 @@ public class MyApp {
 }
 ```
 
-Initial implementation include 2 async clients:
-- `AsyncClient.Default`
-- `AsyncApacheHttp5Client`
+With `asyncClient(...)` set, every method runs on the async client and `client(...)` is not used:
+- Methods returning `CompletableFuture<T>` return without waiting. The response is decoded to `T`. Retryer, interceptors, error decoder, logger and capabilities apply as they do for blocking methods. Failures complete the future exceptionally.
+- Other methods wait for the async client's result.
+- Without `asyncClient(...)` nothing changes. A `CompletableFuture` return type is handed to the `Decoder`, as before.
+
+These classes implement `AsyncClient`:
+- `DefaultAsyncClient`: runs a blocking `Client` on an `ExecutorService` that you supply and shut down.
+- `AsyncClient.Pseudo`: runs a blocking `Client` on the calling thread.
+- `AsyncApacheHttp5Client` (`feign-hc5`), `Http2Client` (`feign-java11`), `OkHttpClient` (`feign-okhttp`) and `WebClientAsyncClient` (`feign-webflux`).
+
+Feign 14 removes the `AsyncClient` context. `execute(Request, Options, Optional<C>)` is deprecated and renamed to `executeAsync(Request, Options)`. To migrate a custom `AsyncClient` now, implement `executeAsync` and make `execute(...)` call it. Feign 13 still calls `execute(...)`.
+
+`AsyncFeign` is deprecated and will be removed in Feign 14. To migrate, replace `AsyncFeign.builder().client(asyncClient)` with `Feign.builder().asyncClient(asyncClient)`. A per-target request context (`target(..., context)`) has no replacement in `Feign.builder()`. The async client always gets an empty context.
 
 ## Maven’s Bill of Material (BOM)
 
