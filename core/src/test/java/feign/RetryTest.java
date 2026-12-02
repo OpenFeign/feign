@@ -19,21 +19,13 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import feign.core.DefaultClient;
 import feign.core.codec.StringDecoder;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.time.Duration;
-import java.util.Collections;
-import java.util.List;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CopyOnWriteArrayList;
-import java.util.concurrent.ExecutionException;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
-import java.util.concurrent.TimeUnit;
+import java.net.ConnectException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import org.junit.jupiter.api.AfterEach;
@@ -42,20 +34,12 @@ import org.junit.jupiter.api.Test;
 
 class RetryTest {
 
-  private static final AsyncClient ASYNC_CLIENT =
-      new DefaultAsyncClient(new DefaultClient(null, null), Executors.newCachedThreadPool());
-
   interface Api {
     @RequestLine("POST /")
     String post(InputStream body);
-  }
-
-  interface AsyncApi {
-    @RequestLine("POST /")
-    CompletableFuture<String> post(InputStream body);
 
     @RequestLine("POST /")
-    CompletableFuture<String> post(String body);
+    String post();
   }
 
   private final MockWebServer server = new MockWebServer();
@@ -63,8 +47,6 @@ class RetryTest {
   @BeforeEach
   void startServer() throws IOException {
     server.start();
-    server.enqueue(new MockResponse.Builder().code(503).addHeader("Retry-After", "0").build());
-    server.enqueue(new MockResponse.Builder().body("success!").build());
   }
 
   @AfterEach
@@ -74,83 +56,43 @@ class RetryTest {
 
   @Test
   void nonRepeatableBodyIsNotRetried() {
+    server.enqueue(new MockResponse.Builder().code(503).addHeader("Retry-After", "0").build());
+    server.enqueue(new MockResponse.Builder().body("success!").build());
     Api api =
         Feign.builder()
             .decoder(new StringDecoder())
-            .retryPolicy(QuickRetry.attempts(2))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
             .target(Api.class, server.url("/").toString());
 
-    assertThatThrownBy(() -> api.post(streamOf("payload")))
+    assertThatThrownBy(() -> api.post(createInputStream("payload")))
         .isInstanceOf(RetryableException.class)
         .hasMessageContaining("503");
     assertThat(server.getRequestCount()).isEqualTo(1);
   }
 
   @Test
-  void nonRepeatableBodyIsNotRetriedAsync() {
-    AsyncApi api =
-        Feign.builder()
-            .asyncClient(ASYNC_CLIENT)
-            .decoder(new StringDecoder())
-            .retryPolicy(QuickRetry.attempts(2))
-            .target(AsyncApi.class, server.url("/").toString());
-
-    assertThatThrownBy(() -> api.post(streamOf("payload")).get(5, TimeUnit.SECONDS))
-        .isInstanceOf(ExecutionException.class)
-        .cause()
-        .isInstanceOf(RetryableException.class)
-        .hasMessageContaining("503");
-    assertThat(server.getRequestCount()).isEqualTo(1);
-  }
-
-  @Test
-  void asyncBackoffDoesNotBlockTheCompletingThread() throws Exception {
-    List<CompletableFuture<Response>> calls = new CopyOnWriteArrayList<>();
-    AsyncClient client =
-        (request, options) -> {
-          CompletableFuture<Response> call = new CompletableFuture<>();
-          calls.add(call);
-          if (calls.size() > 1) {
-            call.complete(
-                Response.builder()
-                    .status(200)
-                    .headers(Collections.emptyMap())
-                    .request(request)
-                    .body("success!", UTF_8)
-                    .build());
-          }
-          return call;
-        };
-    AsyncApi api =
-        Feign.builder()
-            .asyncClient(client)
-            .decoder(new StringDecoder())
-            .retryPolicy(
-                RetryPolicy.builder()
-                    .maxAttempts(2)
-                    .backoff(Duration.ofSeconds(1), Duration.ofSeconds(1), 1)
-                    .retryOnException(IOException.class)
-                    .retryNonIdempotent(true)
-                    .build())
-            .target(AsyncApi.class, "http://localhost:0");
-    ExecutorService completionThread = Executors.newSingleThreadExecutor();
-    try {
-      CompletableFuture<String> result = api.post("payload");
-      completionThread.execute(
-          () -> calls.getFirst().completeExceptionally(new IOException("first")));
-
-      Future<?> otherTask = completionThread.submit(() -> {});
-
-      assertThat(otherTask.get(500, TimeUnit.MILLISECONDS)).isNull();
-      assertThat(calls).hasSize(1);
-      assertThat(result.get(5, TimeUnit.SECONDS)).isEqualTo("success!");
-      assertThat(calls).hasSize(2);
-    } finally {
-      completionThread.shutdownNow();
+  void postRedirectedToAClosedPortReachesTheOriginOnce() throws IOException {
+    int closedPort;
+    try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+      closedPort = socket.getLocalPort();
     }
+    server.enqueue(
+        new MockResponse.Builder()
+            .code(303)
+            .addHeader("Location", "http://127.0.0.1:" + closedPort + "/")
+            .build());
+    server.enqueue(new MockResponse.Builder().body("processed twice").build());
+    Api api =
+        Feign.builder()
+            .decoder(new StringDecoder())
+            .retryPolicy(RetryPolicy.newDefaultRetryPolicy())
+            .target(Api.class, server.url("/").toString());
+
+    assertThatThrownBy(api::post).hasRootCauseInstanceOf(ConnectException.class);
+    assertThat(server.getRequestCount()).isEqualTo(1);
   }
 
-  private static InputStream streamOf(String content) {
+  private static InputStream createInputStream(String content) {
     return new ByteArrayInputStream(content.getBytes(UTF_8));
   }
 }

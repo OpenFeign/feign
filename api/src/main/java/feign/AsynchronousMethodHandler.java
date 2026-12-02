@@ -47,11 +47,7 @@ final class AsynchronousMethodHandler implements MethodHandler {
     this.client = checkNotNull(client, "client for %s", methodHandlerConfiguration.getTarget());
     this.responseHandler = responseHandler;
     this.methodInfo = methodInfo;
-    this.retryExecutor =
-        new RetryExecutor(
-            methodHandlerConfiguration.getRetryPolicy(),
-            methodHandlerConfiguration.getMetadata(),
-            methodHandlerConfiguration.getExchangeListener());
+    this.retryExecutor = RetryExecutor.forMethod(methodHandlerConfiguration);
   }
 
   @Override
@@ -203,14 +199,6 @@ final class AsynchronousMethodHandler implements MethodHandler {
 
     @Override
     public MethodHandler create(Target<?> target, MethodMetadata metadata) {
-      return create(target, metadata, methodInfo(target, metadata));
-    }
-
-    MethodInfo methodInfo(Target<?> target, MethodMetadata metadata) {
-      return methodInfoResolver.resolve(target.type(), metadata.method());
-    }
-
-    MethodHandler create(Target<?> target, MethodMetadata metadata, MethodInfo methodInfo) {
       final RequestTemplate.Factory buildTemplateFromArgs =
           requestTemplateFactoryResolver.resolve(target, metadata);
 
@@ -225,7 +213,10 @@ final class AsynchronousMethodHandler implements MethodHandler {
               buildTemplateFromArgs,
               options);
       return new AsynchronousMethodHandler(
-          methodHandlerConfiguration, client, responseHandler, methodInfo);
+          methodHandlerConfiguration,
+          client,
+          responseHandler,
+          methodInfoResolver.resolve(target.type(), metadata.method()));
     }
   }
 }

@@ -73,9 +73,9 @@ public class WebClientAsyncClient implements AsyncClient {
 
   @Override
   public CompletableFuture<Response> executeAsync(Request request, Options options) {
-    final Mono<Response> result;
+    final Mono<Response> feignResponseMono;
     try {
-      result =
+      feignResponseMono =
           WebClientExchanges.fromFeignRequest(webClient, request)
               .exchangeToMono(response -> response.toEntity(byte[].class))
               .map(entity -> WebClientExchanges.toFeignResponse(entity, request));
@@ -89,8 +89,8 @@ public class WebClientAsyncClient implements AsyncClient {
 
     final long readTimeoutMillis = options.readTimeoutMillis();
     if (readTimeoutMillis > 0) {
-      return result.timeout(Duration.ofMillis(readTimeoutMillis)).toFuture();
+      return feignResponseMono.timeout(Duration.ofMillis(readTimeoutMillis)).toFuture();
     }
-    return result.toFuture();
+    return feignResponseMono.toFuture();
   }
 }

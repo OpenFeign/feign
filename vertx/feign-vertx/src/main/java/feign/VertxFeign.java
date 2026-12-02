@@ -101,7 +101,7 @@ public final class VertxFeign extends Feign {
     private final List<RequestInterceptor> requestInterceptors = new ArrayList<>();
     private Logger.Level logLevel = Logger.Level.NONE;
     private Contract contract = new VertxDelegatingContract(new DefaultContract());
-    private RetryPolicy retryPolicy = RetryPolicy.defaults();
+    private RetryPolicy retryPolicy = RetryPolicy.newDefaultRetryPolicy();
     private Logger logger = new Logger.NoOpLogger();
     private Encoder encoder = new DefaultEncoder();
     private Decoder decoder = new DefaultDecoder();
@@ -187,6 +187,12 @@ public final class VertxFeign extends Feign {
     @Override
     public Builder logger(final Logger logger) {
       this.logger = checkNotNull(logger, "Argument logger must be not null");
+      return this;
+    }
+
+    @Override
+    public Builder exchangeListener(final ExchangeListener exchangeListener) {
+      super.exchangeListener(exchangeListener);
       return this;
     }
 
@@ -390,7 +396,8 @@ public final class VertxFeign extends Feign {
               client,
               retryPolicy,
               requestInterceptors,
-              logger.withLevel(logLevel),
+              CompositeExchangeListener.combineIntoSingleListener(
+                  logger.listenerAt(logLevel), exchangeListeners),
               decode404);
       final ParseHandlersByName handlersByName =
           new ParseHandlersByName(

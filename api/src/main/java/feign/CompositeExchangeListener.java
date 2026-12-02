@@ -19,22 +19,23 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-final class ExchangeListeners implements ExchangeListener {
+final class CompositeExchangeListener implements ExchangeListener {
 
   private final List<ExchangeListener> listeners;
 
-  private ExchangeListeners(List<ExchangeListener> listeners) {
+  private CompositeExchangeListener(List<ExchangeListener> listeners) {
     this.listeners = listeners;
   }
 
-  static ExchangeListener of(ExchangeListener first, List<ExchangeListener> rest) {
-    if (rest.isEmpty()) {
-      return first;
+  static ExchangeListener combineIntoSingleListener(
+      ExchangeListener primaryListener, List<ExchangeListener> additionalListeners) {
+    if (additionalListeners.isEmpty()) {
+      return primaryListener;
     }
-    List<ExchangeListener> listeners = new ArrayList<>(rest.size() + 1);
-    listeners.add(first);
-    listeners.addAll(rest);
-    return new ExchangeListeners(List.copyOf(listeners));
+    List<ExchangeListener> listeners = new ArrayList<>(additionalListeners.size() + 1);
+    listeners.add(primaryListener);
+    listeners.addAll(additionalListeners);
+    return new CompositeExchangeListener(List.copyOf(listeners));
   }
 
   @Override

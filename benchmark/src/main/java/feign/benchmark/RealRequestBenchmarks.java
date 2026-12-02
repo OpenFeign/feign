@@ -63,7 +63,7 @@ public class RealRequestBenchmarks {
             .client(new feign.okhttp.OkHttpClient(client))
             .logLevel(Level.NONE)
             .logger(new Logger.ErrorLogger())
-            .retryPolicy(RetryPolicy.defaults())
+            .retryPolicy(RetryPolicy.newDefaultRetryPolicy())
             .target(FeignTestInterface.class, "http://localhost:" + SERVER_PORT);
     queryRequest =
         new Request.Builder()

@@ -116,9 +116,6 @@ public final class AsyncApacheHttp5Client implements AsyncClient, AutoCloseable 
     this(client, DEFAULT_EXECUTOR, contextSupplier);
   }
 
-  /**
-   * @param contextSupplier see {@link #AsyncApacheHttp5Client(CloseableHttpAsyncClient, Supplier)}
-   */
   public AsyncApacheHttp5Client(
       CloseableHttpAsyncClient client,
       Executor executor,

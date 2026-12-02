@@ -20,7 +20,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 
-/** Runs a blocking {@link Client} on an {@link ExecutorService} that the caller owns. */
 @Experimental
 public class DefaultAsyncClient implements AsyncClient {
 
@@ -34,22 +33,22 @@ public class DefaultAsyncClient implements AsyncClient {
 
   @Override
   public CompletableFuture<Response> executeAsync(Request request, Options options) {
-    final CompletableFuture<Response> result = new CompletableFuture<>();
-    final Future<?> future =
+    final CompletableFuture<Response> responseFuture = new CompletableFuture<>();
+    final Future<?> submittedExecution =
         executorService.submit(
             () -> {
               try {
-                result.complete(client.execute(request, options));
+                responseFuture.complete(client.execute(request, options));
               } catch (final Throwable throwable) {
-                result.completeExceptionally(throwable);
+                responseFuture.completeExceptionally(throwable);
               }
             });
-    result.whenComplete(
+    responseFuture.whenComplete(
         (response, throwable) -> {
-          if (result.isCancelled()) {
-            future.cancel(true);
+          if (responseFuture.isCancelled()) {
+            submittedExecution.cancel(true);
           }
         });
-    return result;
+    return responseFuture;
   }
 }

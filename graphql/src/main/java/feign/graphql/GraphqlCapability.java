@@ -126,11 +126,7 @@ public class GraphqlCapability implements Capability {
     return new GraphqlSubscriptionClient(client, contract, jsonEncoder, jsonDecoder);
   }
 
-  /**
-   * Subscriptions run over the WebSocket of the enriched blocking {@link Client}. Feign only
-   * consults the {@link MethodInfoResolver} when {@code asyncClient(...)} is configured, so a
-   * subscription method fails here instead of being posted over HTTP by the async client.
-   */
+  /** Subscriptions need the blocking {@link Client}'s WebSocket, so they reject an async client. */
   @Override
   public MethodInfoResolver enrich(MethodInfoResolver methodInfoResolver) {
     return (targetType, method) -> {

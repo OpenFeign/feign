@@ -34,23 +34,11 @@ import java.util.concurrent.Executors;
 import kotlin.coroutines.Continuation;
 import kotlinx.coroutines.future.FutureKt;
 
-/**
- * Builds Feign clients whose {@code suspend} functions run on an {@link AsyncClient}. It configures
- * {@link Feign#builder()} with {@link Feign.Builder#asyncClient(AsyncClient)} and resolves {@code
- * suspend} functions as asynchronous methods.
- */
+/** Builds Feign clients whose {@code suspend} functions run on an {@link AsyncClient}. */
 @Experimental
 public class CoroutineFeign {
   public static CoroutineBuilder builder() {
     return new CoroutineBuilder();
-  }
-
-  /**
-   * @deprecated use {@link #builder()} instead.
-   */
-  @Deprecated()
-  public static CoroutineBuilder coBuilder() {
-    return builder();
   }
 
   private static class LazyInitializedExecutorService {
@@ -172,6 +160,7 @@ public class CoroutineFeign {
               .encoder(encoder)
               .queryMapEncoder(queryMapEncoder)
               .options(options)
+              .emptyQueryValueStrategy(emptyQueryValueStrategy)
               .requestInterceptors(requestInterceptors)
               .responseInterceptors(responseInterceptors)
               .methodInterceptors(methodInterceptors)
@@ -180,6 +169,15 @@ public class CoroutineFeign {
       exchangeListeners.forEach(feignBuilder::exchangeListener);
       if (dismiss404) {
         feignBuilder.dismiss404();
+      }
+      if (decodeVoid) {
+        feignBuilder.decodeVoid();
+      }
+      if (!closeAfterDecode) {
+        feignBuilder.doNotCloseAfterDecode();
+      }
+      if (decodeErrorResponses) {
+        feignBuilder.decodeErrorResponses();
       }
       if (sseClient != null) {
         feignBuilder.methodInterceptor(

@@ -23,7 +23,7 @@ import java.io.IOException;
  * calls these methods unconditionally.
  *
  * <p>Register one with {@link BaseBuilder#exchangeListener(ExchangeListener)}. The builder's {@link
- * Logger} takes part through {@link Logger#withLevel(Logger.Level)}.
+ * Logger} takes part through {@link Logger#listenerAt(Logger.Level)}.
  */
 public interface ExchangeListener {
 

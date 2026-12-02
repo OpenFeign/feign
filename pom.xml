@@ -1076,6 +1076,7 @@
               <exclude>feign.metrics5.MeteredAsyncClient#execute(feign.Request,feign.Request$Options,java.util.Optional)</exclude>
               <exclude>feign.metrics5.Metrics5Capability#enrich(feign.AsyncClient)</exclude>
               <exclude>feign.webflux.WebClientAsyncClient</exclude>
+              <exclude>feign.kotlin.CoroutineFeign#coBuilder()</exclude>
             </excludes>
             <accessModifier>public</accessModifier>
           </parameter>

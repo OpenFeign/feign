@@ -49,14 +49,14 @@ public interface AsyncClient {
 
     @Override
     public CompletableFuture<Response> executeAsync(Request request, Options options) {
-      final CompletableFuture<Response> result = new CompletableFuture<>();
+      final CompletableFuture<Response> responseFuture = new CompletableFuture<>();
       try {
-        result.complete(client.execute(request, options));
+        responseFuture.complete(client.execute(request, options));
       } catch (final Exception e) {
-        result.completeExceptionally(e);
+        responseFuture.completeExceptionally(e);
       }
 
-      return result;
+      return responseFuture;
     }
   }
 }

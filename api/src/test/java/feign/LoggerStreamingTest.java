@@ -24,6 +24,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -36,30 +37,30 @@ import org.junit.jupiter.api.Test;
 class LoggerStreamingTest {
 
   private static final String CONFIG_KEY = "TestApi#testMethod()";
-  private static final int LIMIT = 16;
+  private static final int MAX_BODY_LOG_BYTES = 16;
 
-  private final RecordingLogger recording = new RecordingLogger();
-  private final Logger logger = recording.withMaxBodyLogBytes(LIMIT);
+  private final RecordingLogger recordingLogger = new RecordingLogger();
+  private final Logger logger = recordingLogger.withMaxBodyLogBytes(MAX_BODY_LOG_BYTES);
 
   @Test
   void noneLevelLogsNothingAndReturnsSameResponse() throws IOException {
-    Response response = response(200, "body");
+    Response response = buildTextResponse(200, "body");
 
-    Response result = logger.withLevel(Level.NONE).onResponse(CONFIG_KEY, response, 10);
-    logger.withLevel(Level.NONE).onRequest(CONFIG_KEY, request(null));
+    Response returnedResponse = logger.listenerAt(Level.NONE).onResponse(CONFIG_KEY, response, 10);
+    logger.listenerAt(Level.NONE).onRequest(CONFIG_KEY, createPostRequest(null));
 
-    assertThat(result).isSameAs(response);
-    assertThat(recording.messages).isEmpty();
+    assertThat(returnedResponse).isSameAs(response);
+    assertThat(recordingLogger.messages).isEmpty();
   }
 
   @Test
   void basicLevelLogsStatusLineOnly() throws IOException {
-    Response response = response(200, "body");
+    Response response = buildTextResponse(200, "body");
 
-    Response result = logger.withLevel(Level.BASIC).onResponse(CONFIG_KEY, response, 10);
+    Response result = logger.listenerAt(Level.BASIC).onResponse(CONFIG_KEY, response, 10);
 
     assertThat(result).isSameAs(response);
-    assertThat(recording.messages).containsExactly("<--- HTTP/1.1 200 OK (10ms)");
+    assertThat(recordingLogger.messages).containsExactly("<--- HTTP/1.1 200 OK (10ms)");
   }
 
   @Test
@@ -69,17 +70,17 @@ class LoggerStreamingTest {
         Response.builder()
             .status(200)
             .reason("OK")
-            .request(request(null))
+            .request(createPostRequest(null))
             .headers(
                 Collections.singletonMap(
                     Util.CONTENT_ENCODING, Collections.singletonList(Util.ENCODING_GZIP)))
             .body(new GZIPInputStream(new ByteArrayInputStream(gzip(payload))), null)
             .build();
 
-    Response result = logger.withLevel(Level.HEADERS).onResponse(CONFIG_KEY, response, 10);
+    Response result = logger.listenerAt(Level.HEADERS).onResponse(CONFIG_KEY, response, 10);
 
     assertThat(result).isSameAs(response);
-    assertThat(recording.messages)
+    assertThat(recordingLogger.messages)
         .containsExactly(
             "<--- HTTP/1.1 200 OK (10ms)",
             "content-encoding: gzip",
@@ -89,20 +90,20 @@ class LoggerStreamingTest {
 
   @Test
   void headersLevelLogsKnownLength() throws IOException {
-    logger.withLevel(Level.HEADERS).onResponse(CONFIG_KEY, response(200, "body"), 10);
+    logger.listenerAt(Level.HEADERS).onResponse(CONFIG_KEY, buildTextResponse(200, "body"), 10);
 
-    assertThat(recording.messages)
+    assertThat(recordingLogger.messages)
         .containsExactly("<--- HTTP/1.1 200 OK (10ms)", "<--- END HTTP (4-byte body)");
   }
 
   @Test
   void fullLevelLogsRepeatableBodyWithoutWrapping() throws IOException {
-    Response response = response(200, "body");
+    Response response = buildTextResponse(200, "body");
 
-    Response result = logger.withLevel(Level.FULL).onResponse(CONFIG_KEY, response, 10);
+    Response result = logger.listenerAt(Level.FULL).onResponse(CONFIG_KEY, response, 10);
 
     assertThat(result).isSameAs(response);
-    assertThat(recording.messages)
+    assertThat(recordingLogger.messages)
         .containsExactly("<--- HTTP/1.1 200 OK (10ms)", "", "body", "<--- END HTTP (4-byte body)");
   }
 
@@ -110,9 +111,9 @@ class LoggerStreamingTest {
   void fullLevelTruncatesRepeatableBodyAtLimit() throws IOException {
     String body = "0123456789abcdefXYZ";
 
-    logger.withLevel(Level.FULL).onResponse(CONFIG_KEY, response(200, body), 10);
+    logger.listenerAt(Level.FULL).onResponse(CONFIG_KEY, buildTextResponse(200, body), 10);
 
-    assertThat(recording.messages)
+    assertThat(recordingLogger.messages)
         .containsExactly(
             "<--- HTTP/1.1 200 OK (10ms)",
             "",
@@ -123,16 +124,16 @@ class LoggerStreamingTest {
 
   @Test
   void fullLevelDoesNotBufferStreamingBody() throws IOException {
-    byte[] payload = new byte[LIMIT * 64];
+    byte[] payload = new byte[MAX_BODY_LOG_BYTES * 64];
     Arrays.fill(payload, (byte) 'a');
-    TrackingInputStream source = new TrackingInputStream(payload);
-    Response response = streamingResponse(source);
+    CountingByteArrayInputStream source = new CountingByteArrayInputStream(payload);
+    Response response = buildStreamingResponse(source);
 
-    Response result = logger.withLevel(Level.FULL).onResponse(CONFIG_KEY, response, 10);
+    Response result = logger.listenerAt(Level.FULL).onResponse(CONFIG_KEY, response, 10);
 
     assertThat(source.bytesRead).isZero();
     assertThat(result.body().isRepeatable()).isFalse();
-    assertThat(recording.messages).containsExactly("<--- HTTP/1.1 200 OK (10ms)");
+    assertThat(recordingLogger.messages).containsExactly("<--- HTTP/1.1 200 OK (10ms)");
 
     byte[] read;
     try (InputStream in = result.body().asInputStream()) {
@@ -140,27 +141,28 @@ class LoggerStreamingTest {
     }
 
     assertThat(read).isEqualTo(payload);
-    assertThat(recording.messages)
+    assertThat(recordingLogger.messages)
         .containsExactly(
             "<--- HTTP/1.1 200 OK (10ms)",
             "",
-            new String(payload, 0, LIMIT, UTF_8),
+            new String(payload, 0, MAX_BODY_LOG_BYTES, UTF_8),
             "<body truncated after 16 bytes>",
             "<--- END HTTP (1024-byte body)");
   }
 
   @Test
   void fullLevelLogsPartiallyReadStreamOnClose() throws IOException {
-    Response result =
+    Response loggedResponse =
         logger
-            .withLevel(Level.FULL)
-            .onResponse(CONFIG_KEY, streamingResponse("0123456789".getBytes(UTF_8)), 10);
+            .listenerAt(Level.FULL)
+            .onResponse(
+                CONFIG_KEY, buildTrackedStreamingResponse("0123456789".getBytes(UTF_8)), 10);
 
-    InputStream in = result.body().asInputStream();
+    InputStream in = loggedResponse.body().asInputStream();
     assertThat(in.read(new byte[4])).isEqualTo(4);
-    result.close();
+    loggedResponse.close();
 
-    assertThat(recording.messages)
+    assertThat(recordingLogger.messages)
         .containsExactly(
             "<--- HTTP/1.1 200 OK (10ms)", "", "0123", "<--- END HTTP (4 bytes read before close)");
   }
@@ -169,8 +171,8 @@ class LoggerStreamingTest {
   void fullLevelLogsStreamingBodyOnce() throws IOException {
     Response result =
         logger
-            .withLevel(Level.FULL)
-            .onResponse(CONFIG_KEY, streamingResponse("abc".getBytes(UTF_8)), 10);
+            .listenerAt(Level.FULL)
+            .onResponse(CONFIG_KEY, buildTrackedStreamingResponse("abc".getBytes(UTF_8)), 10);
 
     try (InputStream in = result.body().asInputStream()) {
       Util.toByteArray(in);
@@ -178,28 +180,28 @@ class LoggerStreamingTest {
     }
     result.close();
 
-    assertThat(recording.messages)
+    assertThat(recordingLogger.messages)
         .containsExactly("<--- HTTP/1.1 200 OK (10ms)", "", "abc", "<--- END HTTP (3-byte body)");
   }
 
   @Test
   void noContentStatusSkipsBody() throws IOException {
-    Response response = response(204, "ignored");
+    Response response = buildTextResponse(204, "ignored");
 
-    Response result = logger.withLevel(Level.FULL).onResponse(CONFIG_KEY, response, 10);
+    Response result = logger.listenerAt(Level.FULL).onResponse(CONFIG_KEY, response, 10);
 
     assertThat(result).isSameAs(response);
-    assertThat(recording.messages)
+    assertThat(recordingLogger.messages)
         .containsExactly("<--- HTTP/1.1 204 OK (10ms)", "<--- END HTTP (0-byte body)");
   }
 
   @Test
   void fullLevelLogsRepeatableRequestBodyUpToLimit() {
     logger
-        .withLevel(Level.FULL)
-        .onRequest(CONFIG_KEY, request(Request.Body.of("0123456789abcdefXYZ")));
+        .listenerAt(Level.FULL)
+        .onRequest(CONFIG_KEY, createPostRequest(Request.Body.of("0123456789abcdefXYZ")));
 
-    assertThat(recording.messages)
+    assertThat(recordingLogger.messages)
         .containsExactly(
             "---> POST /api HTTP/1.1",
             "",
@@ -210,68 +212,105 @@ class LoggerStreamingTest {
 
   @Test
   void fullLevelDoesNotConsumeStreamingRequestBody() {
-    TrackingInputStream source = new TrackingInputStream(new byte[100]);
+    CountingByteArrayInputStream source = new CountingByteArrayInputStream(new byte[100]);
 
     logger
-        .withLevel(Level.FULL)
-        .onRequest(CONFIG_KEY, request(new Request.InputStreamBody(source)));
+        .listenerAt(Level.FULL)
+        .onRequest(CONFIG_KEY, createPostRequest(new Request.InputStreamBody(source)));
 
     assertThat(source.bytesRead).isZero();
-    assertThat(recording.messages)
+    assertThat(recordingLogger.messages)
         .containsExactly(
             "---> POST /api HTTP/1.1",
             "",
             "<streaming body, unknown length>",
-            "---> END HTTP (-1-byte body)");
+            "---> END HTTP (unknown length)");
   }
 
   @Test
   void ioExceptionAtBasicLogsSummaryOnly() {
-    logger.withLevel(Level.BASIC).onIOException(CONFIG_KEY, new IOException("boom"), 5);
+    logger.listenerAt(Level.BASIC).onIOException(CONFIG_KEY, new IOException("boom"), 5);
 
-    assertThat(recording.messages).containsExactly("<--- ERROR IOException: boom (5ms)");
+    assertThat(recordingLogger.messages).containsExactly("<--- ERROR IOException: boom (5ms)");
   }
 
   @Test
   void retryIsLogged() {
-    logger.withLevel(Level.BASIC).onRetry(CONFIG_KEY);
+    logger.listenerAt(Level.BASIC).onRetry(CONFIG_KEY);
 
-    assertThat(recording.messages).containsExactly("---> RETRYING");
+    assertThat(recordingLogger.messages).containsExactly("---> RETRYING");
   }
 
   @Test
   void truncatesOnUtf8CharacterBoundary() {
     String body = "0123456789abcde\u00e9\u00e9";
 
-    logger.withLevel(Level.FULL).onRequest(CONFIG_KEY, request(Request.Body.of(body)));
+    logger.listenerAt(Level.FULL).onRequest(CONFIG_KEY, createPostRequest(Request.Body.of(body)));
 
-    assertThat(recording.messages)
+    assertThat(recordingLogger.messages)
         .containsExactly(
             "---> POST /api HTTP/1.1",
             "",
             "0123456789abcde",
-            "<body truncated after 15 bytes>",
+            "<body truncated after 16 bytes>",
             "---> END HTTP (19-byte body)");
   }
 
   @Test
-  void listenerEventsDefaultToNoOps() throws IOException {
+  void truncatesSingleByteCharsetOnCharacterBoundary() throws IOException {
+    Response response =
+        Response.builder()
+            .status(200)
+            .reason("OK")
+            .request(createPostRequest(null))
+            .headers(
+                Collections.singletonMap(
+                    Util.CONTENT_TYPE, Collections.singletonList("text/plain; charset=ISO-8859-1")))
+            .body("0123456789abcde\u00e9XYZ".getBytes(StandardCharsets.ISO_8859_1))
+            .build();
+
+    logger.listenerAt(Level.FULL).onResponse(CONFIG_KEY, response, 10);
+
+    assertThat(recordingLogger.messages)
+        .containsExactly(
+            "<--- HTTP/1.1 200 OK (10ms)",
+            "content-type: text/plain; charset=ISO-8859-1",
+            "",
+            "0123456789abcde\u00e9",
+            "<body truncated after 16 bytes>",
+            "<--- END HTTP (19-byte body)");
+  }
+
+  @Test
+  void unlimitedBodyLogBytesDoesNotPreallocate() throws IOException {
+    RecordingLogger unlimited = new RecordingLogger();
+    unlimited.withMaxBodyLogBytes(Integer.MAX_VALUE);
+
+    unlimited.listenerAt(Level.FULL).onResponse(CONFIG_KEY, buildTextResponse(200, "body"), 10);
+
+    assertThat(unlimited.messages)
+        .containsExactly("<--- HTTP/1.1 200 OK (10ms)", "", "body", "<--- END HTTP (4-byte body)");
+  }
+
+  @Test
+  void defaultOnResponseReturnsSameResponse() throws IOException {
     ExchangeListener listener = new ExchangeListener() {};
-    Response response = response(200, "body");
+    Response response = buildTextResponse(200, "body");
 
     assertThat(listener.onResponse(CONFIG_KEY, response, 1)).isSameAs(response);
   }
 
   @Test
-  void compositeCallsListenersInOrderAndChainsResponses() throws IOException {
+  void compositeExchangeListenerCallsEachListenerInOrderAndPassesReplacedResponseToNext()
+      throws IOException {
     List<String> calls = new ArrayList<>();
-    Response replaced = response(201, "replaced");
+    Response replacedResponse = buildTextResponse(201, "replaced");
     ExchangeListener first =
         new ExchangeListener() {
           @Override
           public Response onResponse(String configKey, Response response, long elapsedTime) {
             calls.add("first");
-            return replaced;
+            return replacedResponse;
           }
         };
     ExchangeListener second =
@@ -283,37 +322,37 @@ class LoggerStreamingTest {
           }
         };
 
-    Response result =
-        ExchangeListeners.of(first, Arrays.asList(second))
-            .onResponse(CONFIG_KEY, response(200, "body"), 1);
+    Response responseAfterChain =
+        CompositeExchangeListener.combineIntoSingleListener(first, Arrays.asList(second))
+            .onResponse(CONFIG_KEY, buildTextResponse(200, "body"), 1);
 
-    assertThat(result).isSameAs(replaced);
+    assertThat(responseAfterChain).isSameAs(replacedResponse);
     assertThat(calls).containsExactly("first", "second saw 201");
   }
 
-  private static Request request(Request.Body body) {
+  private static Request createPostRequest(Request.Body body) {
     return Request.create(HttpMethod.POST, "/api", Collections.emptyMap(), body, null);
   }
 
-  private static Response response(int status, String body) {
+  private static Response buildTextResponse(int status, String body) {
     return Response.builder()
         .status(status)
         .reason("OK")
-        .request(request(null))
+        .request(createPostRequest(null))
         .headers(Collections.<String, Collection<String>>emptyMap())
         .body(body, UTF_8)
         .build();
   }
 
-  private static Response streamingResponse(byte[] body) {
-    return streamingResponse(new TrackingInputStream(body));
+  private static Response buildTrackedStreamingResponse(byte[] body) {
+    return buildStreamingResponse(new CountingByteArrayInputStream(body));
   }
 
-  private static Response streamingResponse(InputStream body) {
+  private static Response buildStreamingResponse(InputStream body) {
     return Response.builder()
         .status(200)
         .reason("OK")
-        .request(request(null))
+        .request(createPostRequest(null))
         .headers(Collections.<String, Collection<String>>emptyMap())
         .body(body, null)
         .build();
@@ -327,11 +366,11 @@ class LoggerStreamingTest {
     return out.toByteArray();
   }
 
-  private static final class TrackingInputStream extends ByteArrayInputStream {
+  private static final class CountingByteArrayInputStream extends ByteArrayInputStream {
     private int bytesRead;
 
-    TrackingInputStream(byte[] data) {
-      super(data);
+    CountingByteArrayInputStream(byte[] content) {
+      super(content);
     }
 
     @Override

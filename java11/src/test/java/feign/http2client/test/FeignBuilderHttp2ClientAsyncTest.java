@@ -42,7 +42,7 @@ class FeignBuilderHttp2ClientAsyncTest {
   }
 
   @BeforeEach
-  void start() throws IOException {
+  void startMockWebServer() throws IOException {
     server.start();
   }
 
@@ -52,7 +52,7 @@ class FeignBuilderHttp2ClientAsyncTest {
   }
 
   @Test
-  void feignBuilderUsesSameClientForSyncAndAsyncMethods() throws Exception {
+  void sendsSyncAndAsyncMethodsOfOneInterfaceThroughHttp2Client() throws Exception {
     server.enqueue(new MockResponse.Builder().body("sync").build());
     server.enqueue(new MockResponse.Builder().body("async").build());
     Http2Client client = new Http2Client();

@@ -18,7 +18,6 @@ package feign;
 import static feign.Util.checkNotNull;
 
 import feign.interceptor.MethodInterceptor;
-import java.util.Collections;
 import java.util.List;
 
 public class MethodHandlerConfiguration {
@@ -32,10 +31,6 @@ public class MethodHandlerConfiguration {
   private final List<RequestInterceptor> requestInterceptors;
 
   private final List<MethodInterceptor> methodInterceptors;
-
-  private final Logger logger;
-
-  private final Logger.Level logLevel;
 
   private final ExchangeListener exchangeListener;
 
@@ -63,25 +58,6 @@ public class MethodHandlerConfiguration {
     return methodInterceptors;
   }
 
-  /**
-   * @deprecated use {@link #getExchangeListener()}. Returns {@code null} when this configuration
-   *     was created with an {@link ExchangeListener}.
-   */
-  @Deprecated
-  public Logger getLogger() {
-    return logger;
-  }
-
-  /**
-   * @deprecated use {@link #getExchangeListener()}. Returns {@code null} when this configuration
-   *     was created with an {@link ExchangeListener}.
-   */
-  @Deprecated
-  public Logger.Level getLogLevel() {
-    return logLevel;
-  }
-
-  /** The listener notified of every exchange, including the logger at its configured level. */
   public ExchangeListener getExchangeListener() {
     return exchangeListener;
   }
@@ -94,92 +70,12 @@ public class MethodHandlerConfiguration {
     return options;
   }
 
-  /**
-   * @deprecated use {@link #MethodHandlerConfiguration(MethodMetadata, Target, RetryPolicy, List,
-   *     List, ExchangeListener, RequestTemplate.Factory, Request.Options)} with {@code
-   *     logger.withLevel(logLevel)}.
-   */
-  @Deprecated
-  public MethodHandlerConfiguration(
-      MethodMetadata metadata,
-      Target<?> target,
-      RetryPolicy retryPolicy,
-      List<RequestInterceptor> requestInterceptors,
-      Logger logger,
-      Logger.Level logLevel,
-      RequestTemplate.Factory buildTemplateFromArgs,
-      Request.Options options) {
-    this(
-        metadata,
-        target,
-        retryPolicy,
-        requestInterceptors,
-        Collections.emptyList(),
-        logger,
-        logLevel,
-        buildTemplateFromArgs,
-        options);
-  }
-
-  /**
-   * @deprecated use {@link #MethodHandlerConfiguration(MethodMetadata, Target, RetryPolicy, List,
-   *     List, ExchangeListener, RequestTemplate.Factory, Request.Options)} with {@code
-   *     logger.withLevel(logLevel)}.
-   */
-  @Deprecated
   public MethodHandlerConfiguration(
       MethodMetadata metadata,
       Target<?> target,
       RetryPolicy retryPolicy,
       List<RequestInterceptor> requestInterceptors,
       List<MethodInterceptor> methodInterceptors,
-      Logger logger,
-      Logger.Level logLevel,
-      RequestTemplate.Factory buildTemplateFromArgs,
-      Request.Options options) {
-    this(
-        metadata,
-        target,
-        retryPolicy,
-        requestInterceptors,
-        methodInterceptors,
-        checkNotNull(logger, "logger for %s", target),
-        checkNotNull(logLevel, "logLevel for %s", target),
-        logger.withLevel(logLevel),
-        buildTemplateFromArgs,
-        options);
-  }
-
-  public MethodHandlerConfiguration(
-      MethodMetadata metadata,
-      Target<?> target,
-      RetryPolicy retryPolicy,
-      List<RequestInterceptor> requestInterceptors,
-      List<MethodInterceptor> methodInterceptors,
-      ExchangeListener exchangeListener,
-      RequestTemplate.Factory buildTemplateFromArgs,
-      Request.Options options) {
-    this(
-        metadata,
-        target,
-        retryPolicy,
-        requestInterceptors,
-        methodInterceptors,
-        null,
-        null,
-        exchangeListener,
-        buildTemplateFromArgs,
-        options);
-  }
-
-  private MethodHandlerConfiguration(
-      MethodMetadata metadata,
-      Target<?> target,
-      RetryPolicy retryPolicy,
-      List<RequestInterceptor> requestInterceptors,
-      List<MethodInterceptor> methodInterceptors,
-      Logger logger,
-      Logger.Level logLevel,
       ExchangeListener exchangeListener,
       RequestTemplate.Factory buildTemplateFromArgs,
       Request.Options options) {
@@ -189,8 +85,6 @@ public class MethodHandlerConfiguration {
         List.copyOf(checkNotNull(requestInterceptors, "requestInterceptors for %s", target));
     this.methodInterceptors =
         List.copyOf(checkNotNull(methodInterceptors, "methodInterceptors for %s", target));
-    this.logger = logger;
-    this.logLevel = logLevel;
     this.exchangeListener = checkNotNull(exchangeListener, "exchangeListener for %s", target);
     this.metadata = checkNotNull(metadata, "metadata for %s", target);
     this.buildTemplateFromArgs = checkNotNull(buildTemplateFromArgs, "metadata for %s", target);

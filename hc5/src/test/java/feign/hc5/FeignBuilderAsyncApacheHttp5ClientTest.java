@@ -46,12 +46,12 @@ class FeignBuilderAsyncApacheHttp5ClientTest {
   }
 
   @BeforeEach
-  void start() throws IOException {
+  void startServer() throws IOException {
     server.start();
   }
 
   @AfterEach
-  void shutdown() {
+  void closeServer() {
     server.close();
   }
 
@@ -80,12 +80,12 @@ class FeignBuilderAsyncApacheHttp5ClientTest {
             .build());
     server.enqueue(new MockResponse.Builder().body("b").build());
     CookieStore cookieStore = new BasicCookieStore();
-    CloseableHttpAsyncClient httpClient = HttpAsyncClients.createDefault();
-    httpClient.start();
+    CloseableHttpAsyncClient apacheAsyncClient = HttpAsyncClients.createDefault();
+    apacheAsyncClient.start();
 
-    try (AsyncApacheHttp5Client client =
+    try (AsyncApacheHttp5Client feignAsyncClient =
         new AsyncApacheHttp5Client(
-            httpClient,
+            apacheAsyncClient,
             () -> {
               HttpClientContext context = HttpClientContext.create();
               context.setCookieStore(cookieStore);
@@ -93,7 +93,7 @@ class FeignBuilderAsyncApacheHttp5ClientTest {
             })) {
       MixedApi api =
           Feign.builder()
-              .asyncClient(client)
+              .asyncClient(feignAsyncClient)
               .target(MixedApi.class, "http://localhost:" + server.getPort());
 
       api.async().get(5, TimeUnit.SECONDS);

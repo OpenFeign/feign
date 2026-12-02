@@ -568,7 +568,7 @@ Once Feign has parsed an interface, the setters on its `MethodMetadata` throw `I
 
 ### Overview
 
-The stateful, cloneable `Retryer` is replaced by a stateless, thread-safe `RetryPolicy`. Feign asks the policy after every failed attempt: the client threw an `IOException`, or the response was turned into an exception. The policy returns how long to wait before the next attempt, or nothing to stop. Methods run on an `AsyncClient` now schedule that wait instead of sleeping on the thread that completed the failed attempt.
+The `Retryer` was stateful and could be cloned. It is now replaced by `RetryPolicy`, which is stateless and thread-safe. Feign asks the policy after every failed attempt. An attempt fails if the client throws an `IOException` or if the response becomes an exception. The policy tells Feign how long to wait before trying again. If it returns nothing, the retries stop. Methods run on an `AsyncClient` now schedule the wait time. They no longer sleeps on the thread that finished the failed attempt.
 
 ### Breaking Changes
 
@@ -576,14 +576,16 @@ The stateful, cloneable `Retryer` is replaced by a stateless, thread-safe `Retry
 
 | 13.x | 14.x |
 | --- | --- |
-| `Retryer` | `RetryPolicy` (`Optional<Duration> nextDelay(RetryContext)`) |
+| `Retryer` | `RetryPolicy` (`Optional<Duration> findRetryDelay(RetryContext)`) |
 | `Retryer.NEVER_RETRY` | `RetryPolicy.never()` |
-| `new Retryer.Default()` / `new feign.core.DefaultRetryer()` | `RetryPolicy.defaults()` |
+| `new Retryer.Default()` / `new feign.core.DefaultRetryer()` | `RetryPolicy.newDefaultRetryPolicy()` |
 | `new DefaultRetryer(period, maxPeriod, maxAttempts)` | `RetryPolicy.builder().maxAttempts(maxAttempts).backoff(Duration.ofMillis((long) (period * 1.5)), Duration.ofMillis(maxPeriod), 1.5).retryOnException(IOException.class).retryNonIdempotent(true).build()` |
 | `builder.retryer(retryer)` | `builder.retryPolicy(policy)` |
 | `Capability.enrich(Retryer)` | `Capability.enrich(RetryPolicy)` |
 | `FeignDefaults.retryer()` | `FeignDefaults.retryPolicy()` |
 | `MethodHandlerConfiguration.getRetryer()` | `MethodHandlerConfiguration.getRetryPolicy()` |
+| `MethodHandlerConfiguration(..., Retryer, ..., Logger, Logger.Level, ...)` | `MethodHandlerConfiguration(MethodMetadata, Target, RetryPolicy, List, List, ExchangeListener, RequestTemplate.Factory, Options)` with `logger.listenerAt(logLevel)` |
+| `MethodHandlerConfiguration.getLogger()`, `getLogLevel()` | `MethodHandlerConfiguration.getExchangeListener()` |
 
 A policy keeps no state. It reads the attempt number, request, response, failure and elapsed time from the `RetryContext`. A `Retryer` that changed the request before the next attempt, for example to refresh a token, should do that in a `RequestInterceptor` instead. Interceptors run again for every attempt.
 
@@ -612,7 +614,11 @@ RetryPolicy maxThree =
 
 #### 2. The default no longer re-sends non-idempotent requests after an I/O error
 
-13.x retried every `IOException`, so a `POST` that timed out while reading the response was sent again. The server could process it twice. `RetryPolicy.defaults()` retries an `IOException` only for idempotent methods (`GET`, `HEAD`, `PUT`, `DELETE`, `OPTIONS`, `TRACE`, RFC 9110 §9.2.2) or when the connection was never established (`ConnectException`, `UnknownHostException`, `NoRouteToHostException`, `SSLHandshakeException`). `RetryableException`s and responses with `Retry-After` are still retried for every method. The number of attempts and the backoff are unchanged.
+In 13.x, every `IOException` was retried. This meant a `POST` that timed out while reading the response was sent again, and the server could process it twice.
+
+Now, `RetryPolicy.newDefaultRetryPolicy()` only retries an `IOException` if the method is idempotent (`GET`, `HEAD`, `PUT`, `DELETE`, `OPTIONS`, `TRACE`, RFC 9110 §9.2.2). A non-idempotent request is resent only with `retryNonIdempotent(true)`, even when the failure is a `ConnectException`: a client that follows redirects can fail to connect to the redirect target after the origin processed the request.
+
+`RetryableException`s, including those the default `ErrorDecoder` returns for responses with a `Retry-After` header, are still retried for every method. The number of attempts and the backoff are unchanged.
 
 To keep the 13.x behaviour:
 
@@ -620,19 +626,18 @@ To keep the 13.x behaviour:
 Feign.builder()
     .retryPolicy(RetryPolicy.builder()
         .retryOnException(IOException.class)
-        .respectRetryAfter(true)
         .retryNonIdempotent(true)
         .build())
 ```
 
 #### 3. `ExceptionPropagationPolicy` is removed
 
-`builder.exceptionPropagationPolicy(...)` and the `ExceptionPropagationPolicy` enum are removed. Feign throws the same exceptions as 13.x with the default `NONE`:
+`builder.exceptionPropagationPolicy(...)` and the `ExceptionPropagationPolicy` enum are removed. Feign throws the same exceptions as 13.x did with the default `NONE`:
 
-- an `IOException` from the client is thrown wrapped in a `RetryableException`, with the `IOException` as its cause;
-- an exception from the `ErrorDecoder`, including a `RetryableException`, is thrown as it is.
+- If the client throws an `IOException`, Feign wraps it in a `RetryableException`. The `IOException` is the cause.
+- If the `ErrorDecoder` throws an exception (including a `RetryableException`), Feign throws it as it is.
 
-With `UNWRAP`, 13.x threw the cause of the last `RetryableException` instead. To keep that, unwrap in a `MethodInterceptor`. Method interceptors run outside the retries:
+With `UNWRAP`, 13.x threw the cause of the last `RetryableException` instead. To keep that, unwrap it in a `MethodInterceptor`. Method interceptors run outside the retries:
 
 ```java
 Feign.builder()
@@ -658,15 +663,21 @@ A `RetryPolicy` sees the `IOException` itself, not the wrapper. Use `retryOnExce
 
 #### 4. Requests with a non-repeatable body are not retried
 
-When a request's `Request.Body.isRepeatable()` returns `false`, Feign throws the failure without asking the `RetryPolicy`. This applies to `Feign`, on both the blocking and the `AsyncClient` path, and to `VertxFeign`. `isRepeatable()` defaults to `false`, so a custom `Request.Body` (including a lambda) that can be written more than once must override it to keep being retried.
+If `Request.Body.isRepeatable()` returns `false`, Feign throws the failure without asking the `RetryPolicy`. This applies to `Feign`, on both the blocking and the `AsyncClient` path, and to `VertxFeign`.
+
+By default, `isRepeatable()` is `false`. If you have a custom `Request.Body` (including a lambda) that can be written more than once, you must override `isRepeatable()` so the request keeps being retried.
 
 #### 5. Status-based retries no longer need an `ErrorDecoder`
 
-In 13.x, a response was retried only if the `ErrorDecoder` returned a `RetryableException`. A `RetryPolicy` sees the response too: `retryOnStatus(429, 503)` retries those statuses with any `ErrorDecoder`, and `respectRetryAfter(true)` honours a `Retry-After` header even when a custom `ErrorDecoder` ignores it. When the retries run out, the `ErrorDecoder`'s exception is thrown, for example `FeignException.ServiceUnavailable`. The default policy retries no status unless the response has a `Retry-After` header.
+In 13.x, a response was retried only if the `ErrorDecoder` returned a `RetryableException`.
+
+A `RetryPolicy` also sees the response, so `retryOnStatus(429, 503)` retries those statuses with any `ErrorDecoder`. The policy reads `Retry-After` only from `RetryableException.retryAfter()`. A custom `ErrorDecoder` that wants the header honoured returns a `RetryableException` carrying `retryAfter`, or the policy adds a `retryIf` condition.
+
+When the retries run out, Feign throws the `ErrorDecoder`'s exception, for example `FeignException.ServiceUnavailable`. The default policy retries no status unless the default `ErrorDecoder` found a `Retry-After` header.
 
 #### 6. Asynchronous retries do not block
 
-Methods run on an `AsyncClient` wait between attempts with `CompletableFuture.delayedExecutor`, and `VertxFeign` uses a Vert.x timer. 13.x slept on the thread that completed the failed attempt, which was often an event loop. Cancelling the returned future during the wait stops the retries: the next attempt does not start.
+Methods run on an `AsyncClient` wait between attempts with `CompletableFuture.delayedExecutor`. `VertxFeign` uses a Vert.x timer. In 13.x, the code slept on the thread that finished the failed attempt, which was often an event loop. If you cancel the returned future during the wait, the retries stop and the next attempt does not start.
 
 ---
 
@@ -676,30 +687,28 @@ Methods run on an `AsyncClient` wait between attempts with `CompletableFuture.de
 
 ### Response bodies are no longer rebuffered
 
-- At `HEADERS` and `FULL` the response body used to be read into a `byte[]`, so it could be read more than once. It is now passed through unchanged. A decoder or `ErrorDecoder` that reads a streamed body twice must buffer it itself.
+- Before, at `HEADERS` and `FULL`, the response body was read into a `byte[]`, so you could read it more than once. Now it is passed through unchanged. A decoder or `ErrorDecoder` that reads a streamed body twice must buffer it itself.
 - At `FULL`, body logging is a capped streaming tee. Up to 8192 bytes of a streamed response body are captured while the decoder or your code reads it. The body lines and `<--- END HTTP` are logged when the stream reaches its end or is closed, which can be after decoding has started. A body closed before its end is logged as `<--- END HTTP (N bytes read before close)`. A repeatable (`byte[]`) body is still logged straight away.
-- Bodies longer than the cap are cut on a UTF-8 character boundary and followed by `<body truncated after N bytes>`. Change the cap with `logger.withMaxBodyLogBytes(n)`.
-- At `HEADERS`, `<--- END HTTP (N-byte body)` is logged only when the length is known up front. Otherwise it reads `<--- END HTTP (unknown length)`.
+- Bodies longer than the cap are cut on a character boundary and followed by `<body truncated after N bytes>`. Change the cap with `logger.withMaxBodyLogBytes(n)`.
+- At `HEADERS`, `<--- END HTTP (N-byte body)` is logged only when the length is known up front. Otherwise it reads `<--- END HTTP (unknown length)`. A request body of unknown length likewise ends with `---> END HTTP (unknown length)`.
 - At `FULL`, a non-repeatable request body is logged as `<streaming body, N bytes>` and is not read. A repeatable one is capped like response bodies.
 
 ### `logAndRebufferResponse` is deprecated
 
-`Logger.logAndRebufferResponse(String, Level, Response, long)` is deprecated. Feign still calls it, and it delegates to the new `protected Response logResponse(String, Level, Response, long)`. Override `logResponse` instead. Either way, return the response you are given (or one wrapping it) rather than a buffered copy.
+`Logger.logAndRebufferResponse(String, Level, Response, long)` is deprecated. Feign still calls it, and it delegates to the new `protected Response logAndWrapResponse(String, Level, Response, long)`. Override `logAndWrapResponse` instead. Either way, return the response you are given (or one wrapping it) rather than a buffered copy.
 
 ### Level checks moved into the logger
 
-The method handlers no longer check `Logger.Level`. They call an `ExchangeListener` on every exchange, and `Logger.withLevel(Level)` returns the listener that does the level check and calls the protected hooks.
+The method handlers do not check `Logger.Level` anymore. Instead, they call an `ExchangeListener` on every exchange. `Logger.listenerAt(Level)` returns the listener that checks the level and then calls the protected hooks. A `Logger` whose backend can be switched off overrides `isLoggable()`, so nothing is formatted or captured while it is off.
 
 | Deprecated | Replacement |
 |---|---|
-| `ResponseHandler(Logger.Level, Logger, Decoder, ErrorDecoder, boolean, boolean, boolean, ResponseInterceptor.Chain)` | `ResponseHandler(ExchangeListener, Decoder, ErrorDecoder, boolean, boolean, boolean, boolean, ResponseInterceptor.Chain)` with `logger.withLevel(level)` |
+| `ResponseHandler(Logger.Level, Logger, Decoder, ErrorDecoder, boolean, boolean, boolean, ResponseInterceptor.Chain)` | `ResponseHandler(ExchangeListener, Decoder, ErrorDecoder, boolean, boolean, boolean, boolean, ResponseInterceptor.Chain)` with `logger.listenerAt(level)` |
 | `ResponseHandler(Logger.Level, Logger, Decoder, ErrorDecoder, boolean, boolean, boolean, boolean, ResponseInterceptor.Chain)` | Same as above |
-| `MethodHandlerConfiguration(..., Logger, Logger.Level, ...)` (both overloads) | `MethodHandlerConfiguration(MethodMetadata, Target, RetryPolicy, List, List, ExchangeListener, RequestTemplate.Factory, Options)` |
-| `MethodHandlerConfiguration.getLogger()`, `getLogLevel()` | `getExchangeListener()`. Both return `null` when the configuration was created with an `ExchangeListener` |
 
 ### New: `ExchangeListener`
 
-For metrics or tracing that do not need log text, implement `ExchangeListener` and register it with `builder.exchangeListener(...)`. It can be called more than once; listeners run after the logger, in the order they were added.
+If you need metrics or tracing and do not need log text, implement `ExchangeListener` and register it with `builder.exchangeListener(...)`. You can call `builder.exchangeListener(...)` more than once. Listeners run after the logger, in the order they were added.
 
 ---
 
@@ -707,7 +716,7 @@ For metrics or tracing that do not need log text, implement `ExchangeListener` a
 
 ### Overview
 
-`AsyncFeign` and `AsyncFeign.AsyncBuilder` are removed. `Feign.builder()` builds both blocking and asynchronous clients: give it an `AsyncClient` with `asyncClient(...)`, and methods returning `CompletableFuture<T>` run on it without blocking. Other methods use the blocking `client(...)` if one is set; otherwise they run on the async client and wait for the result. Without `asyncClient(...)` nothing changes: a `CompletableFuture` return type is handed to the `Decoder`.
+`AsyncFeign` and `AsyncFeign.AsyncBuilder` are removed. `Feign.builder()` builds both blocking and asynchronous clients: give it an `AsyncClient` with `asyncClient(...)`, and methods returning `CompletableFuture<T>` run on it without blocking. Every other method also runs on the async client and waits for its result, even when a blocking `client(...)` is set. Without `asyncClient(...)` nothing changes: a `CompletableFuture` return type is handed to the `Decoder`.
 
 Retries go through the same `RetryPolicy` on both paths, and logging through the same `Logger` and `ExchangeListener`s.
 

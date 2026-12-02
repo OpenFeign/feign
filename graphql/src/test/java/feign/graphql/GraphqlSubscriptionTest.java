@@ -142,14 +142,18 @@ class GraphqlSubscriptionTest {
   }
 
   @Test
-  void queriesStillBuildWithAnAsyncClient() {
+  void queriesRunOnAnAsyncClient() throws Exception {
+    server.enqueue(
+        new MockResponse.Builder()
+            .body("{\"data\":{\"lastPrice\":{\"symbol\":\"ACME\",\"price\":1.5}}}")
+            .build());
     var api =
         Feign.builder()
             .asyncClient(new AsyncClient.Pseudo(new DefaultClient(null, null)))
             .addCapability(new GraphqlCapability(new JacksonCodec(mapper)))
             .target(QueryApi.class, server.url("/graphql").toString());
 
-    assertThat(api).isNotNull();
+    assertThat(api.lastPrice("ACME").get(5, TimeUnit.SECONDS).price).isEqualTo(1.5);
   }
 
   /** {@code {id}} is replaced with the id the client actually subscribed with. */

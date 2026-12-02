@@ -49,7 +49,7 @@ class LoggerMethodsTest {
     Response.Body spyBody = spy(response.body());
     response = response.toBuilder().body(spyBody).build();
 
-    Response logged = logger.withLevel(Level.FULL).onResponse("someMethod()", response, 100);
+    Response logged = logger.listenerAt(Level.FULL).onResponse("someMethod()", response, 100);
 
     verify(spyBody, never()).close();
     logged.close();

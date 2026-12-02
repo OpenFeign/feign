@@ -144,6 +144,22 @@ class CoroutineFeignTest {
     }
 
     @Test
+    fun `sut should decode error responses when decodeErrorResponses is configured on CoroutineBuilder`(): Unit = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        server.enqueue(MockResponse.Builder().code(400).body("bad order")
+            .build())
+
+        val client = TestInterfaceAsyncBuilder()
+            .decodeErrorResponses()
+            .target("http://localhost:" + server.port)
+
+        val result: String = client.findOrderThatReturningBasicType(orderId = 1)
+
+        assertThat(result).isEqualTo("bad order")
+    }
+
+    @Test
     fun `sut should run correctly when using http body`(): Unit = runBlocking {
         // Arrange
         val server = MockWebServer()
@@ -219,6 +235,11 @@ class CoroutineFeignTest {
 
         fun dismiss404(): TestInterfaceAsyncBuilder {
             delegate.dismiss404()
+            return this
+        }
+
+        fun decodeErrorResponses(): TestInterfaceAsyncBuilder {
+            delegate.decodeErrorResponses()
             return this
         }
 

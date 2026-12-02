@@ -112,7 +112,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
 
   /**
    * Sets the {@link RetryPolicy} deciding which failed attempts are retried, defaults to {@link
-   * RetryPolicy#defaults()}. Use {@link RetryPolicy#never()} to disable retries.
+   * RetryPolicy#newDefaultRetryPolicy()}. Use {@link RetryPolicy#never()} to disable retries.
    */
   public B retryPolicy(RetryPolicy retryPolicy) {
     this.retryPolicy = checkNotNull(retryPolicy, "retryPolicy");
@@ -134,8 +134,9 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   }
 
   /** The {@link #logger(Logger) logger} at its {@link #logLevel level}, then the listeners. */
-  ExchangeListener exchangeListener() {
-    return ExchangeListeners.of(logger.withLevel(logLevel), exchangeListeners);
+  ExchangeListener buildExchangeListener() {
+    return CompositeExchangeListener.combineIntoSingleListener(
+        logger.listenerAt(logLevel), exchangeListeners);
   }
 
   public B encoder(Encoder encoder) {
@@ -452,6 +453,9 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
                 field.setAccessible(true);
                 try {
                   final Object originalValue = field.get(clone);
+                  if (originalValue == null) {
+                    return;
+                  }
                   final Object enriched;
                   if (originalValue instanceof List) {
                     Type ownerType =

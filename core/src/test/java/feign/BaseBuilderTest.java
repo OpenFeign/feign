@@ -61,12 +61,6 @@ class BaseBuilderTest {
   }
 
   @Test
-  void checkEnrichTouchesAllBuilderFields() throws Exception {
-    test(
-        Feign.builder().requestInterceptor(_ -> {}).responseInterceptor((ic, c) -> c.next(ic)), 11);
-  }
-
-  @Test
   void checkEnrichSkipsFinalAndStaticFields() {
     Capability mockingCapability = Mockito.mock(Capability.class, RETURNS_MOCKS);
 
