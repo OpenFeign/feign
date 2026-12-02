@@ -15,6 +15,8 @@
  */
 package feign.template;
 
+import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -39,6 +41,10 @@ abstract class Expression implements TemplateChunk {
 
   public String getName() {
     return this.name;
+  }
+
+  List<String> getVariableNames() {
+    return Collections.singletonList(this.name);
   }
 
   Pattern getPattern() {

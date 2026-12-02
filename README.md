@@ -39,7 +39,7 @@ Short Term - What we're working on now. ⏰
   * Support caching of api responses.  Allow for users to define under what conditions a response is eligible for caching and what type of caching mechanism should be used.
   * Support in-memory caching and external cache implementations (EhCache, Google, Spring, etc...)
 * Complete URI Template expression support
-  * Support [level 1 through level 4](https://tools.ietf.org/html/rfc6570#section-1.2) URI template expressions.
+  * Support [level 1 through level 4](https://tools.ietf.org/html/rfc6570#section-1.2) URI template expressions. Available on 13.x behind the `feign.template.rfc6570` system property.
   * Use [URI Templates TCK](https://github.com/uri-templates/uritemplate-test) to verify compliance.
 * `Logger` API refactor
   * Refactor the `Logger` API to adhere closer to frameworks like SLF4J providing a common mental model for logging within Feign.  This model will be used by Feign itself throughout and provide clearer direction on how the `Logger` will be used.
@@ -204,7 +204,7 @@ one element at a time.
 ```
 {;who}             ;who=fred
 {;half}            ;half=50%25
-{;empty}           ;empty
+{;empty}           ;empty=
 {;list}            ;list=red;list=green;list=blue
 {;map}             ;semi=%3B;dot=.;comma=%2C
 ```
@@ -225,6 +225,54 @@ public interface MatrixService {
 If `owners` in the above example is defined as `Matt, Jeff, Susan`, the uri will expand to `/repos;owners=Matt;owners=Jeff;owners=Susan` 
 
 For more information see [RFC 6570, Section 3.2.7](https://datatracker.ietf.org/doc/html/rfc6570#section-3.2.7)
+
+#### RFC 6570 Operators (opt-in)
+
+Set the `feign.template.rfc6570` system property to `true` to enable the Level 2 to 4 operators
+`+ # . / ; ? &`, variable lists (`{x,y}`) and the explode modifier (`{list*}`) in `@RequestLine`
+and query templates. It is off by default, and every template then expands exactly as before.
+Templates are parsed when the client is built, so set the property before calling `target(...)`,
+either on the command line (`-Dfeign.template.rfc6570=true`) or with `System.setProperty`.
+
+```java
+public interface Search {
+
+  @RequestLine("GET /files/{+path}")
+  Response file(@Param("path") String path);
+
+  @RequestLine("GET /search{?q,page}")
+  Response search(@Param("q") String q, @Param("page") Integer page);
+
+  @RequestLine("GET /items{/id}{?tags*}")
+  Response items(@Param("id") String id, @Param("tags") List<String> tags);
+}
+```
+
+```
+{+path}            docs/read%20me.txt   (reserved characters are kept)
+{?q,page}          ?q=a%20b&page=2      (undefined variables are omitted)
+{/id}{?tags*}      /42?tags=x&tags=y
+?fixed=yes{&q}     ?fixed=yes&q=z
+{x,y}              1,2
+```
+
+Without the property, operator expressions are kept as encoded literals (`{+path}` becomes
+`%7B+path%7D`), and `{x,y}` or `{list*}` are read as a single variable with that literal name,
+which never resolves and expands to an empty string. Enabling the property fixes both.
+
+Feign intentionally differs from the RFC in these ways, even when the property is enabled:
+
+* `:` starts a regular expression, not a prefix length, so `{var:3}` is not supported.
+* Single variable `{var}` and `{;var}` expressions keep the behaviour described above: maps expand
+  as `key=value` pairs, `{;list}` repeats the name for every member, and values that are already
+  pct-encoded are not encoded again.
+* Variable names may also contain `-`, `$`, `[` and `]`, and malformed expressions are kept as
+  literals instead of failing.
+* Operators are not supported in `@Headers` and `@Body` templates.
+
+The [uritemplate-test](https://github.com/uri-templates/uritemplate-test) suite runs against
+`UriTemplate` with the property enabled. `core/src/test/resources/uritemplate-test/feign-expectations.json`
+lists every deviation.
 
 #### Undefined vs. Empty Values ####
 

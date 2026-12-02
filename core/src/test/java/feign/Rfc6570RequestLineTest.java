@@ -1,0 +1,128 @@
+/*
+ * Copyright © 2012 The Feign Authors (feign@commonhaus.dev)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package feign;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import feign.codec.EncodeException;
+import feign.template.Expressions;
+import java.io.IOException;
+import java.util.Arrays;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Test;
+
+class Rfc6570RequestLineTest {
+
+  interface Api {
+
+    @RequestLine("GET /files/{+path}")
+    void reserved(@Param("path") String path);
+
+    @RequestLine("GET /search{?q,r}")
+    void query(@Param("q") String q, @Param("r") String r);
+
+    @RequestLine("GET /items{/id}{?tags*}")
+    void exploded(@Param("id") String id, @Param("tags") List<String> tags);
+
+    @RequestLine("GET /search?fixed=yes{&q}")
+    void continuation(@Param("q") String q);
+
+    @RequestLine("GET /search{?q}")
+    void withQueryMap(@Param("q") String q, @QueryMap Map<String, Object> extra);
+  }
+
+  private final MockWebServer server = new MockWebServer();
+
+  @AfterEach
+  void tearDown() throws IOException {
+    System.clearProperty(Expressions.RFC6570_PROPERTY);
+    server.shutdown();
+  }
+
+  private Api api() {
+    server.enqueue(new MockResponse());
+    return Feign.builder().target(Api.class, "http://localhost:" + server.getPort());
+  }
+
+  @Test
+  void reservedExpansion() throws Exception {
+    System.setProperty(Expressions.RFC6570_PROPERTY, "true");
+
+    api().reserved("docs/read me.txt");
+
+    assertThat(server.takeRequest().getPath()).isEqualTo("/files/docs/read%20me.txt");
+  }
+
+  @Test
+  void queryExpansion() throws Exception {
+    System.setProperty(Expressions.RFC6570_PROPERTY, "true");
+
+    api().query("a b", "c&d");
+
+    assertThat(server.takeRequest().getPath()).isEqualTo("/search?q=a%20b&r=c%26d");
+  }
+
+  @Test
+  void undefinedQueryVariablesAreOmitted() throws Exception {
+    System.setProperty(Expressions.RFC6570_PROPERTY, "true");
+
+    api().query("a", null);
+
+    assertThat(server.takeRequest().getPath()).isEqualTo("/search?q=a");
+  }
+
+  @Test
+  void pathSegmentAndExplodedQuery() throws Exception {
+    System.setProperty(Expressions.RFC6570_PROPERTY, "true");
+
+    api().exploded("42", Arrays.asList("x", "y"));
+
+    assertThat(server.takeRequest().getPath()).isEqualTo("/items/42?tags=x&tags=y");
+  }
+
+  @Test
+  void queryContinuation() throws Exception {
+    System.setProperty(Expressions.RFC6570_PROPERTY, "true");
+
+    api().continuation("z");
+
+    assertThat(server.takeRequest().getPath()).isEqualTo("/search?fixed=yes&q=z");
+  }
+
+  @Test
+  void queryExpansionFollowedByQueryMap() throws Exception {
+    System.setProperty(Expressions.RFC6570_PROPERTY, "true");
+
+    api().withQueryMap("a", Collections.singletonMap("page", 2));
+
+    assertThat(server.takeRequest().getPath()).isEqualTo("/search?q=a&page=2");
+  }
+
+  @Test
+  void operatorParametersAreNotTemplateVariablesByDefault() {
+    Api api = api();
+
+    assertThatThrownBy(() -> api.query("a", "b"))
+        .isInstanceOf(EncodeException.class)
+        .hasMessageContaining("is not a type supported by this encoder");
+  }
+}

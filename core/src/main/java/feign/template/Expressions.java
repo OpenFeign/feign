@@ -18,12 +18,14 @@ package feign.template;
 import feign.Param.Expander;
 import feign.Util;
 import java.lang.reflect.Array;
+import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
 import java.util.Optional;
+import java.util.StringJoiner;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
@@ -38,6 +40,13 @@ public final class Expressions {
   static final String MAX_EXPRESSION_LENGTH_PROPERTY = "feign.template.expression.maxLength";
 
   private static final int DEFAULT_MAX_EXPRESSION_LENGTH = 10000;
+
+  /**
+   * System property enabling the RFC 6570 Level 2 to 4 operators ({@code + # . / ; ? &}),
+   * multi-variable expressions and the explode modifier in uri and query templates. Disabled by
+   * default.
+   */
+  public static final String RFC6570_PROPERTY = "feign.template.rfc6570";
 
   private static final String PATH_STYLE_OPERATOR = ";";
 
@@ -77,7 +86,28 @@ public final class Expressions {
       Pattern.compile(
           "(?:(?:[\\w-\\[\\]$]|%[0-9A-Fa-f]{2})(?:\\.?(?:[\\w-\\[\\]$]|%[0-9A-Fa-f]{2}))*+\\*?,)*+(?:[\\w-\\[\\]$]|%[0-9A-Fa-f]{2})(?:\\.?(?:[\\w-\\[\\]$]|%[0-9A-Fa-f]{2}))*+(?::.*|\\*)?");
 
+  private static final String VARIABLE_NAME =
+      "(?:[\\w-\\[\\]$]|%[0-9A-Fa-f]{2})(?:\\.?(?:[\\w-\\[\\]$]|%[0-9A-Fa-f]{2}))*+";
+
+  private static final String VARIABLE_SPEC = VARIABLE_NAME + "\\*?";
+
+  private static final Pattern OPERATOR_EXPRESSION_PATTERN =
+      Pattern.compile("^\\{([+#./;?&]?)(" + VARIABLE_SPEC + "(?:," + VARIABLE_SPEC + ")*+)\\}$");
+
+  /**
+   * If the RFC 6570 operators are enabled through the {@value #RFC6570_PROPERTY} system property.
+   *
+   * @return true when enabled.
+   */
+  public static boolean rfc6570Enabled() {
+    return Boolean.getBoolean(RFC6570_PROPERTY);
+  }
+
   public static Expression create(final String value) {
+    return create(value, false);
+  }
+
+  static Expression create(final String value, boolean operators) {
 
     /* remove the start and end braces */
     final String expression = stripBraces(value);
@@ -95,6 +125,13 @@ public final class Expressions {
     if (maxExpressionLength > 0 && expression.length() > maxExpressionLength) {
       throw new IllegalArgumentException(
           "expression is too long. Max length: " + maxExpressionLength);
+    }
+
+    if (operators) {
+      Expression operatorExpression = OperatorExpression.create(value);
+      if (operatorExpression != null) {
+        return operatorExpression;
+      }
     }
 
     /* create a new regular expression matcher for the expression */
@@ -256,7 +293,7 @@ public final class Expressions {
       return result.toString();
     }
 
-    private static Iterable<?> valuesOf(Object raw) {
+    static Iterable<?> valuesOf(Object raw) {
       if (raw instanceof Iterable) {
         return (Iterable<?>) raw;
       }
@@ -312,6 +349,202 @@ public final class Expressions {
         return "{" + this.separator + this.getName() + ":" + this.getPattern() + "}";
       }
       return "{" + this.separator + this.getName() + "}";
+    }
+  }
+
+  /**
+   * Expression using one of the <a href="https://www.rfc-editor.org/rfc/rfc6570#section-3.2">RFC
+   * 6570 operators</a>, a variable list or the explode modifier. Single variable {@code {v}} and
+   * {@code {;v}} expressions keep using {@link SimpleExpression} and {@link PathStyleExpression}.
+   */
+  static final class OperatorExpression extends Expression {
+
+    private final String value;
+    private final Operator operator;
+    private final List<String> names = new ArrayList<>();
+    private final List<Boolean> exploded = new ArrayList<>();
+
+    private OperatorExpression(String value, Operator operator, String variableList) {
+      super(variableList.split(",", 2)[0].replace("*", ""), null);
+      this.value = value;
+      this.operator = operator;
+      for (String spec : variableList.split(",")) {
+        boolean explode = spec.endsWith("*");
+        this.names.add(explode ? spec.substring(0, spec.length() - 1) : spec);
+        this.exploded.add(explode);
+      }
+    }
+
+    static OperatorExpression create(String value) {
+      Matcher matcher = OPERATOR_EXPRESSION_PATTERN.matcher(value);
+      if (!matcher.matches()) {
+        return null;
+      }
+      String operator = matcher.group(1);
+      String variableList = matcher.group(2);
+      boolean single = !variableList.contains(",") && !variableList.endsWith("*");
+      if (single && (operator.isEmpty() || PATH_STYLE_OPERATOR.equals(operator))) {
+        return null;
+      }
+      return new OperatorExpression(value, Operator.of(operator), variableList);
+    }
+
+    @Override
+    List<String> getVariableNames() {
+      return Collections.unmodifiableList(this.names);
+    }
+
+    @Override
+    String expand(Object variable, boolean encode) {
+      return this.expand(Collections.singletonMap(this.getName(), variable), Util.UTF_8);
+    }
+
+    /**
+     * Expand all variables of this expression.
+     *
+     * @return the expansion, or {@code null} when every variable is undefined.
+     */
+    String expand(Map<String, ?> variables, Charset charset) {
+      StringBuilder result = null;
+      for (int i = 0; i < this.names.size(); i++) {
+        String name = this.names.get(i);
+        Object value = variables.get(name);
+        if (value instanceof Optional) {
+          value = ((Optional<?>) value).orElse(null);
+        }
+        if (value == null) {
+          continue;
+        }
+        String expanded = this.expandValue(name, value, this.exploded.get(i), charset);
+        if (expanded == null) {
+          continue;
+        }
+        if (result == null) {
+          result = new StringBuilder(this.operator.first);
+        } else {
+          result.append(this.operator.separator);
+        }
+        result.append(expanded);
+      }
+      return result == null ? null : result.toString();
+    }
+
+    @SuppressWarnings("unchecked")
+    private String expandValue(String name, Object value, boolean explode, Charset charset) {
+      if (value instanceof Map) {
+        Map<?, ?> map = (Map<?, ?>) value;
+        return map.isEmpty() ? null : this.expandMap(name, map, explode, charset);
+      }
+      if (value instanceof Iterable || value.getClass().isArray()) {
+        List<String> members = new ArrayList<>();
+        for (Object member : SimpleExpression.valuesOf(value)) {
+          if (member != null) {
+            members.add(member.toString());
+          }
+        }
+        return members.isEmpty() ? null : this.expandList(name, members, explode, charset);
+      }
+      return this.named(name, value.toString(), charset);
+    }
+
+    private String expandList(String name, List<String> members, boolean explode, Charset charset) {
+      StringJoiner joiner = new StringJoiner(explode ? this.operator.separator : ",");
+      for (String member : members) {
+        joiner.add(explode ? this.named(name, member, charset) : this.encode(member, charset));
+      }
+      return (this.operator.named && !explode) ? name + "=" + joiner : joiner.toString();
+    }
+
+    private String expandMap(String name, Map<?, ?> map, boolean explode, Charset charset) {
+      StringJoiner joiner = new StringJoiner(explode ? this.operator.separator : ",");
+      for (Entry<?, ?> entry : map.entrySet()) {
+        String key = this.encode(String.valueOf(entry.getKey()), charset);
+        for (Object member : SimpleExpression.valuesOf(entry.getValue())) {
+          if (member == null) {
+            continue;
+          }
+          if (explode) {
+            joiner.add(this.pair(key, member.toString(), this.operator.named, charset));
+          } else {
+            joiner.add(key).add(this.encode(member.toString(), charset));
+          }
+        }
+      }
+      return (this.operator.named && !explode) ? name + "=" + joiner : joiner.toString();
+    }
+
+    private String named(String name, String value, Charset charset) {
+      return this.operator.named
+          ? this.pair(name, value, true, charset)
+          : this.encode(value, charset);
+    }
+
+    private String pair(String name, String value, boolean named, Charset charset) {
+      if (value.isEmpty() && named) {
+        return name + this.operator.ifEmpty;
+      }
+      return name + "=" + this.encode(value, charset);
+    }
+
+    private String encode(String value, Charset charset) {
+      return this.operator.allowReserved
+          ? UriUtils.encodeInternal(value, charset, true)
+          : UriUtils.encode(value, charset);
+    }
+
+    @Override
+    public String getValue() {
+      return this.value;
+    }
+  }
+
+  /**
+   * Expansion policy of each operator, from <a
+   * href="https://www.rfc-editor.org/rfc/rfc6570#appendix-A">RFC 6570 Appendix A</a>.
+   */
+  enum Operator {
+    SIMPLE("", ",", false, "", false),
+    RESERVED("", ",", false, "", true),
+    FRAGMENT("#", ",", false, "", true),
+    LABEL(".", ".", false, "", false),
+    PATH_SEGMENT("/", "/", false, "", false),
+    PATH_PARAMETER(";", ";", true, "", false),
+    QUERY("?", "&", true, "=", false),
+    QUERY_CONTINUATION("&", "&", true, "=", false);
+
+    private final String first;
+    private final String separator;
+    private final boolean named;
+    private final String ifEmpty;
+    private final boolean allowReserved;
+
+    Operator(String first, String separator, boolean named, String ifEmpty, boolean allowReserved) {
+      this.first = first;
+      this.separator = separator;
+      this.named = named;
+      this.ifEmpty = ifEmpty;
+      this.allowReserved = allowReserved;
+    }
+
+    static Operator of(String operator) {
+      switch (operator) {
+        case "+":
+          return RESERVED;
+        case "#":
+          return FRAGMENT;
+        case ".":
+          return LABEL;
+        case "/":
+          return PATH_SEGMENT;
+        case ";":
+          return PATH_PARAMETER;
+        case "?":
+          return QUERY;
+        case "&":
+          return QUERY_CONTINUATION;
+        default:
+          return SIMPLE;
+      }
     }
   }
 }

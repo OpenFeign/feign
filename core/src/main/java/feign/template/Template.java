@@ -15,6 +15,7 @@
  */
 package feign.template;
 
+import feign.template.Expressions.OperatorExpression;
 import java.nio.charset.Charset;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -132,16 +133,19 @@ public class Template {
   protected String resolveExpression(Expression expression, Map<String, ?> variables) {
     String resolved = null;
     Object value = variables.get(expression.getName());
-    if (value != null) {
-      String expanded = expression.expand(value, this.encode.isEncodingRequired());
-      if (expanded != null) {
-        if (!this.encodeSlash) {
-          logger.fine("Explicit slash decoding specified, decoding all slashes in uri");
-          expanded = expanded.replaceAll("%2F", "/");
-        }
-        resolved = expanded;
+    String expanded = null;
+    if (expression instanceof OperatorExpression) {
+      expanded = ((OperatorExpression) expression).expand(variables, this.charset);
+    } else if (value != null) {
+      expanded = expression.expand(value, this.encode.isEncodingRequired());
+    }
+    if (expanded != null) {
+      if (!this.encodeSlash) {
+        logger.fine("Explicit slash decoding specified, decoding all slashes in uri");
+        expanded = expanded.replaceAll("%2F", "/");
       }
-    } else {
+      resolved = expanded;
+    } else if (value == null) {
       if (this.allowUnresolved) {
         /* unresolved variables are treated as literals */
         resolved = encodeLiteral(expression.toString());
@@ -168,7 +172,7 @@ public class Template {
   public List<String> getVariables() {
     return this.templateChunks.stream()
         .filter(templateChunk -> Expression.class.isAssignableFrom(templateChunk.getClass()))
-        .map(templateChunk -> ((Expression) templateChunk).getName())
+        .flatMap(templateChunk -> ((Expression) templateChunk).getVariableNames().stream())
         .filter(Objects::nonNull)
         .collect(Collectors.toList());
   }
@@ -219,7 +223,7 @@ public class Template {
       String chunk = tokenizer.next();
 
       if (chunk.startsWith("{")) {
-        Expression expression = Expressions.create(chunk);
+        Expression expression = Expressions.create(chunk, this.operatorsEnabled());
         if (expression == null) {
           this.templateChunks.add(Literal.create(this.encodeLiteral(chunk)));
         } else {
@@ -229,6 +233,10 @@ public class Template {
         this.templateChunks.add(Literal.create(this.encodeLiteral(chunk)));
       }
     }
+  }
+
+  private boolean operatorsEnabled() {
+    return this.encode.isEncodingRequired() && Expressions.rfc6570Enabled();
   }
 
   @Override

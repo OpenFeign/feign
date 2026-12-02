@@ -19,6 +19,7 @@ import feign.CollectionFormat;
 import feign.EmptyQueryValueStrategy;
 import feign.StandardEmptyQueryValueStrategy;
 import feign.Util;
+import feign.template.Expressions.OperatorExpression;
 import feign.template.Template.EncodingOptions;
 import feign.template.Template.ExpansionOptions;
 import java.nio.charset.Charset;
@@ -278,7 +279,7 @@ public final class QueryTemplate {
    */
   private static boolean hasCollectionExpression(Template template, Map<String, ?> variables) {
     for (TemplateChunk chunk : template.getTemplateChunks()) {
-      if (!(chunk instanceof Expression)) {
+      if (!(chunk instanceof Expression) || chunk instanceof OperatorExpression) {
         continue;
       }
 
