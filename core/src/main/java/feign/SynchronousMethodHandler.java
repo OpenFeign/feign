@@ -16,7 +16,6 @@
 package feign;
 
 import static feign.ExceptionPropagationPolicy.UNWRAP;
-import static feign.FeignException.errorExecuting;
 import static feign.Util.checkNotNull;
 
 import feign.InvocationHandlerFactory.MethodHandler;
@@ -70,7 +69,8 @@ final class SynchronousMethodHandler implements MethodHandler {
     MethodInterceptor.Chain endOfChain =
         retryExecutor == null
             ? inv -> runWithRetry(inv, options)
-            : inv -> retryExecutor.execute(exchange -> executeAndDecode(inv, options, exchange));
+            : inv ->
+                retryExecutor.executeBlocking(exchange -> executeAndDecode(inv, options, exchange));
     MethodInterceptor.Chain chain =
         methodHandlerConfiguration.getMethodInterceptors().stream()
             .reduce(MethodInterceptor::andThen)
@@ -82,9 +82,11 @@ final class SynchronousMethodHandler implements MethodHandler {
   private Object runWithRetry(Invocation invocation, Options options) throws Throwable {
     Retryer retryer = this.methodHandlerConfiguration.getRetryer().clone();
     while (true) {
+      Exchange exchange = new Exchange();
       try {
-        return executeAndDecode(invocation, options);
-      } catch (RetryableException e) {
+        return executeAndDecode(invocation, options, exchange);
+      } catch (IOException | RetryableException failure) {
+        RetryableException e = (RetryableException) RetryExecutor.finalFailure(failure, exchange);
         try {
           retryer.continueOrPropagate(e);
         } catch (RetryableException th) {
@@ -114,17 +116,11 @@ final class SynchronousMethodHandler implements MethodHandler {
     }
   }
 
-  Object executeAndDecode(Invocation invocation, Options options) throws Throwable {
-    return executeAndDecode(invocation, options, null);
-  }
-
-  private Object executeAndDecode(Invocation invocation, Options options, Exchange exchange)
+  Object executeAndDecode(Invocation invocation, Options options, Exchange exchange)
       throws Throwable {
     RequestTemplate template = invocation.requestTemplate();
     Request request = targetRequest(template);
-    if (exchange != null) {
-      exchange.request = request;
-    }
+    exchange.request = request;
 
     if (methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
       methodHandlerConfiguration
@@ -151,15 +147,10 @@ final class SynchronousMethodHandler implements MethodHandler {
                 e,
                 elapsedTime(start));
       }
-      if (exchange != null) {
-        throw e;
-      }
-      throw errorExecuting(request, e);
+      throw e;
     }
 
-    if (exchange != null) {
-      exchange.response = response;
-    }
+    exchange.response = response;
     invocation.response(response);
 
     long elapsedTime = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);

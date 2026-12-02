@@ -23,7 +23,7 @@ final class QuickRetry {
   private QuickRetry() {}
 
   /** Retries {@link IOException}s and {@link RetryableException}s of any method without waiting. */
-  static RetryPolicy attempts(int maxAttempts) {
+  static RetryPolicy newNoBackoffRetryPolicy(int maxAttempts) {
     return RetryPolicy.builder()
         .maxAttempts(maxAttempts)
         .backoff(Duration.ZERO, Duration.ZERO, 1)

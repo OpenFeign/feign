@@ -44,7 +44,7 @@ class AsyncRetryTest {
         return call;
       };
 
-  private Api api(RetryPolicy retryPolicy) {
+  private Api createApiWithRetryPolicy(RetryPolicy retryPolicy) {
     return AsyncFeign.<Void>builder()
         .client(pendingClient)
         .retryPolicy(retryPolicy)
@@ -56,30 +56,30 @@ class AsyncRetryTest {
     CountDownLatch retryDecisionStarted = new CountDownLatch(1);
     CountDownLatch outerCancelled = new CountDownLatch(1);
     Api api =
-        api(
+        createApiWithRetryPolicy(
             context -> {
               retryDecisionStarted.countDown();
               awaitUninterruptibly(outerCancelled);
               return Optional.of(Duration.ZERO);
             });
 
-    CompletableFuture<String> result = api.get();
+    CompletableFuture<String> cancelledGetFuture = api.get();
     Thread firstCallFailure =
         new Thread(() -> clientCalls.getFirst().completeExceptionally(new IOException("first")));
     firstCallFailure.start();
     assertThat(retryDecisionStarted.await(5, TimeUnit.SECONDS)).isTrue();
 
-    result.cancel(true);
+    cancelledGetFuture.cancel(true);
     outerCancelled.countDown();
     firstCallFailure.join(TimeUnit.SECONDS.toMillis(5));
 
-    assertThat(result).isCancelled();
+    assertThat(cancelledGetFuture).isCancelled();
     assertThat(clientCalls).hasSize(1);
   }
 
   @Test
   void cancelAfterRetryStartedStopsTheRetryChain() {
-    Api api = api(context -> Optional.of(Duration.ZERO));
+    Api api = createApiWithRetryPolicy(context -> Optional.of(Duration.ZERO));
 
     CompletableFuture<String> result = api.get();
     clientCalls.getFirst().completeExceptionally(new IOException("first"));
@@ -94,7 +94,7 @@ class AsyncRetryTest {
 
   @Test
   void delayDoesNotBlockTheCompletingThread() throws Exception {
-    Api api = api(context -> Optional.of(Duration.ofMillis(500)));
+    Api api = createApiWithRetryPolicy(context -> Optional.of(Duration.ofMillis(500)));
 
     CompletableFuture<String> result = api.get();
     long start = System.nanoTime();
@@ -102,13 +102,13 @@ class AsyncRetryTest {
 
     assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(250));
     assertThat(clientCalls).hasSize(1);
-    awaitCalls(2);
+    awaitExactClientCallCount(2);
     result.cancel(true);
   }
 
   @Test
   void cancelDuringDelaySkipsTheNextAttempt() throws Exception {
-    Api api = api(context -> Optional.of(Duration.ofMillis(100)));
+    Api api = createApiWithRetryPolicy(context -> Optional.of(Duration.ofMillis(100)));
 
     CompletableFuture<String> result = api.get();
     clientCalls.getFirst().completeExceptionally(new IOException("first"));
@@ -122,12 +122,12 @@ class AsyncRetryTest {
   @Test
   void zeroDelayRetriesOfSynchronousFailuresDoNotGrowTheStack() {
     int attempts = 10_000;
-    int[] calls = {0};
+    int[] clientCallCount = {0};
     Api api =
         AsyncFeign.<Void>builder()
             .client(
                 (request, options, requestContext) -> {
-                  calls[0]++;
+                  clientCallCount[0]++;
                   return CompletableFuture.failedFuture(new IOException("refused"));
                 })
             .retryPolicy(
@@ -139,15 +139,15 @@ class AsyncRetryTest {
         .failsWithin(Duration.ofSeconds(30))
         .withThrowableOfType(ExecutionException.class)
         .withCauseInstanceOf(RetryableException.class);
-    assertThat(calls[0]).isEqualTo(attempts);
+    assertThat(clientCallCount[0]).isEqualTo(attempts);
   }
 
-  private void awaitCalls(int expected) throws InterruptedException {
+  private void awaitExactClientCallCount(int expectedCallCount) throws InterruptedException {
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-    while (clientCalls.size() < expected && System.nanoTime() < deadline) {
+    while (clientCalls.size() < expectedCallCount && System.nanoTime() < deadline) {
       Thread.sleep(10);
     }
-    assertThat(clientCalls).hasSize(expected);
+    assertThat(clientCalls).hasSize(expectedCallCount);
   }
 
   private static void awaitUninterruptibly(CountDownLatch latch) {

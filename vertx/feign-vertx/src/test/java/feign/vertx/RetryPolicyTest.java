@@ -38,7 +38,7 @@ import org.junit.jupiter.api.Test;
 
 class RetryPolicyTest extends AbstractFeignVertxTest {
 
-  private static IcecreamServiceApi client(Vertx vertx, int maxAttempts) {
+  private static IcecreamServiceApi createIcecreamApiRetryingOn503(Vertx vertx, int maxAttempts) {
     return VertxFeign.builder()
         .webClient(WebClient.create(vertx))
         .decoder(new JacksonDecoder(MAPPER))
@@ -57,7 +57,7 @@ class RetryPolicyTest extends AbstractFeignVertxTest {
   }
 
   @Test
-  void retriesStatusesTheRetryerWouldNotRetry(Vertx vertx, VertxTestContext testContext) {
+  void retriesConfiguredStatusUntilSuccess(Vertx vertx, VertxTestContext testContext) {
     wireMock.stubFor(
         get(urlEqualTo("/icecream/flavors"))
             .inScenario("retry-policy")
@@ -74,7 +74,7 @@ class RetryPolicyTest extends AbstractFeignVertxTest {
                     .withHeader("Content-Type", "application/json")
                     .withBody(FLAVORS_JSON)));
 
-    client(vertx, 3)
+    createIcecreamApiRetryingOn503(vertx, 3)
         .getAvailableFlavors()
         .onComplete(
             testContext.succeeding(
@@ -91,7 +91,7 @@ class RetryPolicyTest extends AbstractFeignVertxTest {
   void stopsAfterMaxAttempts(Vertx vertx, VertxTestContext testContext) {
     wireMock.stubFor(get(urlEqualTo("/icecream/flavors")).willReturn(aResponse().withStatus(503)));
 
-    client(vertx, 2)
+    createIcecreamApiRetryingOn503(vertx, 2)
         .getAvailableFlavors()
         .onComplete(
             testContext.failing(

@@ -15,7 +15,6 @@
  */
 package feign;
 
-import static feign.FeignException.errorExecuting;
 import static feign.FeignException.errorReading;
 import static feign.Util.ensureClosed;
 
@@ -95,34 +94,47 @@ final class VertxMethodHandler implements MethodHandler {
   public Future<?> invoke(final Object[] argv) {
     final RequestTemplate template = buildTemplateFromArgs.create(argv);
     if (retryExecutor != null) {
-      return attempt(template, 1, System.nanoTime(), Vertx.currentContext());
+      return executeWithRetry(template, 1, System.nanoTime(), Vertx.currentContext());
     }
     final Retryer retryer = this.retryer.clone();
 
     final RetryRecoverer recoverer = new RetryRecoverer<>(template, retryer);
-    return executeAndDecode(template).recover(recoverer);
+    return executeAndDecodeForRetryer(template).recover(recoverer);
   }
 
-  private Future<Object> attempt(
-      final RequestTemplate template, final int number, final long start, final Context context) {
+  private Future<Object> executeWithRetry(
+      final RequestTemplate template,
+      final int attemptNumber,
+      final long startNanos,
+      final Context vertxContext) {
     final Exchange exchange = new Exchange();
     return executeAndDecode(template, exchange)
         .recover(
             failure -> {
               final Optional<Duration> delay =
-                  retryExecutor.nextDelay(number, start, exchange, failure);
+                  retryExecutor.findRetryDelay(attemptNumber, startNanos, exchange, failure);
               if (!delay.isPresent()) {
-                return Future.failedFuture(RetryExecutor.propagate(failure, exchange));
+                return Future.failedFuture(RetryExecutor.finalFailure(failure, exchange));
               }
-              retryExecutor.prepareRetry(exchange);
-              final Promise<Object> next = Promise.promise();
-              final Runnable retry =
-                  () -> attempt(template, number + 1, start, context).onComplete(next::handle);
-              RetryExecutor.schedule(
+              retryExecutor.closeResponseAndLogRetry(exchange);
+              final Promise<Object> nextAttemptPromise = Promise.promise();
+              final Runnable scheduleNextAttempt =
+                  () ->
+                      executeWithRetry(template, attemptNumber + 1, startNanos, vertxContext)
+                          .onComplete(nextAttemptPromise::handle);
+              RetryExecutor.runOnCommonPoolAfter(
                   delay.get(),
-                  context == null ? retry : () -> context.runOnContext(v -> retry.run()));
-              return next.future();
+                  vertxContext == null
+                      ? scheduleNextAttempt
+                      : () -> vertxContext.runOnContext(v -> scheduleNextAttempt.run()));
+              return nextAttemptPromise.future();
             });
+  }
+
+  private Future<Object> executeAndDecodeForRetryer(final RequestTemplate template) {
+    final Exchange exchange = new Exchange();
+    return executeAndDecode(template, exchange)
+        .recover(failure -> Future.failedFuture(RetryExecutor.finalFailure(failure, exchange)));
   }
 
   /**
@@ -132,15 +144,9 @@ final class VertxMethodHandler implements MethodHandler {
    * @param template request template
    * @return future with decoded result or occurred error
    */
-  private Future<Object> executeAndDecode(final RequestTemplate template) {
-    return executeAndDecode(template, null);
-  }
-
   private Future<Object> executeAndDecode(final RequestTemplate template, final Exchange exchange) {
     final Request request = targetRequest(template);
-    if (exchange != null) {
-      exchange.request = request;
-    }
+    exchange.request = request;
 
     logRequest(request);
 
@@ -151,9 +157,7 @@ final class VertxMethodHandler implements MethodHandler {
         .compose(
             response -> {
               final long elapsedTime = Duration.between(start, Instant.now()).toMillis();
-              if (exchange != null) {
-                exchange.response = response;
-              }
+              exchange.response = response;
               boolean shouldClose = true;
 
               try {
@@ -209,11 +213,7 @@ final class VertxMethodHandler implements MethodHandler {
               } else if (failure.getCause() instanceof IOException) {
                 final long elapsedTime = Duration.between(start, Instant.now()).toMillis();
                 logIoException((IOException) failure.getCause(), elapsedTime);
-                if (exchange != null) {
-                  return Future.failedFuture(failure.getCause());
-                }
-                return Future.failedFuture(
-                    errorExecuting(request, (IOException) failure.getCause()));
+                return Future.failedFuture(failure.getCause());
               } else {
                 return Future.failedFuture(failure.getCause());
               }
@@ -357,7 +357,7 @@ final class VertxMethodHandler implements MethodHandler {
       if (throwable instanceof RetryableException) {
         this.retryer.continueOrPropagate((RetryableException) throwable);
         logRetry();
-        return ((Future<T>) executeAndDecode(this.template)).recover(this);
+        return ((Future<T>) executeAndDecodeForRetryer(this.template)).recover(this);
       } else {
         return Future.failedFuture(throwable);
       }

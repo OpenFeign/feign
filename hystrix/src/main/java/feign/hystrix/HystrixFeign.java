@@ -164,9 +164,6 @@ public final class HystrixFeign {
       return (Builder) super.client(client);
     }
 
-    /**
-     * @deprecated removed in Feign 14; use {@link #retryPolicy(RetryPolicy)}.
-     */
     @Deprecated
     @Override
     public Builder retryer(Retryer retryer) {

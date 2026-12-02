@@ -18,10 +18,10 @@ package feign;
 import static feign.Util.checkArgument;
 import static feign.Util.checkNotNull;
 
+import feign.codec.ErrorDecoder;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
@@ -34,7 +34,7 @@ import java.util.function.Predicate;
  *
  * <p>A policy is consulted every time an attempt fails: the {@link Client} raised an {@link
  * IOException}, or handling the response raised an exception, typically the one returned by the
- * {@link feign.codec.ErrorDecoder}. Successful attempts are never retried.
+ * {@link ErrorDecoder}. Successful attempts are never retried.
  *
  * <p>One instance serves every invocation of every method of a client, concurrently, so
  * implementations must be stateless and thread-safe. Everything known about the current invocation
@@ -48,21 +48,14 @@ import java.util.function.Predicate;
  *             .backoff(Duration.ofMillis(200), Duration.ofSeconds(2), 2)
  *             .retryOnStatus(429, 503)
  *             .retryOnException(IOException.class)
- *             .respectRetryAfter(true)
  *             .build())
  * </pre>
  *
- * <p>When retries are exhausted, the last failure is propagated. An {@link IOException} is
- * propagated wrapped in a {@link RetryableException}.
+ * <p>Retries re-apply {@link RequestInterceptor}s to the same {@link RequestTemplate}.
  *
- * <p>When a request is retried, the request building chain is re-run: {@link RequestInterceptor}s
- * are applied again to the same {@link RequestTemplate} instance. Values appended by an interceptor
- * are therefore carried over from the previous attempt; an interceptor that computes per-attempt
- * values should clear them first.
- *
- * <p>Retry policies are opt-in in Feign 13: they apply only once set with {@link
- * BaseBuilder#retryPolicy(RetryPolicy)}, and then replace the {@link Retryer} and {@link
- * ExceptionPropagationPolicy}. Feign 14 makes them the only retry mechanism.
+ * <p>In Feign 13, retry policies are optional. You turn them on with {@link
+ * BaseBuilder#retryPolicy(RetryPolicy)}, and they then replace the {@link Retryer} and {@link
+ * ExceptionPropagationPolicy}. In Feign 14, they are the only way to retry.
  *
  * @since 13.20
  */
@@ -72,7 +65,7 @@ public interface RetryPolicy {
   /**
    * Returns how long to wait before the next attempt, or empty to stop and propagate the failure.
    */
-  Optional<Duration> nextDelay(RetryContext context);
+  Optional<Duration> findRetryDelay(RetryContext context);
 
   /** A policy that never retries. */
   static RetryPolicy never() {
@@ -80,19 +73,19 @@ public interface RetryPolicy {
   }
 
   /**
-   * The policy Feign 14 uses when none is configured: up to 5 attempts, retrying {@link
-   * RetryableException}s, error responses carrying a {@code Retry-After} header, and {@link
-   * IOException}s of idempotent requests or of connections that were never established. Waits
-   * 150ms, 225ms, 337ms and 506ms between attempts, or as long as {@code Retry-After} asks, up to
+   * The policy Feign 14 uses if you do not set one. It tries up to 5 times and retries {@link
+   * RetryableException}s, which the default {@link ErrorDecoder} returns for error responses with a
+   * {@code Retry-After} header, and {@link IOException}s of idempotent requests. It waits 150ms,
+   * 225ms, 337ms and 506ms between tries, or as long as {@code Retry-After} asks, but no more than
    * one second.
    *
-   * <p>In Feign 13 this is not the default: without {@link BaseBuilder#retryPolicy(RetryPolicy)}
-   * the {@link Retryer} is used, and its default also retries {@link IOException}s of
-   * non-idempotent requests such as {@code POST}. To keep that behaviour use {@code
-   * builder().retryOnException(IOException.class).respectRetryAfter(true).retryNonIdempotent(true)}.
+   * <p>In Feign 13 the default is different: without {@link BaseBuilder#retryPolicy(RetryPolicy)}
+   * Feign uses the {@link Retryer}, whose default also retries {@link IOException}s of
+   * non-idempotent requests such as {@code POST}. To keep this old behaviour use {@code
+   * builder().retryOnException(IOException.class).retryNonIdempotent(true)}.
    */
-  static RetryPolicy defaults() {
-    return builder().retryOnException(IOException.class).respectRetryAfter(true).build();
+  static RetryPolicy newDefaultRetryPolicy() {
+    return builder().retryOnException(IOException.class).build();
   }
 
   static Builder builder() {
@@ -100,29 +93,25 @@ public interface RetryPolicy {
   }
 
   /**
-   * Builds a policy that retries when any of its conditions matches, up to {@link #maxAttempts
-   * maxAttempts}. A {@link RetryableException} is always retried, as it is how an {@link
-   * feign.codec.ErrorDecoder} asks for a retry.
+   * Builds a policy that retries if any condition is met, up to {@link #maxAttempts maxAttempts}. A
+   * {@link RetryableException} always causes a retry, because that is how an {@link ErrorDecoder}
+   * signals a retry.
    *
-   * <p>{@link #retryOnException} and {@link #retryOnStatus} only apply to requests that can safely
-   * be sent twice: idempotent methods ({@code GET}, {@code HEAD}, {@code PUT}, {@code DELETE},
-   * {@code OPTIONS}, {@code TRACE}), or any method when the connection was never established
-   * ({@link java.net.ConnectException}, {@link java.net.UnknownHostException}, {@link
-   * java.net.NoRouteToHostException}, {@link javax.net.ssl.SSLHandshakeException}). Use {@link
-   * #retryNonIdempotent} to lift this restriction.
+   * <p>{@link #retryOnException} and {@link #retryOnStatus} only work for idempotent requests. A
+   * non-idempotent request such as {@code POST} is resent only with {@link #retryNonIdempotent
+   * retryNonIdempotent(true)}.
    */
   final class Builder {
 
-    private int maxAttempts = 5;
-    private Duration initialBackoff = Duration.ofMillis(150);
-    private Duration maxBackoff = Duration.ofSeconds(1);
-    private double multiplier = 1.5;
-    private final Set<Integer> statuses = new HashSet<>();
-    private final List<Class<? extends Throwable>> exceptions = new ArrayList<>();
-    private final List<Predicate<RetryContext>> conditions = new ArrayList<>();
-    private boolean respectRetryAfter;
-    private boolean retryNonIdempotent;
-    private LongSupplier clock = System::currentTimeMillis;
+    int maxAttempts = 5;
+    Duration initialBackoff = Duration.ofMillis(150);
+    Duration maxBackoff = Duration.ofSeconds(1);
+    double multiplier = 1.5;
+    final Set<Integer> retryableStatuses = new HashSet<>();
+    final List<Class<? extends Throwable>> retryableExceptionTypes = new ArrayList<>();
+    final List<Predicate<RetryContext>> retryConditions = new ArrayList<>();
+    boolean retryNonIdempotent;
+    LongSupplier currentTimeMillis = System::currentTimeMillis;
 
     Builder() {}
 
@@ -153,7 +142,7 @@ public interface RetryPolicy {
     /** Retries when the failed attempt received a response with one of these statuses. */
     public Builder retryOnStatus(int... statuses) {
       for (int status : statuses) {
-        this.statuses.add(status);
+        this.retryableStatuses.add(status);
       }
       return this;
     }
@@ -162,23 +151,14 @@ public interface RetryPolicy {
     @SafeVarargs
     public final Builder retryOnException(Class<? extends Throwable>... types) {
       for (Class<? extends Throwable> type : types) {
-        this.exceptions.add(checkNotNull(type, "type"));
+        this.retryableExceptionTypes.add(checkNotNull(type, "type"));
       }
       return this;
     }
 
     /** Retries when {@code condition} matches the failed attempt. */
     public Builder retryIf(Predicate<RetryContext> condition) {
-      this.conditions.add(checkNotNull(condition, "condition"));
-      return this;
-    }
-
-    /**
-     * When {@code true}, an error response carrying a {@code Retry-After} header is retried, after
-     * the delay the header asks for. A date in the past retries immediately.
-     */
-    public Builder respectRetryAfter(boolean respectRetryAfter) {
-      this.respectRetryAfter = respectRetryAfter;
+      this.retryConditions.add(checkNotNull(condition, "condition"));
       return this;
     }
 
@@ -192,23 +172,13 @@ public interface RetryPolicy {
       return this;
     }
 
-    Builder clock(LongSupplier clock) {
-      this.clock = clock;
+    Builder currentTimeMillis(LongSupplier currentTimeMillis) {
+      this.currentTimeMillis = currentTimeMillis;
       return this;
     }
 
     public RetryPolicy build() {
-      return new BackoffRetryPolicy(
-          maxAttempts,
-          initialBackoff,
-          maxBackoff,
-          multiplier,
-          Collections.unmodifiableSet(new HashSet<>(statuses)),
-          Collections.unmodifiableList(new ArrayList<>(exceptions)),
-          Collections.unmodifiableList(new ArrayList<>(conditions)),
-          respectRetryAfter,
-          retryNonIdempotent,
-          clock);
+      return new DefaultRetryPolicy(this);
     }
   }
 }

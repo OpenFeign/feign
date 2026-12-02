@@ -592,7 +592,7 @@ public class HystrixBuilderTest {
   }
 
   @Test
-  void retryPolicyRetriesBeforeFallingBack() {
+  void retryPolicySucceedsOnRetryWithoutFallback() {
     server.enqueue(new MockResponse().setResponseCode(503));
     server.enqueue(new MockResponse().setBody("\"foo\""));
 

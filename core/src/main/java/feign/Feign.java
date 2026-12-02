@@ -115,9 +115,6 @@ public abstract class Feign {
       return this;
     }
 
-    /**
-     * @deprecated removed in Feign 14; use {@link #retryPolicy(RetryPolicy)}.
-     */
     @Deprecated
     @Override
     public Builder retryer(Retryer retryer) {
@@ -205,10 +202,6 @@ public abstract class Feign {
       return super.decodeVoid();
     }
 
-    /**
-     * @deprecated removed in Feign 14; unwrap exceptions in a {@link
-     *     feign.interceptor.MethodInterceptor}.
-     */
     @Deprecated
     @Override
     public Builder exceptionPropagationPolicy(ExceptionPropagationPolicy propagationPolicy) {

@@ -1582,26 +1582,26 @@ GitHub github = Feign.builder()
         .backoff(Duration.ofMillis(200), Duration.ofSeconds(2), 2)
         .retryOnStatus(429, 503)
         .retryOnException(IOException.class)
-        .respectRetryAfter(true)
         .build())
     .target(GitHub.class, "https://api.github.com");
 ```
 
-A `RetryableException` is always retried. `retryOnStatus` and `retryOnException` only apply to idempotent requests
-(`GET`, `HEAD`, `PUT`, `DELETE`, `OPTIONS`, `TRACE`) or to connections that were never established; add
-`.retryNonIdempotent(true)` if your server can safely process a `POST` twice. `retryIf(Predicate<RetryContext>)` adds
-any other condition. When the policy stops, the last failure is thrown, an `IOException` wrapped in a
-`RetryableException`.
+A `RetryableException` is always retried. The settings `retryOnStatus` and `retryOnException` only work for
+idempotent requests (`GET`, `HEAD`, `PUT`, `DELETE`, `OPTIONS`, `TRACE`). A non-idempotent request such as `POST` is
+sent again only with `.retryNonIdempotent(true)`, so add it only if your server can safely handle a `POST` twice. You
+can use `retryIf(Predicate<RetryContext>)` to add other rules. When the policy stops, it throws the last error. An
+`IOException` is thrown inside a `RetryableException`.
 
-`RetryPolicy.defaults()` is what Feign 14 uses when nothing is configured: up to 5 attempts, waiting 150ms, 225ms,
-337ms and 506ms, retrying `RetryableException`s, error responses carrying `Retry-After`, and `IOException`s of
-idempotent requests. Unlike the 13.x `Retryer` default, it does not resend a `POST` after a read failure.
+Feign 14 uses `RetryPolicy.newDefaultRetryPolicy()` if you do not set anything. This policy tries up to 5 times. It waits
+150ms, 225ms, 337ms, and 506ms between tries. It retries `RetryableException`s, which the default `ErrorDecoder` returns
+for error responses with a `Retry-After` header, and `IOException`s for idempotent requests. Unlike the default in
+version 13.x, it never resends a `POST`, even when the connection failed.
 
 Migrating from `Retryer`:
 
 | Feign 13 | `RetryPolicy` |
 |---|---|
-| `retryer(new Retryer.Default())` (the default) | `retryPolicy(RetryPolicy.builder().retryOnException(IOException.class).respectRetryAfter(true).retryNonIdempotent(true).build())` |
+| `retryer(new Retryer.Default())` (the default) | `retryPolicy(RetryPolicy.builder().retryOnException(IOException.class).retryNonIdempotent(true).build())` |
 | `retryer(new Retryer.Default(period, maxPeriod, maxAttempts))` | `RetryPolicy.builder().maxAttempts(maxAttempts).backoff(Duration.ofMillis(period * 3 / 2), Duration.ofMillis(maxPeriod), 1.5)...` |
 | `retryer(Retryer.NEVER_RETRY)` | `retryPolicy(RetryPolicy.never())` |
 | An `ErrorDecoder` returning `RetryableException` for 429/503 | `retryOnStatus(429, 503)` |

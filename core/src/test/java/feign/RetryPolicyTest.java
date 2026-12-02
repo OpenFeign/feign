@@ -25,10 +25,6 @@ import java.net.NoRouteToHostException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
 import java.time.Duration;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.format.DateTimeFormatter;
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -43,73 +39,82 @@ class RetryPolicyTest {
       Request.create(HttpMethod.POST, "/", Map.of(), Request.Body.create("payload"), null);
   private static final long NOW = 1_000_000L;
 
-  record Context(
+  record FixedRetryContext(
       int attempt,
       Request request,
       Optional<Response> response,
       Throwable failure,
       MethodMetadata methodMetadata,
-      Duration elapsed)
+      Duration elapsedSinceFirstAttempt)
       implements RetryContext {}
 
-  private static RetryContext failedWith(int attempt, Throwable failure) {
-    return new Context(attempt, REQUEST, Optional.empty(), failure, null, Duration.ZERO);
+  private static RetryContext createFailureContext(int attempt, Throwable failure) {
+    return new FixedRetryContext(attempt, REQUEST, Optional.empty(), failure, null, Duration.ZERO);
   }
 
-  private static RetryContext responded(int attempt, int status, String retryAfter) {
-    Map<String, Collection<String>> headers =
-        retryAfter == null ? Map.of() : Map.of("Retry-After", List.of(retryAfter));
-    Response response = Response.builder().status(status).request(REQUEST).headers(headers).build();
-    return new Context(
+  private static RetryContext createContextWithResponse(int attempt, int status) {
+    Response response =
+        Response.builder().status(status).request(REQUEST).headers(Map.of()).build();
+    return new FixedRetryContext(
         attempt,
         REQUEST,
         Optional.of(response),
-        new FeignException.FeignServerException(status, "failed", REQUEST, null, headers),
+        new FeignException.FeignServerException(status, "failed", REQUEST, null, Map.of()),
         null,
         Duration.ZERO);
   }
 
-  private static RetryPolicy.Builder builder() {
-    return RetryPolicy.builder().clock(() -> NOW);
+  private static RetryPolicy.Builder createBuilderWithFixedClock() {
+    return RetryPolicy.builder().currentTimeMillis(() -> NOW);
   }
 
   @Test
-  void defaultsRetryIoExceptionsFiveTimesWithTheBackoffOfDefaultRetryer() {
-    RetryPolicy policy = RetryPolicy.defaults();
+  void defaultsGiveUpOnIoExceptionsAtFifthAttemptWithRetryerDefaultBackoff() {
+    RetryPolicy policy = RetryPolicy.newDefaultRetryPolicy();
     IOException failure = new SocketTimeoutException("read timed out");
 
-    assertThat(policy.nextDelay(failedWith(1, failure))).contains(Duration.ofMillis(150));
-    assertThat(policy.nextDelay(failedWith(2, failure))).contains(Duration.ofMillis(225));
-    assertThat(policy.nextDelay(failedWith(3, failure))).contains(Duration.ofMillis(337));
-    assertThat(policy.nextDelay(failedWith(4, failure))).contains(Duration.ofMillis(506));
-    assertThat(policy.nextDelay(failedWith(5, failure))).isEmpty();
+    assertThat(policy.findRetryDelay(createFailureContext(1, failure)))
+        .contains(Duration.ofMillis(150));
+    assertThat(policy.findRetryDelay(createFailureContext(2, failure)))
+        .contains(Duration.ofMillis(225));
+    assertThat(policy.findRetryDelay(createFailureContext(3, failure)))
+        .contains(Duration.ofMillis(337));
+    assertThat(policy.findRetryDelay(createFailureContext(4, failure)))
+        .contains(Duration.ofMillis(506));
+    assertThat(policy.findRetryDelay(createFailureContext(5, failure))).isEmpty();
   }
 
   @Test
   void defaultsRetryErrorResponsesCarryingRetryAfter() {
-    RetryPolicy policy = RetryPolicy.defaults();
+    RetryPolicy policy = RetryPolicy.newDefaultRetryPolicy();
+    RetryableException retryAfterNow =
+        new RetryableException(503, "again", HttpMethod.GET, 0L, REQUEST);
 
-    assertThat(policy.nextDelay(responded(1, 503, "0"))).contains(Duration.ZERO);
-    assertThat(policy.nextDelay(responded(1, 503, null))).isEmpty();
+    assertThat(policy.findRetryDelay(createFailureContext(1, retryAfterNow)))
+        .contains(Duration.ZERO);
+    assertThat(policy.findRetryDelay(createContextWithResponse(1, 503))).isEmpty();
   }
 
   @Test
-  void defaultsDoNotRetryOtherFailures() {
-    assertThat(RetryPolicy.defaults().nextDelay(failedWith(1, new IllegalStateException())))
+  void defaultsDoNotRetryNonIoExceptions() {
+    assertThat(
+            RetryPolicy.newDefaultRetryPolicy()
+                .findRetryDelay(createFailureContext(1, new IllegalStateException())))
         .isEmpty();
   }
 
   @Test
   void defaultsDoNotResendNonIdempotentRequestsThatMayHaveBeenProcessed() {
     RetryContext readTimeout =
-        new Context(1, POST, Optional.empty(), new SocketTimeoutException(), null, Duration.ZERO);
+        new FixedRetryContext(
+            1, POST, Optional.empty(), new SocketTimeoutException(), null, Duration.ZERO);
 
-    assertThat(RetryPolicy.defaults().nextDelay(readTimeout)).isEmpty();
+    assertThat(RetryPolicy.newDefaultRetryPolicy().findRetryDelay(readTimeout)).isEmpty();
   }
 
   @Test
-  void defaultsResendAnyMethodWhenTheConnectionWasNeverEstablished() {
-    RetryPolicy policy = RetryPolicy.defaults();
+  void defaultsDoNotResendNonIdempotentRequestsWhoseConnectionFailed() {
+    RetryPolicy policy = RetryPolicy.newDefaultRetryPolicy();
 
     for (IOException failure :
         List.of(
@@ -118,33 +123,55 @@ class RetryPolicyTest {
             new NoRouteToHostException(),
             new SSLHandshakeException("handshake failed"),
             new IOException("wrapped", new ConnectException()))) {
-      RetryContext context = new Context(1, POST, Optional.empty(), failure, null, Duration.ZERO);
-      assertThat(policy.nextDelay(context)).as(failure.toString()).isPresent();
+      RetryContext context =
+          new FixedRetryContext(1, POST, Optional.empty(), failure, null, Duration.ZERO);
+      assertThat(policy.findRetryDelay(context)).as(failure.toString()).isEmpty();
     }
   }
 
   @Test
-  void nonIdempotentRequestsAreStillRetriedWhenAsked() {
+  void defaultsDoNotResendNonIdempotentRequestWhoseDecodeFailedAfterAResponse() {
+    Response ok = Response.builder().status(200).request(POST).headers(Map.of()).build();
+    RetryContext decodeFailure =
+        new FixedRetryContext(
+            1,
+            POST,
+            Optional.of(ok),
+            new IOException("decode failed", new ConnectException()),
+            null,
+            Duration.ZERO);
+
+    assertThat(RetryPolicy.newDefaultRetryPolicy().findRetryDelay(decodeFailure)).isEmpty();
+  }
+
+  @Test
+  void defaultsRetryRetryableExceptionOnNonIdempotentRequest() {
     RetryableException forced =
         new RetryableException(503, "again", HttpMethod.POST, (Long) null, POST);
-    RetryContext context = new Context(1, POST, Optional.empty(), forced, null, Duration.ZERO);
+    RetryContext context =
+        new FixedRetryContext(1, POST, Optional.empty(), forced, null, Duration.ZERO);
 
-    assertThat(RetryPolicy.defaults().nextDelay(context)).isPresent();
+    assertThat(RetryPolicy.newDefaultRetryPolicy().findRetryDelay(context)).isPresent();
   }
 
   @Test
   void retryNonIdempotentAppliesConditionsToEveryMethod() {
     RetryContext readTimeout =
-        new Context(1, POST, Optional.empty(), new SocketTimeoutException(), null, Duration.ZERO);
+        new FixedRetryContext(
+            1, POST, Optional.empty(), new SocketTimeoutException(), null, Duration.ZERO);
 
-    assertThat(builder().retryOnException(IOException.class).build().nextDelay(readTimeout))
+    assertThat(
+            createBuilderWithFixedClock()
+                .retryOnException(IOException.class)
+                .build()
+                .findRetryDelay(readTimeout))
         .isEmpty();
     assertThat(
-            builder()
+            createBuilderWithFixedClock()
                 .retryOnException(IOException.class)
                 .retryNonIdempotent(true)
                 .build()
-                .nextDelay(readTimeout))
+                .findRetryDelay(readTimeout))
         .isPresent();
   }
 
@@ -152,7 +179,7 @@ class RetryPolicyTest {
   void retryOnStatusOnlyAppliesToIdempotentRequestsByDefault() {
     Response unavailable = Response.builder().status(503).request(POST).headers(Map.of()).build();
     RetryContext context =
-        new Context(
+        new FixedRetryContext(
             1,
             POST,
             Optional.of(unavailable),
@@ -160,25 +187,35 @@ class RetryPolicyTest {
             null,
             Duration.ZERO);
 
-    assertThat(builder().retryOnStatus(503).build().nextDelay(context)).isEmpty();
-    assertThat(builder().retryOnStatus(503).retryNonIdempotent(true).build().nextDelay(context))
+    assertThat(createBuilderWithFixedClock().retryOnStatus(503).build().findRetryDelay(context))
+        .isEmpty();
+    assertThat(
+            createBuilderWithFixedClock()
+                .retryOnStatus(503)
+                .retryNonIdempotent(true)
+                .build()
+                .findRetryDelay(context))
         .isPresent();
   }
 
   @Test
   void backoffIsCappedAtMax() {
     RetryPolicy policy =
-        builder()
+        createBuilderWithFixedClock()
             .maxAttempts(10)
             .backoff(Duration.ofMillis(100), Duration.ofMillis(300), 2)
             .retryOnException(IOException.class)
             .build();
     IOException failure = new IOException();
 
-    assertThat(policy.nextDelay(failedWith(1, failure))).contains(Duration.ofMillis(100));
-    assertThat(policy.nextDelay(failedWith(2, failure))).contains(Duration.ofMillis(200));
-    assertThat(policy.nextDelay(failedWith(3, failure))).contains(Duration.ofMillis(300));
-    assertThat(policy.nextDelay(failedWith(9, failure))).contains(Duration.ofMillis(300));
+    assertThat(policy.findRetryDelay(createFailureContext(1, failure)))
+        .contains(Duration.ofMillis(100));
+    assertThat(policy.findRetryDelay(createFailureContext(2, failure)))
+        .contains(Duration.ofMillis(200));
+    assertThat(policy.findRetryDelay(createFailureContext(3, failure)))
+        .contains(Duration.ofMillis(300));
+    assertThat(policy.findRetryDelay(createFailureContext(9, failure)))
+        .contains(Duration.ofMillis(300));
   }
 
   @Test
@@ -186,7 +223,8 @@ class RetryPolicyTest {
     RetryableException failure =
         new RetryableException(503, "again", HttpMethod.GET, (Long) null, REQUEST);
 
-    assertThat(builder().build().nextDelay(failedWith(1, failure)))
+    assertThat(
+            createBuilderWithFixedClock().build().findRetryDelay(createFailureContext(1, failure)))
         .contains(Duration.ofMillis(150));
   }
 
@@ -195,7 +233,9 @@ class RetryPolicyTest {
     RetryableException failure =
         new RetryableException(503, "again", HttpMethod.GET, NOW + 5000, REQUEST);
 
-    assertThat(builder().build().nextDelay(failedWith(1, failure))).contains(Duration.ofSeconds(1));
+    assertThat(
+            createBuilderWithFixedClock().build().findRetryDelay(createFailureContext(1, failure)))
+        .contains(Duration.ofSeconds(1));
   }
 
   @Test
@@ -203,95 +243,60 @@ class RetryPolicyTest {
     RetryableException failure =
         new RetryableException(503, "again", HttpMethod.GET, NOW - 5000, REQUEST);
 
-    assertThat(builder().build().nextDelay(failedWith(1, failure))).contains(Duration.ZERO);
-  }
-
-  @Test
-  void retryAfterHeaderInSecondsIsRespected() {
-    RetryPolicy policy =
-        builder()
-            .respectRetryAfter(true)
-            .backoff(Duration.ofMillis(10), Duration.ofSeconds(10), 2)
-            .build();
-
-    assertThat(policy.nextDelay(responded(1, 429, "2"))).contains(Duration.ofSeconds(2));
-  }
-
-  @Test
-  void retryAfterHeaderDateIsRespectedAndPastDatesRetryImmediately() {
-    RetryPolicy policy =
-        builder()
-            .respectRetryAfter(true)
-            .backoff(Duration.ofMillis(10), Duration.ofSeconds(10), 2)
-            .build();
-    String inThreeSeconds = httpDate(NOW + 3000);
-    String threeSecondsAgo = httpDate(NOW - 3000);
-
-    assertThat(policy.nextDelay(responded(1, 503, inThreeSeconds))).contains(Duration.ofSeconds(3));
-    assertThat(policy.nextDelay(responded(1, 503, threeSecondsAgo))).contains(Duration.ZERO);
-  }
-
-  @Test
-  void unparseableRetryAfterHeaderFallsBackToConditions() {
-    RetryPolicy policy = builder().respectRetryAfter(true).retryOnStatus(503).build();
-
-    assertThat(policy.nextDelay(responded(1, 503, "soon"))).contains(Duration.ofMillis(150));
-    assertThat(policy.nextDelay(responded(1, 500, "soon"))).isEmpty();
-  }
-
-  @Test
-  void retryAfterHeaderIsIgnoredUnlessRespected() {
-    assertThat(builder().build().nextDelay(responded(1, 503, "1"))).isEmpty();
-  }
-
-  @Test
-  void retryAfterHeaderOnSuccessfulStatusIsIgnored() {
-    RetryPolicy policy = builder().respectRetryAfter(true).build();
-
-    assertThat(policy.nextDelay(responded(1, 200, "1"))).isEmpty();
+    assertThat(
+            createBuilderWithFixedClock().build().findRetryDelay(createFailureContext(1, failure)))
+        .contains(Duration.ZERO);
   }
 
   @Test
   void retryOnStatusMatchesTheResponseStatus() {
-    RetryPolicy policy = builder().retryOnStatus(429, 503).build();
+    RetryPolicy policy = createBuilderWithFixedClock().retryOnStatus(429, 503).build();
 
-    assertThat(policy.nextDelay(responded(1, 503, null))).contains(Duration.ofMillis(150));
-    assertThat(policy.nextDelay(responded(1, 429, null))).contains(Duration.ofMillis(150));
-    assertThat(policy.nextDelay(responded(1, 500, null))).isEmpty();
+    assertThat(policy.findRetryDelay(createContextWithResponse(1, 503)))
+        .contains(Duration.ofMillis(150));
+    assertThat(policy.findRetryDelay(createContextWithResponse(1, 429)))
+        .contains(Duration.ofMillis(150));
+    assertThat(policy.findRetryDelay(createContextWithResponse(1, 500))).isEmpty();
   }
 
   @Test
   void retryOnExceptionMatchesSubtypes() {
-    RetryPolicy policy = builder().retryOnException(IOException.class).build();
+    RetryPolicy policy = createBuilderWithFixedClock().retryOnException(IOException.class).build();
 
-    assertThat(policy.nextDelay(failedWith(1, new SocketTimeoutException()))).isPresent();
-    assertThat(policy.nextDelay(failedWith(1, new IllegalStateException()))).isEmpty();
+    assertThat(policy.findRetryDelay(createFailureContext(1, new SocketTimeoutException())))
+        .isPresent();
+    assertThat(policy.findRetryDelay(createFailureContext(1, new IllegalStateException())))
+        .isEmpty();
   }
 
   @Test
   void retryIfAddsACustomCondition() {
     RetryPolicy policy =
-        builder().retryIf(context -> context.failure() instanceof IllegalStateException).build();
+        createBuilderWithFixedClock()
+            .retryIf(context -> context.failure() instanceof IllegalStateException)
+            .build();
 
-    assertThat(policy.nextDelay(failedWith(1, new IllegalStateException()))).isPresent();
-    assertThat(policy.nextDelay(failedWith(1, new IllegalArgumentException()))).isEmpty();
+    assertThat(policy.findRetryDelay(createFailureContext(1, new IllegalStateException())))
+        .isPresent();
+    assertThat(policy.findRetryDelay(createFailureContext(1, new IllegalArgumentException())))
+        .isEmpty();
   }
 
   @Test
-  void maxAttemptsStopsEvenForcedRetries() {
-    RetryPolicy policy = builder().maxAttempts(2).build();
+  void maxAttemptsStopsRetryingEvenRetryableExceptions() {
+    RetryPolicy policy = createBuilderWithFixedClock().maxAttempts(2).build();
     RetryableException failure =
         new RetryableException(503, "again", HttpMethod.GET, (Long) null, REQUEST);
 
-    assertThat(policy.nextDelay(failedWith(1, failure))).isPresent();
-    assertThat(policy.nextDelay(failedWith(2, failure))).isEmpty();
+    assertThat(policy.findRetryDelay(createFailureContext(1, failure))).isPresent();
+    assertThat(policy.findRetryDelay(createFailureContext(2, failure))).isEmpty();
   }
 
   @Test
-  void neverDoesNotRetryEvenRetryableExceptions() {
+  void neverPolicyStopsEvenRetryableExceptions() {
     RetryableException failure = new RetryableException(503, "again", HttpMethod.GET, NOW, REQUEST);
 
-    assertThat(RetryPolicy.never().nextDelay(failedWith(1, failure))).isEmpty();
+    assertThat(RetryPolicy.never().findRetryDelay(createFailureContext(1, failure))).isEmpty();
   }
 
   @Test
@@ -306,10 +311,5 @@ class RetryPolicyTest {
     assertThatIllegalArgumentException()
         .isThrownBy(
             () -> RetryPolicy.builder().backoff(Duration.ofMillis(1), Duration.ofSeconds(1), 0.5));
-  }
-
-  private static String httpDate(long epochMillis) {
-    return DateTimeFormatter.RFC_1123_DATE_TIME.format(
-        Instant.ofEpochMilli(epochMillis).atOffset(ZoneOffset.UTC));
   }
 }

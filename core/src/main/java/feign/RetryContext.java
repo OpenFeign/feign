@@ -50,5 +50,5 @@ public interface RetryContext {
   MethodMetadata methodMetadata();
 
   /** Time elapsed since the first attempt started. */
-  Duration elapsed();
+  Duration elapsedSinceFirstAttempt();
 }

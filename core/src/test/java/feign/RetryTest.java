@@ -19,8 +19,12 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import feign.codec.DecodeException;
 import feign.codec.StringDecoder;
 import java.io.IOException;
+import java.net.ConnectException;
+import java.net.InetAddress;
+import java.net.ServerSocket;
 import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
@@ -32,6 +36,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import okhttp3.mockwebserver.MockResponse;
+import okhttp3.mockwebserver.MockWebServer;
 import org.junit.jupiter.api.Test;
 
 @SuppressWarnings("deprecation")
@@ -40,6 +46,9 @@ class RetryTest {
   interface Api {
     @RequestLine("POST /")
     String post(String body) throws IOException;
+
+    @RequestLine("POST /")
+    String postWithoutBody();
   }
 
   interface AsyncApi {
@@ -131,7 +140,7 @@ class RetryTest {
                   }
                 })
             .exceptionPropagationPolicy(ExceptionPropagationPolicy.UNWRAP)
-            .retryPolicy(QuickRetry.attempts(3))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(3))
             .target(Api.class, "http://localhost:0");
 
     assertThatThrownBy(() -> api.post("payload"))
@@ -141,15 +150,66 @@ class RetryTest {
   }
 
   @Test
-  void retryPolicyDefaultsDoNotResendPostsAfterAReadFailure() {
+  void retryPolicyDefaultsDoNotResendPostsAfterAnIOException() {
     Api api =
         Feign.builder()
             .client(failingOnce)
             .decoder(new StringDecoder())
-            .retryPolicy(RetryPolicy.defaults())
+            .retryPolicy(RetryPolicy.newDefaultRetryPolicy())
             .target(Api.class, "http://localhost:0");
 
     assertThatThrownBy(() -> api.post("payload")).isInstanceOf(RetryableException.class);
+    assertThat(calls).hasValue(1);
+  }
+
+  @Test
+  void retryPolicyDefaultsDoNotResendAPostWhoseRedirectCannotConnect() throws IOException {
+    int closedPort;
+    try (ServerSocket socket = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
+      closedPort = socket.getLocalPort();
+    }
+    try (MockWebServer origin = new MockWebServer()) {
+      origin.enqueue(
+          new MockResponse()
+              .setResponseCode(303)
+              .addHeader("Location", "http://127.0.0.1:" + closedPort + "/"));
+      Api api =
+          Feign.builder()
+              .decoder(new StringDecoder())
+              .retryPolicy(RetryPolicy.newDefaultRetryPolicy())
+              .target(Api.class, origin.url("/").toString());
+
+      assertThatThrownBy(api::postWithoutBody).isInstanceOf(RetryableException.class);
+      assertThat(origin.getRequestCount()).isOne();
+    }
+  }
+
+  @Test
+  void postWhoseDecodeFailsAfterAResponseIsNotResent() {
+    Api api =
+        Feign.builder()
+            .client(
+                (request, options) -> {
+                  calls.incrementAndGet();
+                  return Response.builder()
+                      .status(200)
+                      .headers(Collections.emptyMap())
+                      .request(request)
+                      .body("success!", UTF_8)
+                      .build();
+                })
+            .decoder(
+                (response, type) -> {
+                  throw new IllegalStateException(new ConnectException("from the decoder"));
+                })
+            .retryPolicy(
+                RetryPolicy.builder()
+                    .backoff(Duration.ZERO, Duration.ZERO, 1)
+                    .retryOnException(DecodeException.class)
+                    .build())
+            .target(Api.class, "http://localhost:0");
+
+    assertThatThrownBy(() -> api.post("payload")).isInstanceOf(DecodeException.class);
     assertThat(calls).hasValue(1);
   }
 
@@ -159,7 +219,7 @@ class RetryTest {
         AsyncFeign.builder()
             .client(new AsyncClient.Pseudo<>(failingOnce))
             .decoder(new StringDecoder())
-            .retryPolicy(QuickRetry.attempts(2))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
             .target(AsyncApi.class, "http://localhost:0");
 
     assertThat(api.post("payload").get(5, TimeUnit.SECONDS)).isEqualTo("success!");
@@ -184,7 +244,7 @@ class RetryTest {
     Api api =
         Feign.builder()
             .client(alwaysFailing)
-            .retryPolicy(QuickRetry.attempts(3))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(3))
             .addCapability(capability)
             .target(Api.class, "http://localhost:0");
 
@@ -225,7 +285,7 @@ class RetryTest {
             .target(AsyncApi.class, "http://localhost:0");
     ExecutorService completionThread = Executors.newSingleThreadExecutor();
     try {
-      CompletableFuture<String> result = api.post("payload");
+      CompletableFuture<String> retriedPostResponse = api.post("payload");
       completionThread.execute(
           () -> pending.getFirst().completeExceptionally(new IOException("first")));
 
@@ -233,7 +293,7 @@ class RetryTest {
 
       assertThat(otherTask.get(500, TimeUnit.MILLISECONDS)).isNull();
       assertThat(pending).hasSize(1);
-      assertThat(result.get(5, TimeUnit.SECONDS)).isEqualTo("success!");
+      assertThat(retriedPostResponse.get(5, TimeUnit.SECONDS)).isEqualTo("success!");
       assertThat(pending).hasSize(2);
     } finally {
       completionThread.shutdownNow();

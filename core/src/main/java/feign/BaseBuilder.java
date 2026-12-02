@@ -60,12 +60,6 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
    */
   @Deprecated protected Retryer retryer = new DefaultRetryer();
 
-  /**
-   * The {@link RetryPolicy} replacing {@link #retryer} and {@link #propagationPolicy}, {@code null}
-   * unless {@link #retryPolicy(RetryPolicy)} was called.
-   *
-   * @since 13.20
-   */
   protected RetryPolicy retryPolicy;
 
   protected Logger logger = new NoOpLogger();
@@ -136,13 +130,10 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   }
 
   /**
-   * Sets the {@link RetryPolicy} deciding which failed attempts are retried. Once set, it replaces
-   * the {@link #retryer(Retryer) retryer} and the {@link
-   * #exceptionPropagationPolicy(ExceptionPropagationPolicy) exception propagation policy}, which
-   * are then ignored. Use {@link RetryPolicy#never()} to disable retries.
-   *
-   * <p>Without a retry policy the {@link Retryer} is used, as in earlier releases. Feign 14 removes
-   * {@link Retryer} and uses {@link RetryPolicy#defaults()} unless told otherwise.
+   * Sets the {@link RetryPolicy}, which decides which failed attempts are tried again. Once you set
+   * it, Feign ignores the {@link #retryer(Retryer) retryer} and the {@link
+   * #exceptionPropagationPolicy(ExceptionPropagationPolicy) exception propagation policy}. To stop
+   * all retries, use {@link RetryPolicy#never()}.
    *
    * @since 13.20
    */
