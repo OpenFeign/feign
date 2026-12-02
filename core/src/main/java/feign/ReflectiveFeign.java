@@ -31,8 +31,11 @@ public class ReflectiveFeign<C> extends Feign {
 
   private final ParseHandlersByName<C> targetToHandlersByName;
   private final InvocationHandlerFactory factory;
+
+  @SuppressWarnings("deprecation")
   private final AsyncContextSupplier<C> defaultContextSupplier;
 
+  @SuppressWarnings("deprecation")
   ReflectiveFeign(
       Contract contract,
       MethodHandler.Factory<C> methodHandlerFactory,
@@ -47,10 +50,15 @@ public class ReflectiveFeign<C> extends Feign {
    * creates an api binding to the {@code target}. As this invokes reflection, care should be taken
    * to cache the result.
    */
+  @SuppressWarnings("deprecation")
   public <T> T newInstance(Target<T> target) {
     return newInstance(target, defaultContextSupplier.newContext());
   }
 
+  /**
+   * @deprecated keep per-request state in the {@link AsyncClient}.
+   */
+  @Deprecated
   @SuppressWarnings("unchecked")
   public <T> T newInstance(Target<T> target, C requestContext) {
     TargetSpecificationVerifier.verify(target);
@@ -216,6 +224,7 @@ public class ReflectiveFeign<C> extends Feign {
       return candidateReturn != currentReturn && currentReturn.isAssignableFrom(candidateReturn);
     }
 
+    @SuppressWarnings("deprecation")
     private MethodHandler createMethodHandler(
         final Target<?> target, final MethodMetadata md, final C requestContext) {
       if (md.isIgnored()) {

@@ -436,6 +436,9 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
                 field.setAccessible(true);
                 try {
                   final Object originalValue = field.get(clone);
+                  if (originalValue == null) {
+                    return;
+                  }
                   final Object enriched;
                   if (originalValue instanceof List) {
                     Type ownerType =
@@ -558,6 +561,41 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   }
 
   protected abstract T internalBuild();
+
+  @SuppressWarnings("deprecation")
+  <C> AsynchronousMethodHandler.Factory<C> asynchronousMethodHandlerFactory(
+      AsyncClient<C> client,
+      MethodInfoResolver methodInfoResolver,
+      ResponseInterceptor.Chain responseInterceptorChain,
+      RequestTemplateFactoryResolver requestTemplateFactoryResolver) {
+    final AsyncResponseHandler responseHandler =
+        (AsyncResponseHandler)
+            Capability.enrich(
+                new AsyncResponseHandler(
+                    logLevel,
+                    logger,
+                    decoder,
+                    errorDecoder,
+                    dismiss404,
+                    closeAfterDecode,
+                    decodeVoid,
+                    decodeErrorResponses,
+                    responseInterceptorChain),
+                AsyncResponseHandler.class,
+                capabilities);
+    return new AsynchronousMethodHandler.Factory<>(
+        client,
+        retryer,
+        requestInterceptors,
+        methodInterceptors,
+        responseHandler,
+        logger,
+        logLevel,
+        propagationPolicy,
+        methodInfoResolver,
+        requestTemplateFactoryResolver,
+        options);
+  }
 
   protected ResponseInterceptor.Chain responseInterceptorChain() {
     ResponseInterceptor.Chain endOfChain = ResponseInterceptor.Chain.DEFAULT;

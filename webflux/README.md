@@ -37,7 +37,7 @@ provided by Spring.
 </dependency>
 ```
 
-## Usage with AsyncFeign
+## Usage with Feign.builder()
 
 ```java
 interface GitHub {
@@ -46,8 +46,8 @@ interface GitHub {
   CompletableFuture<List<Contributor>> contributors(@Param("owner") String owner, @Param("repo") String repo);
 }
 
-GitHub github = AsyncFeign.builder()
-    .client(new WebClientAsyncClient<>())
+GitHub github = Feign.builder()
+    .asyncClient(new WebClientAsyncClient<>())
     .decoder(new GsonDecoder())
     .target(GitHub.class, "https://api.github.com");
 ```
@@ -144,8 +144,8 @@ WebClient webClient = WebClient.builder()
     .clientConnector(new ReactorClientHttpConnector(httpClient))
     .build();
 
-GitHub github = AsyncFeign.builder()
-    .client(new WebClientAsyncClient<>(webClient))
+GitHub github = Feign.builder()
+    .asyncClient(new WebClientAsyncClient<>(webClient))
     .target(GitHub.class, "https://api.github.com");
 ```
 

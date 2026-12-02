@@ -183,6 +183,7 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
     }
   }
 
+  @SuppressWarnings("deprecation")
   private CompletableFuture<Object> executeAndDecode(Invocation invocation, Options options) {
     RequestTemplate template = invocation.requestTemplate();
     Request request = targetRequest(template);
@@ -306,6 +307,7 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
     }
 
     @Override
+    @SuppressWarnings("deprecation")
     public MethodHandler create(Target<?> target, MethodMetadata metadata, C requestContext) {
       final RequestTemplate.Factory buildTemplateFromArgs =
           requestTemplateFactoryResolver.resolve(target, metadata);

@@ -33,7 +33,16 @@ public interface InvocationHandlerFactory {
     Object invoke(Object[] argv) throws Throwable;
 
     interface Factory<C> {
+
+      /**
+       * @deprecated use {@link #create(Target, MethodMetadata)}.
+       */
+      @Deprecated
       MethodHandler create(Target<?> target, MethodMetadata md, C requestContext);
+
+      default MethodHandler create(Target<?> target, MethodMetadata md) {
+        return create(target, md, null);
+      }
     }
   }
 
