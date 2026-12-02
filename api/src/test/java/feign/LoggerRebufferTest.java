@@ -207,7 +207,7 @@ class LoggerRebufferTest {
   }
 
   @Test
-  void headersLevelDecompressesAndRebuffersGzipStreamWhilePreservingHeader() throws Exception {
+  void headersLevelLeavesGzipStreamUnconsumed() throws Exception {
     // given
     TestLogger logger = new TestLogger();
     String payload = "{\"message\":\"compressed payload\"}";
@@ -234,13 +234,12 @@ class LoggerRebufferTest {
         logger.logAndRebufferResponse(CONFIG_KEY, Logger.Level.HEADERS, response, 100);
 
     // then
+    assertThat(result)
+        .as("HEADERS level no longer rebuffers, so the original response is returned")
+        .isSameAs(response);
     assertThat(result.body().isRepeatable())
-        .as("Rebuffered body should be repeatable byte[]")
-        .isTrue();
-    assertThat(result.headers().get(Util.CONTENT_ENCODING))
-        .as("Content-Encoding header is preserved on the rebuffered response")
-        .containsExactly(Util.ENCODING_GZIP);
-    assertThat(Util.toString(result.body().asReader(Util.UTF_8))).isEqualTo(payload);
+        .as("Original stream body should remain unbuffered")
+        .isFalse();
     assertThat(Util.toString(result.body().asReader(Util.UTF_8))).isEqualTo(payload);
   }
 

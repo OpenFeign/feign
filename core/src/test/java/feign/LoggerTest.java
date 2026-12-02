@@ -17,12 +17,14 @@ package feign;
 
 import static feign.Util.enumForName;
 import static java.util.Objects.nonNull;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import feign.Logger.Level;
 import feign.Request.ProtocolVersion;
 import feign.core.DefaultClient;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -31,9 +33,11 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
+import okio.Buffer;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -49,6 +53,7 @@ public class LoggerTest {
   @AfterEach
   void tearDown() throws IOException {
     server.close();
+    logger.assertMessages();
   }
 
   interface SendsStuff {
@@ -62,6 +67,38 @@ public class LoggerTest {
         @Param("customer_name") String customer,
         @Param("user_name") String user,
         @Param("password") String password);
+
+    @RequestLine("GET /stream")
+    InputStream stream();
+  }
+
+  @Test
+  void fullLevelDoesNotBufferInputStreamResponse() throws IOException {
+    byte[] payload = new byte[Logger.DEFAULT_MAX_BODY_LOG_BYTES * 8];
+    Arrays.fill(payload, (byte) 'x');
+    server.enqueue(new MockResponse.Builder().body(new Buffer().write(payload)).build());
+
+    SendsStuff api =
+        Feign.builder()
+            .logger(logger)
+            .logLevel(Level.FULL)
+            .target(SendsStuff.class, "http://localhost:" + server.getPort());
+
+    byte[] read;
+    try (InputStream stream = api.stream()) {
+      assertThat(stream.read()).isEqualTo('x');
+      assertThat(logger.messages).noneMatch(message -> message.contains("<--- END HTTP"));
+      read = Util.toByteArray(stream);
+    }
+
+    assertThat(read).hasSize(payload.length - 1);
+    String loggedBody = "x".repeat(Logger.DEFAULT_MAX_BODY_LOG_BYTES);
+    assertThat(logger.messages)
+        .endsWith(
+            "[SendsStuff#stream] ",
+            "[SendsStuff#stream] " + loggedBody,
+            "[SendsStuff#stream] <body truncated after 8192 bytes>",
+            "[SendsStuff#stream] <--- END HTTP (65536-byte body)");
   }
 
   @Nested
@@ -211,7 +248,7 @@ public class LoggerTest {
               "HTTP-XYZ",
               Arrays.asList(
                   "\\[SendsStuff#login\\] ---> POST http://localhost:[0-9]+/ HTTP/1.1",
-                  "\\[SendsStuff#login\\] <--- UNKNOWN 200 \\([0-9]+ms\\)")
+                  "\\[SendsStuff#login\\] <--- HTTP/1.1 200 \\([0-9]+ms\\)")
             }
           });
     }
@@ -488,6 +525,7 @@ public class LoggerTest {
 
     private final List<String> messages = new ArrayList<>();
     private final List<String> expectedMessages = new ArrayList<>();
+    private boolean verify;
 
     @Override
     protected boolean shouldLogRequestHeader(String header) {
@@ -500,6 +538,7 @@ public class LoggerTest {
     }
 
     void expectMessages(List<String> expectedMessages) {
+      this.verify = true;
       this.expectedMessages.addAll(expectedMessages);
     }
 
@@ -508,21 +547,15 @@ public class LoggerTest {
       messages.add(methodTag(configKey) + format.formatted(args));
     }
 
-    // @Override
-    // public Statement apply(final Statement base, Description description) {
-    // return new Statement() {
-    // @Override
-    // public void evaluate() throws Throwable {
-    // base.evaluate();
-    // SoftAssertions softly = new SoftAssertions();
-    // softly.assertThat(messages.size()).isEqualTo(expectedMessages.size());
-    // for (int i = 0; i < messages.size() && i < expectedMessages.size(); i++) {
-    // softly.assertThat(messages.get(i)).matches(expectedMessages.get(i));
-    // }
-    // softly.assertAll();
-    // }
-    // };
-    // }
+    void assertMessages() {
+      if (!verify) {
+        return;
+      }
+      assertThat(messages).hasSameSizeAs(expectedMessages);
+      for (int i = 0; i < messages.size(); i++) {
+        assertThat(messages.get(i)).matches(expectedMessages.get(i));
+      }
+    }
   }
 
   private static final class TestProtocolVersionClient extends DefaultClient {

@@ -53,10 +53,20 @@ public class Slf4jLogger extends feign.Logger {
     }
   }
 
+  @Deprecated
   @Override
   protected Response logAndRebufferResponse(
       String configKey, Level logLevel, Response response, long elapsedTime) throws IOException {
     return super.logAndRebufferResponse(configKey, logLevel, response, elapsedTime);
+  }
+
+  @Override
+  protected Response logResponse(
+      String configKey, Level logLevel, Response response, long elapsedTime) throws IOException {
+    if (logger.isDebugEnabled()) {
+      return super.logResponse(configKey, logLevel, response, elapsedTime);
+    }
+    return response;
   }
 
   @Override

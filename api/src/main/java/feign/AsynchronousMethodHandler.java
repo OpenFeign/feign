@@ -55,8 +55,7 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
         new RetryExecutor(
             methodHandlerConfiguration.getRetryPolicy(),
             methodHandlerConfiguration.getMetadata(),
-            methodHandlerConfiguration.getLogger(),
-            methodHandlerConfiguration.getLogLevel());
+            methodHandlerConfiguration.getExchangeListener());
   }
 
   @Override
@@ -97,14 +96,9 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
     Request request = targetRequest(template);
     exchange.request = request;
 
-    if (methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
-      methodHandlerConfiguration
-          .getLogger()
-          .logRequest(
-              methodHandlerConfiguration.getMetadata().configKey(),
-              methodHandlerConfiguration.getLogLevel(),
-              request);
-    }
+    methodHandlerConfiguration
+        .getExchangeListener()
+        .onRequest(methodHandlerConfiguration.getMetadata().configKey(), request);
 
     long start = System.nanoTime();
     return client
@@ -123,14 +117,13 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
                   throwable instanceof CompletionException
                       ? (CompletionException) throwable
                       : new CompletionException(throwable);
-              if (completionException.getCause() instanceof IOException
-                  && methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
+              if (completionException.getCause() instanceof IOException) {
+                IOException ioException = (IOException) completionException.getCause();
                 methodHandlerConfiguration
-                    .getLogger()
-                    .logIOException(
+                    .getExchangeListener()
+                    .onIOException(
                         methodHandlerConfiguration.getMetadata().configKey(),
-                        methodHandlerConfiguration.getLogLevel(),
-                        (IOException) completionException.getCause(),
+                        ioException,
                         elapsedTime(start));
               }
               throw completionException;
@@ -177,8 +170,7 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
     private final List<RequestInterceptor> requestInterceptors;
     private final List<MethodInterceptor> methodInterceptors;
     private final AsyncResponseHandler responseHandler;
-    private final Logger logger;
-    private final Logger.Level logLevel;
+    private final ExchangeListener exchangeListener;
     private final MethodInfoResolver methodInfoResolver;
     private final RequestTemplateFactoryResolver requestTemplateFactoryResolver;
     private final Options options;
@@ -189,8 +181,7 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
         List<RequestInterceptor> requestInterceptors,
         List<MethodInterceptor> methodInterceptors,
         AsyncResponseHandler responseHandler,
-        Logger logger,
-        Logger.Level logLevel,
+        ExchangeListener exchangeListener,
         MethodInfoResolver methodInfoResolver,
         RequestTemplateFactoryResolver requestTemplateFactoryResolver,
         Options options) {
@@ -200,8 +191,7 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
           List.copyOf(checkNotNull(requestInterceptors, "requestInterceptors"));
       this.methodInterceptors = List.copyOf(checkNotNull(methodInterceptors, "methodInterceptors"));
       this.responseHandler = responseHandler;
-      this.logger = checkNotNull(logger, "logger");
-      this.logLevel = checkNotNull(logLevel, "logLevel");
+      this.exchangeListener = checkNotNull(exchangeListener, "exchangeListener");
       this.methodInfoResolver = methodInfoResolver;
       this.requestTemplateFactoryResolver =
           checkNotNull(requestTemplateFactoryResolver, "requestTemplateFactoryResolver");
@@ -220,8 +210,7 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
               retryPolicy,
               requestInterceptors,
               methodInterceptors,
-              logger,
-              logLevel,
+              exchangeListener,
               buildTemplateFromArgs,
               options);
       return new AsynchronousMethodHandler<C>(

@@ -205,12 +205,12 @@ public final class AsyncFeign<C> {
 
     @Override
     public AsyncFeign<C> internalBuild() {
+      final ExchangeListener exchangeListener = exchangeListener();
       AsyncResponseHandler responseHandler =
           (AsyncResponseHandler)
               Capability.enrich(
                   new AsyncResponseHandler(
-                      logLevel,
-                      logger,
+                      exchangeListener,
                       decoder,
                       errorDecoder,
                       dismiss404,
@@ -228,8 +228,7 @@ public final class AsyncFeign<C> {
               requestInterceptors,
               methodInterceptors,
               responseHandler,
-              logger,
-              logLevel,
+              exchangeListener,
               methodInfoResolver,
               new RequestTemplateFactoryResolver(encoder, queryMapEncoder, emptyQueryValueStrategy),
               options);

@@ -15,6 +15,9 @@
  */
 package feign.slf4j;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import feign.ExchangeListener;
 import feign.Feign;
 import feign.Logger;
 import feign.Request;
@@ -22,10 +25,16 @@ import feign.Request.HttpMethod;
 import feign.RequestTemplate;
 import feign.Response;
 import feign.Util;
+import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
+import org.slf4j.Marker;
+import org.slf4j.event.Level;
+import org.slf4j.helpers.LegacyAbstractLogger;
 import org.slf4j.simple.RecordingSimpleLogger;
 
 @SuppressWarnings("deprecation")
@@ -193,5 +202,112 @@ public class Slf4jLoggerTest {
     assert read1.equals(originalBody) : "First read should match original body";
     assert read2.equals(originalBody) : "Second read should match original body";
     assert read3.equals(originalBody) : "Third read should match original body";
+  }
+
+  @Test
+  void doesNotLogWhenDebugDisabled() throws Exception {
+    RecordingLogger recording = new RecordingLogger(false);
+    logger = new Slf4jLogger(recording);
+    Response streaming = streamingResponse("{\"error\":\"test\"}");
+
+    ExchangeListener leveled = logger.withLevel(Logger.Level.FULL);
+    leveled.onRequest(CONFIG_KEY, REQUEST);
+    Response result = leveled.onResponse(CONFIG_KEY, streaming, 273);
+
+    assertThat(result).isSameAs(streaming);
+    assertThat(recording.messages).isEmpty();
+  }
+
+  @Test
+  void recordsBasicExchange() throws Exception {
+    RecordingLogger recording = new RecordingLogger(true);
+    logger = new Slf4jLogger(recording);
+
+    ExchangeListener leveled = logger.withLevel(Logger.Level.BASIC);
+    leveled.onRequest(CONFIG_KEY, REQUEST);
+    leveled.onResponse(CONFIG_KEY, RESPONSE, 273);
+
+    assertThat(recording.messages)
+        .containsExactly(
+            "[someMethod] ---> GET http://api.example.com HTTP/1.1",
+            "[someMethod] <--- HTTP/1.1 200 OK (273ms)");
+  }
+
+  @Test
+  void logsStreamingBodyAtFullWithoutBufferingIt() throws Exception {
+    RecordingLogger recording = new RecordingLogger(true);
+    logger = new Slf4jLogger(recording);
+
+    Response result =
+        logger
+            .withLevel(Logger.Level.FULL)
+            .onResponse(CONFIG_KEY, streamingResponse("{\"message\":\"details\"}"), 100);
+
+    assertThat(result.body().isRepeatable()).isFalse();
+    assertThat(recording.messages).containsExactly("[someMethod] <--- HTTP/1.1 500 Error (100ms)");
+    assertThat(Util.toString(result.body().asReader(Util.UTF_8)))
+        .isEqualTo("{\"message\":\"details\"}");
+    assertThat(recording.messages)
+        .containsExactly(
+            "[someMethod] <--- HTTP/1.1 500 Error (100ms)",
+            "[someMethod] ",
+            "[someMethod] {\"message\":\"details\"}",
+            "[someMethod] <--- END HTTP (21-byte body)");
+  }
+
+  private static Response streamingResponse(String body) {
+    return Response.builder()
+        .status(500)
+        .reason("Error")
+        .request(Request.create(HttpMethod.GET, "/api", Collections.emptyMap(), null, null))
+        .headers(Collections.<String, Collection<String>>emptyMap())
+        .body(new ByteArrayInputStream(body.getBytes(Util.UTF_8)), null)
+        .build();
+  }
+
+  private static final class RecordingLogger extends LegacyAbstractLogger {
+    private final boolean debug;
+    private final List<String> messages = new ArrayList<>();
+
+    RecordingLogger(boolean debug) {
+      this.debug = debug;
+      this.name = "recording";
+    }
+
+    @Override
+    public boolean isTraceEnabled() {
+      return false;
+    }
+
+    @Override
+    public boolean isDebugEnabled() {
+      return debug;
+    }
+
+    @Override
+    public boolean isInfoEnabled() {
+      return debug;
+    }
+
+    @Override
+    public boolean isWarnEnabled() {
+      return true;
+    }
+
+    @Override
+    public boolean isErrorEnabled() {
+      return true;
+    }
+
+    @Override
+    protected String getFullyQualifiedCallerName() {
+      return null;
+    }
+
+    @Override
+    protected void handleNormalizedLoggingCall(
+        Level level, Marker marker, String msg, Object[] arguments, Throwable throwable) {
+      messages.add(msg);
+    }
   }
 }

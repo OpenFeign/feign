@@ -47,8 +47,7 @@ final class SynchronousMethodHandler implements MethodHandler {
         new RetryExecutor(
             methodHandlerConfiguration.getRetryPolicy(),
             methodHandlerConfiguration.getMetadata(),
-            methodHandlerConfiguration.getLogger(),
-            methodHandlerConfiguration.getLogLevel());
+            methodHandlerConfiguration.getExchangeListener());
   }
 
   @Override
@@ -78,14 +77,9 @@ final class SynchronousMethodHandler implements MethodHandler {
     Request request = targetRequest(template);
     exchange.request = request;
 
-    if (methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
-      methodHandlerConfiguration
-          .getLogger()
-          .logRequest(
-              methodHandlerConfiguration.getMetadata().configKey(),
-              methodHandlerConfiguration.getLogLevel(),
-              request);
-    }
+    methodHandlerConfiguration
+        .getExchangeListener()
+        .onRequest(methodHandlerConfiguration.getMetadata().configKey(), request);
 
     Response response;
     long start = System.nanoTime();
@@ -94,15 +88,10 @@ final class SynchronousMethodHandler implements MethodHandler {
       // ensure the request is set. TODO: remove in Feign 12
       response = response.toBuilder().request(request).build();
     } catch (IOException e) {
-      if (methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
-        methodHandlerConfiguration
-            .getLogger()
-            .logIOException(
-                methodHandlerConfiguration.getMetadata().configKey(),
-                methodHandlerConfiguration.getLogLevel(),
-                e,
-                elapsedTime(start));
-      }
+      methodHandlerConfiguration
+          .getExchangeListener()
+          .onIOException(
+              methodHandlerConfiguration.getMetadata().configKey(), e, elapsedTime(start));
       throw e;
     }
 
@@ -144,8 +133,7 @@ final class SynchronousMethodHandler implements MethodHandler {
     private final List<RequestInterceptor> requestInterceptors;
     private final List<MethodInterceptor> methodInterceptors;
     private final ResponseHandler responseHandler;
-    private final Logger logger;
-    private final Logger.Level logLevel;
+    private final ExchangeListener exchangeListener;
     private final RequestTemplateFactoryResolver requestTemplateFactoryResolver;
     private final Options options;
 
@@ -155,8 +143,7 @@ final class SynchronousMethodHandler implements MethodHandler {
         List<RequestInterceptor> requestInterceptors,
         List<MethodInterceptor> methodInterceptors,
         ResponseHandler responseHandler,
-        Logger logger,
-        Logger.Level logLevel,
+        ExchangeListener exchangeListener,
         RequestTemplateFactoryResolver requestTemplateFactoryResolver,
         Options options) {
       this.client = checkNotNull(client, "client");
@@ -165,8 +152,7 @@ final class SynchronousMethodHandler implements MethodHandler {
           List.copyOf(checkNotNull(requestInterceptors, "requestInterceptors"));
       this.methodInterceptors = List.copyOf(checkNotNull(methodInterceptors, "methodInterceptors"));
       this.responseHandler = checkNotNull(responseHandler, "responseHandler");
-      this.logger = checkNotNull(logger, "logger");
-      this.logLevel = checkNotNull(logLevel, "logLevel");
+      this.exchangeListener = checkNotNull(exchangeListener, "exchangeListener");
       this.requestTemplateFactoryResolver =
           checkNotNull(requestTemplateFactoryResolver, "requestTemplateFactoryResolver");
       this.options = checkNotNull(options, "options");
@@ -183,8 +169,7 @@ final class SynchronousMethodHandler implements MethodHandler {
               retryPolicy,
               requestInterceptors,
               methodInterceptors,
-              logger,
-              logLevel,
+              exchangeListener,
               buildTemplateFromArgs,
               options);
       return new SynchronousMethodHandler(methodHandlerConfiguration, client, responseHandler);

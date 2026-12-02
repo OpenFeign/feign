@@ -46,14 +46,12 @@ final class RetryExecutor {
 
   private final RetryPolicy policy;
   private final MethodMetadata metadata;
-  private final Logger logger;
-  private final Logger.Level logLevel;
+  private final ExchangeListener exchangeListener;
 
-  RetryExecutor(RetryPolicy policy, MethodMetadata metadata, Logger logger, Logger.Level logLevel) {
+  RetryExecutor(RetryPolicy policy, MethodMetadata metadata, ExchangeListener exchangeListener) {
     this.policy = checkNotNull(policy, "retryPolicy");
     this.metadata = checkNotNull(metadata, "metadata");
-    this.logger = checkNotNull(logger, "logger");
-    this.logLevel = checkNotNull(logLevel, "logLevel");
+    this.exchangeListener = checkNotNull(exchangeListener, "exchangeListener");
   }
 
   Object execute(Attempt<Object> attempt) throws Throwable {
@@ -183,12 +181,10 @@ final class RetryExecutor {
         .map(value -> value.isNegative() ? Duration.ZERO : value);
   }
 
-  /** Closes the failed attempt's response and logs the retry. */
+  /** Closes the failed attempt's response and notifies the listener of the retry. */
   void prepareRetry(Exchange exchange) {
     closeResponse(exchange);
-    if (logLevel != Logger.Level.NONE) {
-      logger.logRetry(metadata.configKey(), logLevel);
-    }
+    exchangeListener.onRetry(metadata.configKey());
   }
 
   /** The exception surfaced to the caller once retries stop. */

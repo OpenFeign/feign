@@ -386,7 +386,12 @@ public final class VertxFeign extends Feign {
           new VertxHttpClient(vertx, webClient, timeout, requestPreProcessor);
       final VertxMethodHandler.Factory methodHandlerFactory =
           new VertxMethodHandler.Factory(
-              vertx, client, retryPolicy, requestInterceptors, logger, logLevel, decode404);
+              vertx,
+              client,
+              retryPolicy,
+              requestInterceptors,
+              logger.withLevel(logLevel),
+              decode404);
       final ParseHandlersByName handlersByName =
           new ParseHandlersByName(
               contract,

@@ -45,8 +45,7 @@ class RetryExecutorTest {
           return delay;
         },
         metadata,
-        new Logger.NoOpLogger(),
-        Logger.Level.NONE);
+        new ExchangeListener() {});
   }
 
   @Test

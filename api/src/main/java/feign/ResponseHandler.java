@@ -18,7 +18,6 @@ package feign;
 import static feign.FeignException.errorReading;
 import static feign.Util.ensureClosed;
 
-import feign.Logger.Level;
 import feign.codec.Decoder;
 import feign.codec.ErrorDecoder;
 import java.io.IOException;
@@ -30,8 +29,7 @@ import java.lang.reflect.Type;
  */
 public class ResponseHandler {
 
-  private final Level logLevel;
-  private final Logger logger;
+  private final ExchangeListener exchangeListener;
 
   private final Decoder decoder;
   private final ErrorDecoder errorDecoder;
@@ -44,8 +42,14 @@ public class ResponseHandler {
 
   private final ResponseInterceptor.Chain executionChain;
 
+  /**
+   * @deprecated use {@link #ResponseHandler(ExchangeListener, Decoder, ErrorDecoder, boolean,
+   *     boolean, boolean, boolean, ResponseInterceptor.Chain)} with {@code
+   *     logger.withLevel(logLevel)}.
+   */
+  @Deprecated
   public ResponseHandler(
-      Level logLevel,
+      Logger.Level logLevel,
       Logger logger,
       Decoder decoder,
       ErrorDecoder errorDecoder,
@@ -54,8 +58,7 @@ public class ResponseHandler {
       boolean decodeVoid,
       ResponseInterceptor.Chain executionChain) {
     this(
-        logLevel,
-        logger,
+        logger.withLevel(logLevel),
         decoder,
         errorDecoder,
         dismiss404,
@@ -65,8 +68,14 @@ public class ResponseHandler {
         executionChain);
   }
 
+  /**
+   * @deprecated use {@link #ResponseHandler(ExchangeListener, Decoder, ErrorDecoder, boolean,
+   *     boolean, boolean, boolean, ResponseInterceptor.Chain)} with {@code
+   *     logger.withLevel(logLevel)}.
+   */
+  @Deprecated
   public ResponseHandler(
-      Level logLevel,
+      Logger.Level logLevel,
       Logger logger,
       Decoder decoder,
       ErrorDecoder errorDecoder,
@@ -75,9 +84,28 @@ public class ResponseHandler {
       boolean decodeVoid,
       boolean decodeErrorResponses,
       ResponseInterceptor.Chain executionChain) {
+    this(
+        logger.withLevel(logLevel),
+        decoder,
+        errorDecoder,
+        dismiss404,
+        closeAfterDecode,
+        decodeVoid,
+        decodeErrorResponses,
+        executionChain);
+  }
+
+  public ResponseHandler(
+      ExchangeListener exchangeListener,
+      Decoder decoder,
+      ErrorDecoder errorDecoder,
+      boolean dismiss404,
+      boolean closeAfterDecode,
+      boolean decodeVoid,
+      boolean decodeErrorResponses,
+      ResponseInterceptor.Chain executionChain) {
     super();
-    this.logLevel = logLevel;
-    this.logger = logger;
+    this.exchangeListener = exchangeListener;
     this.decoder = decoder;
     this.errorDecoder = errorDecoder;
     this.dismiss404 = dismiss404;
@@ -90,7 +118,7 @@ public class ResponseHandler {
   public Object handleResponse(
       String configKey, Response response, Type returnType, long elapsedTime) throws Exception {
     try {
-      response = logAndRebufferResponseIfNeeded(configKey, response, elapsedTime);
+      response = exchangeListener.onResponse(configKey, response, elapsedTime);
       return executionChain.next(
           new InvocationContext(
               configKey,
@@ -104,22 +132,11 @@ public class ResponseHandler {
               returnType,
               elapsedTime));
     } catch (final IOException e) {
-      if (logLevel != Level.NONE) {
-        logger.logIOException(configKey, logLevel, e, elapsedTime);
-      }
+      exchangeListener.onIOException(configKey, e, elapsedTime);
       throw errorReading(response.request(), response, e);
     } catch (Exception e) {
       ensureClosed(response.body());
       throw e;
     }
-  }
-
-  private Response logAndRebufferResponseIfNeeded(
-      String configKey, Response response, long elapsedTime) throws IOException {
-    if (logLevel == Level.NONE) {
-      return response;
-    }
-
-    return logger.logAndRebufferResponse(configKey, logLevel, response, elapsedTime);
   }
 }

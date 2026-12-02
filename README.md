@@ -125,7 +125,7 @@ Other custom `Decoder` implementations may also support streaming. As a general 
 
 #### Impact of Logger Settings on Streaming Responses
 
-If Logger level is set to `Logger.Level.FULL`, the entire response is buffered, effectively disabling response streaming.
+Logging never buffers the response body. At `Logger.Level.FULL`, the `Logger` captures up to 8192 bytes (see `withMaxBodyLogBytes`) while your code reads the stream, and writes the body lines and `<--- END HTTP` once the stream reaches its end or is closed.
 
 ### Interface Annotations
 
@@ -1276,8 +1276,8 @@ public class Example {
 }
 ```
 
-> **A Note on Response Rebuffering**:
-> At `Logger.Level.HEADERS` and `Logger.Level.FULL`, Feign's `Logger.logAndRebufferResponse` reads the entire response body into memory, closes the original stream, and re-wraps the response with a `byte[]` body so that the byte length (and body, at `FULL`) can be logged. For streaming or compressed responses (for example `GZIPInputStream`/`InflaterInputStream` wrapped by `DefaultClient`), this eagerly consumes and decompresses the stream before decoding while keeping original headers such as `Content-Encoding` intact. Use `Logger.Level.NONE` or `Logger.Level.BASIC` to avoid reading and rebuffering the response body during logging.
+> **A Note on Bodies**:
+> `Logger` never reads a body into memory. At `Logger.Level.FULL` it logs up to 8192 bytes of each body; change this with `logger.withMaxBodyLogBytes(n)`. Longer bodies are cut on a UTF-8 character boundary. A repeatable body is logged straight away. A streamed response body is logged while the decoder or your code reads it, so its lines and `<--- END HTTP` appear when the stream is fully read or closed. A streamed request body is logged as `<streaming body, N bytes>`. At `Logger.Level.HEADERS` the body length is logged only when it is known up front.
 
 > **A Note on JavaLogger**:
 > Avoid using of default ```JavaLogger()``` constructor - it was marked as deprecated and will be removed soon.
@@ -1309,6 +1309,22 @@ These hooks filter HTTP header lines only. They do not inspect or redact bodies.
 At `FULL`, a server that echoes request headers in a JSON response body can still
 expose those values in the log. Use `HEADERS` to omit bodies, or provide a custom
 `Logger` if you need to redact body content.
+
+#### Exchange Listeners
+To observe calls without writing log text, for example for metrics or tracing, implement `ExchangeListener`. Its methods (`onRequest`, `onResponse`, `onRetry`, `onIOException`) default to no-ops, so override only the events you need. Feign calls them on every exchange, after the `Logger`, in the order the listeners were added.
+
+```java
+GitHub github = Feign.builder()
+                     .exchangeListener(new ExchangeListener() {
+                       @Override
+                       public void onRetry(String configKey) {
+                         retries.increment();
+                       }
+                     })
+                     .target(GitHub.class, "https://api.github.com");
+```
+
+`onResponse` may return a different `Response`, such as one whose body is wrapped. It must not read the body: streaming return types rely on it being read lazily.
 
 #### Request Interceptors
 When you need to change all requests, regardless of their target, you'll want to configure a `RequestInterceptor`.

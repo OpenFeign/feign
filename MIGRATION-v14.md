@@ -667,3 +667,36 @@ In 13.x, a response was retried only if the `ErrorDecoder` returned a `Retryable
 #### 6. Asynchronous retries do not block
 
 `AsyncFeign` waits between attempts with `CompletableFuture.delayedExecutor`, and `VertxFeign` uses a Vert.x timer. 13.x slept on the thread that completed the failed attempt, which was often an event loop. Cancelling the returned future during the wait stops the retries: the next attempt does not start.
+
+---
+
+## Logger
+
+`feign.Logger` is still an abstract class, and `Feign.builder().logger(...).logLevel(...)` works as before. What changed is when the logger runs and what it does with bodies.
+
+### Response bodies are no longer rebuffered
+
+- At `HEADERS` and `FULL` the response body used to be read into a `byte[]`, so it could be read more than once. It is now passed through unchanged. A decoder or `ErrorDecoder` that reads a streamed body twice must buffer it itself.
+- At `FULL`, body logging is a capped streaming tee. Up to 8192 bytes of a streamed response body are captured while the decoder or your code reads it. The body lines and `<--- END HTTP` are logged when the stream reaches its end or is closed, which can be after decoding has started. A body closed before its end is logged as `<--- END HTTP (N bytes read before close)`. A repeatable (`byte[]`) body is still logged straight away.
+- Bodies longer than the cap are cut on a UTF-8 character boundary and followed by `<body truncated after N bytes>`. Change the cap with `logger.withMaxBodyLogBytes(n)`.
+- At `HEADERS`, `<--- END HTTP (N-byte body)` is logged only when the length is known up front. Otherwise it reads `<--- END HTTP (unknown length)`.
+- At `FULL`, a non-repeatable request body is logged as `<streaming body, N bytes>` and is not read. A repeatable one is capped like response bodies.
+
+### `logAndRebufferResponse` is deprecated
+
+`Logger.logAndRebufferResponse(String, Level, Response, long)` is deprecated. Feign still calls it, and it delegates to the new `protected Response logResponse(String, Level, Response, long)`. Override `logResponse` instead. Either way, return the response you are given (or one wrapping it) rather than a buffered copy.
+
+### Level checks moved into the logger
+
+The method handlers no longer check `Logger.Level`. They call an `ExchangeListener` on every exchange, and `Logger.withLevel(Level)` returns the listener that does the level check and calls the protected hooks.
+
+| Deprecated | Replacement |
+|---|---|
+| `ResponseHandler(Logger.Level, Logger, Decoder, ErrorDecoder, boolean, boolean, boolean, ResponseInterceptor.Chain)` | `ResponseHandler(ExchangeListener, Decoder, ErrorDecoder, boolean, boolean, boolean, boolean, ResponseInterceptor.Chain)` with `logger.withLevel(level)` |
+| `ResponseHandler(Logger.Level, Logger, Decoder, ErrorDecoder, boolean, boolean, boolean, boolean, ResponseInterceptor.Chain)` | Same as above |
+| `MethodHandlerConfiguration(..., Logger, Logger.Level, ...)` (both overloads) | `MethodHandlerConfiguration(MethodMetadata, Target, RetryPolicy, List, List, ExchangeListener, RequestTemplate.Factory, Options)` |
+| `MethodHandlerConfiguration.getLogger()`, `getLogLevel()` | `getExchangeListener()`. Both return `null` when the configuration was created with an `ExchangeListener` |
+
+### New: `ExchangeListener`
+
+For metrics or tracing that do not need log text, implement `ExchangeListener` and register it with `builder.exchangeListener(...)`. It can be called more than once; listeners run after the logger, in the order they were added.

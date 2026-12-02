@@ -37,6 +37,8 @@ public class MethodHandlerConfiguration {
 
   private final Logger.Level logLevel;
 
+  private final ExchangeListener exchangeListener;
+
   private final RequestTemplate.Factory buildTemplateFromArgs;
 
   private final Request.Options options;
@@ -61,12 +63,27 @@ public class MethodHandlerConfiguration {
     return methodInterceptors;
   }
 
+  /**
+   * @deprecated use {@link #getExchangeListener()}. Returns {@code null} when this configuration
+   *     was created with an {@link ExchangeListener}.
+   */
+  @Deprecated
   public Logger getLogger() {
     return logger;
   }
 
+  /**
+   * @deprecated use {@link #getExchangeListener()}. Returns {@code null} when this configuration
+   *     was created with an {@link ExchangeListener}.
+   */
+  @Deprecated
   public Logger.Level getLogLevel() {
     return logLevel;
+  }
+
+  /** The listener notified of every exchange, including the logger at its configured level. */
+  public ExchangeListener getExchangeListener() {
+    return exchangeListener;
   }
 
   public RequestTemplate.Factory getBuildTemplateFromArgs() {
@@ -77,6 +94,12 @@ public class MethodHandlerConfiguration {
     return options;
   }
 
+  /**
+   * @deprecated use {@link #MethodHandlerConfiguration(MethodMetadata, Target, RetryPolicy, List,
+   *     List, ExchangeListener, RequestTemplate.Factory, Request.Options)} with {@code
+   *     logger.withLevel(logLevel)}.
+   */
+  @Deprecated
   public MethodHandlerConfiguration(
       MethodMetadata metadata,
       Target<?> target,
@@ -98,6 +121,12 @@ public class MethodHandlerConfiguration {
         options);
   }
 
+  /**
+   * @deprecated use {@link #MethodHandlerConfiguration(MethodMetadata, Target, RetryPolicy, List,
+   *     List, ExchangeListener, RequestTemplate.Factory, Request.Options)} with {@code
+   *     logger.withLevel(logLevel)}.
+   */
+  @Deprecated
   public MethodHandlerConfiguration(
       MethodMetadata metadata,
       Target<?> target,
@@ -108,14 +137,61 @@ public class MethodHandlerConfiguration {
       Logger.Level logLevel,
       RequestTemplate.Factory buildTemplateFromArgs,
       Request.Options options) {
+    this(
+        metadata,
+        target,
+        retryPolicy,
+        requestInterceptors,
+        methodInterceptors,
+        checkNotNull(logger, "logger for %s", target),
+        checkNotNull(logLevel, "logLevel for %s", target),
+        logger.withLevel(logLevel),
+        buildTemplateFromArgs,
+        options);
+  }
+
+  public MethodHandlerConfiguration(
+      MethodMetadata metadata,
+      Target<?> target,
+      RetryPolicy retryPolicy,
+      List<RequestInterceptor> requestInterceptors,
+      List<MethodInterceptor> methodInterceptors,
+      ExchangeListener exchangeListener,
+      RequestTemplate.Factory buildTemplateFromArgs,
+      Request.Options options) {
+    this(
+        metadata,
+        target,
+        retryPolicy,
+        requestInterceptors,
+        methodInterceptors,
+        null,
+        null,
+        exchangeListener,
+        buildTemplateFromArgs,
+        options);
+  }
+
+  private MethodHandlerConfiguration(
+      MethodMetadata metadata,
+      Target<?> target,
+      RetryPolicy retryPolicy,
+      List<RequestInterceptor> requestInterceptors,
+      List<MethodInterceptor> methodInterceptors,
+      Logger logger,
+      Logger.Level logLevel,
+      ExchangeListener exchangeListener,
+      RequestTemplate.Factory buildTemplateFromArgs,
+      Request.Options options) {
     this.target = checkNotNull(target, "target");
     this.retryPolicy = checkNotNull(retryPolicy, "retryPolicy for %s", target);
     this.requestInterceptors =
         List.copyOf(checkNotNull(requestInterceptors, "requestInterceptors for %s", target));
     this.methodInterceptors =
         List.copyOf(checkNotNull(methodInterceptors, "methodInterceptors for %s", target));
-    this.logger = checkNotNull(logger, "logger for %s", target);
-    this.logLevel = checkNotNull(logLevel, "logLevel for %s", target);
+    this.logger = logger;
+    this.logLevel = logLevel;
+    this.exchangeListener = checkNotNull(exchangeListener, "exchangeListener for %s", target);
     this.metadata = checkNotNull(metadata, "metadata for %s", target);
     this.buildTemplateFromArgs = checkNotNull(buildTemplateFromArgs, "metadata for %s", target);
     this.options = checkNotNull(options, "options for %s", target);
