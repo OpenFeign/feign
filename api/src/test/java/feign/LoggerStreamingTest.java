@@ -40,7 +40,7 @@ class LoggerStreamingTest {
   private static final int MAX_BODY_LOG_BYTES = 16;
 
   private final RecordingLogger recordingLogger = new RecordingLogger();
-  private final Logger logger = recordingLogger.withMaxBodyLogBytes(MAX_BODY_LOG_BYTES);
+  private final Logger logger = recordingLogger.setMaxBodyLogBytes(MAX_BODY_LOG_BYTES);
 
   @Test
   void noneLevelLogsNothingAndReturnsSameResponse() throws IOException {
@@ -284,7 +284,7 @@ class LoggerStreamingTest {
   @Test
   void unlimitedBodyLogBytesDoesNotPreallocate() throws IOException {
     RecordingLogger unlimited = new RecordingLogger();
-    unlimited.withMaxBodyLogBytes(Integer.MAX_VALUE);
+    unlimited.setMaxBodyLogBytes(Integer.MAX_VALUE);
 
     unlimited.listenerAt(Level.FULL).onResponse(CONFIG_KEY, buildTextResponse(200, "body"), 10);
 
