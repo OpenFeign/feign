@@ -28,8 +28,8 @@ import feign.Param;
 import feign.Request;
 import feign.RequestLine;
 import feign.Response;
+import feign.RetryPolicy;
 import feign.RetryableException;
-import feign.Retryer;
 import feign.client.TrustingSSLSocketFactory;
 import feign.core.DefaultClient;
 import java.io.IOException;
@@ -137,7 +137,7 @@ public class RibbonClientTest {
     TestInterface api =
         Feign.builder()
             .client(RibbonClient.create())
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .target(TestInterface.class, "http://" + client());
 
     assertThatThrownBy(() -> api.post()).isInstanceOf(RetryableException.class);
@@ -167,7 +167,7 @@ public class RibbonClientTest {
     TestInterface api =
         Feign.builder()
             .client(RibbonClient.create())
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .target(TestInterface.class, "http://" + client());
 
     assertThatThrownBy(() -> api.post()).isInstanceOf(RetryableException.class);
@@ -197,7 +197,7 @@ public class RibbonClientTest {
     TestInterface api =
         Feign.builder()
             .client(RibbonClient.create())
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .target(TestInterface.class, "http://" + client());
 
     assertThatThrownBy(() -> api.post()).isInstanceOf(RetryableException.class);
@@ -290,7 +290,7 @@ public class RibbonClientTest {
     TestInterface api =
         Feign.builder()
             .client(RibbonClient.create())
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .target(TestInterface.class, "http://" + client());
 
     assertThatThrownBy(() -> api.post()).isInstanceOf(Exception.class);
@@ -312,7 +312,7 @@ public class RibbonClientTest {
         Feign.builder()
             .options(options)
             .client(RibbonClient.create())
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .target(TestInterface.class, "http://" + client());
 
     try {
@@ -349,7 +349,7 @@ public class RibbonClientTest {
         Feign.builder()
             .options(options)
             .client(RibbonClient.create())
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .target(TestInterface.class, "http://" + client());
 
     try {

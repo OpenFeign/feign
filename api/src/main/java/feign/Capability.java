@@ -81,8 +81,8 @@ public interface Capability {
     return client;
   }
 
-  default Retryer enrich(Retryer retryer) {
-    return retryer;
+  default RetryPolicy enrich(RetryPolicy retryPolicy) {
+    return retryPolicy;
   }
 
   default RequestInterceptor enrich(RequestInterceptor requestInterceptor) {

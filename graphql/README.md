@@ -109,7 +109,7 @@ one connection is opened per call.
 
 Queries, mutations and subscriptions can live on the same interface: only subscriptions are routed
 to a WebSocket, everything else goes over the regular Feign client — including whichever one you
-configured with `.client(...)` — with its own timeouts, retryer and interceptors unchanged.
+configured with `.client(...)` — with its own timeouts, retry policy and interceptors unchanged.
 
 The return type decides how many events you get and whether the call blocks:
 

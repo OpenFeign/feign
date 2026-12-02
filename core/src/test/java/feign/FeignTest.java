@@ -15,7 +15,6 @@
  */
 package feign;
 
-import static feign.ExceptionPropagationPolicy.UNWRAP;
 import static feign.Util.UTF_8;
 import static feign.assertj.MockWebServerAssertions.assertThat;
 import static java.util.Collections.emptyList;
@@ -43,7 +42,6 @@ import feign.codec.Decoder;
 import feign.codec.EncodeException;
 import feign.codec.Encoder;
 import feign.codec.ErrorDecoder;
-import feign.core.DefaultRetryer;
 import feign.core.codec.DefaultDecoder;
 import feign.core.codec.DefaultEncoder;
 import feign.core.codec.DefaultErrorDecoder;
@@ -57,6 +55,7 @@ import java.net.ProtocolException;
 import java.net.SocketTimeoutException;
 import java.net.URI;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -68,6 +67,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -676,7 +676,7 @@ public class FeignTest {
                       .build();
                 })
             .decoder(new StringDecoder())
-            .retryer(new DefaultRetryer(1, 1, 2))
+            .retryPolicy(QuickRetry.attempts(2))
             .target(TestInterface.class, "http://localhost");
 
     assertThat(api.post()).isEqualTo("success!");
@@ -743,94 +743,132 @@ public class FeignTest {
   }
 
   @Test
-  void doesNotUnwrapUndeclaredCheckedCauseWhenPropagationPolicyIsUnwrap() {
+  void ioExceptionSurfacesWrappedInRetryableExceptionWhenRetriesStop() {
+    int[] attempts = {0};
     TestInterface api =
         Feign.builder()
-            .exceptionPropagationPolicy(UNWRAP)
-            .retryer(new DefaultRetryer(1, 1, 1))
+            .retryPolicy(QuickRetry.attempts(2))
             .client(
                 (_, _) -> {
+                  attempts[0]++;
                   throw new ProtocolException("missing Location header for redirect");
                 })
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     RetryableException exception =
-        assertThatExceptionOfType(RetryableException.class).isThrownBy(() -> api.post()).actual();
-
-    assertThat(exception.getMessage()).contains("missing Location header for redirect");
-    assertThat(exception.getCause()).isInstanceOf(ProtocolException.class);
-  }
-
-  @Test
-  void unwrapDeclaredCheckedCauseWhenPropagationPolicyIsUnwrap() {
-    TestInterface api =
-        Feign.builder()
-            .exceptionPropagationPolicy(UNWRAP)
-            .retryer(new DefaultRetryer(1, 1, 1))
-            .client(
-                (_, _) -> {
-                  throw new ProtocolException("missing Location header for redirect");
-                })
-            .target(TestInterface.class, "http://localhost:" + server.getPort());
-
-    ProtocolException exception =
-        assertThatExceptionOfType(ProtocolException.class)
-            .isThrownBy(() -> api.postThrowsProtocolException())
-            .actual();
-
-    assertThat(exception.getMessage()).contains("missing Location header for redirect");
-  }
-
-  @Test
-  void unwrapCheckedCauseAssignableToDeclaredTypeWhenPropagationPolicyIsUnwrap() {
-    TestInterface api =
-        Feign.builder()
-            .exceptionPropagationPolicy(UNWRAP)
-            .retryer(new DefaultRetryer(1, 1, 1))
-            .client(
-                (_, _) -> {
-                  throw new ProtocolException("missing Location header for redirect");
-                })
-            .target(TestInterface.class, "http://localhost:" + server.getPort());
-
-    IOException exception =
-        assertThatExceptionOfType(IOException.class)
+        assertThatExceptionOfType(RetryableException.class)
             .isThrownBy(() -> api.postThrowsIOException())
             .actual();
 
-    assertThat(exception).isInstanceOf(ProtocolException.class);
     assertThat(exception.getMessage()).contains("missing Location header for redirect");
+    assertThat(exception.getCause()).isInstanceOf(ProtocolException.class);
+    assertThat(attempts[0]).isEqualTo(2);
   }
 
   @Test
-  void ensureRetryerClonesItself() throws Exception {
+  void defaultPolicyDoesNotResendPostAfterReadTimeout() {
+    int[] attempts = {0};
+    TestInterface api =
+        Feign.builder()
+            .client(
+                (_, _) -> {
+                  attempts[0]++;
+                  throw new SocketTimeoutException("Read timed out");
+                })
+            .target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    assertThatExceptionOfType(RetryableException.class).isThrownBy(api::post);
+    assertThat(attempts[0]).isOne();
+  }
+
+  @Test
+  void retryPolicyIsSharedAndAttemptsAreCountedPerInvocation() throws Exception {
     server.enqueue(new MockResponse.Builder().code(503).body("foo 1").build());
     server.enqueue(new MockResponse.Builder().code(200).body("foo 2").build());
     server.enqueue(new MockResponse.Builder().code(503).body("foo 3").build());
     server.enqueue(new MockResponse.Builder().code(200).body("foo 4").build());
 
-    MockRetryer retryer = new MockRetryer();
-
+    List<Integer> attempts = new ArrayList<>();
     TestInterface api =
         Feign.builder()
-            .retryer(retryer)
-            .errorDecoder(
-                (_, response) ->
-                    new RetryableException(
-                        response.status(),
-                        "play it again sam!",
-                        HttpMethod.POST,
-                        NON_RETRYABLE,
-                        response.request()))
+            .retryPolicy(
+                context -> {
+                  attempts.add(context.attempt());
+                  return Optional.of(Duration.ZERO);
+                })
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     api.post();
-    api.post(); // if retryer instance was reused, this statement will throw an exception
+    api.post();
     assertThat(server.getRequestCount()).isEqualTo(4);
+    assertThat(attempts).containsExactly(1, 1);
   }
 
   @Test
-  void throwsOriginalExceptionAfterFailedRetries() throws Exception {
+  void retriesStatusWithoutErrorDecoderAndSurfacesStatusException() throws Exception {
+    server.enqueue(new MockResponse.Builder().code(503).body("foo 1").build());
+    server.enqueue(new MockResponse.Builder().code(503).body("foo 2").build());
+
+    TestInterface api =
+        Feign.builder()
+            .retryPolicy(
+                RetryPolicy.builder()
+                    .maxAttempts(2)
+                    .backoff(Duration.ZERO, Duration.ZERO, 1)
+                    .retryOnStatus(503)
+                    .retryNonIdempotent(true)
+                    .build())
+            .target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    assertThatExceptionOfType(FeignException.ServiceUnavailable.class).isThrownBy(api::post);
+    assertThat(server.getRequestCount()).isEqualTo(2);
+  }
+
+  @Test
+  void doesNotRetryWhenRequestBodyIsNotRepeatable() {
+    int[] attempts = {0};
+    TestInterface api =
+        Feign.builder()
+            .retryPolicy(QuickRetry.attempts(5))
+            .requestInterceptor(template -> template.body(outputStream -> outputStream.write(1)))
+            .client(
+                (_, _) -> {
+                  attempts[0]++;
+                  throw new IOException("connection reset");
+                })
+            .target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    assertThatExceptionOfType(RetryableException.class).isThrownBy(api::post);
+    assertThat(attempts[0]).isOne();
+  }
+
+  @Test
+  void interruptionDuringBackoffStopsRetryingAndKeepsInterruptFlag() {
+    int[] attempts = {0};
+    TestInterface api =
+        Feign.builder()
+            .retryPolicy(context -> Optional.of(Duration.ofMinutes(1)))
+            .client(
+                (_, _) -> {
+                  attempts[0]++;
+                  throw new IOException("connection reset");
+                })
+            .target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    Thread.currentThread().interrupt();
+    try {
+      RetryableException exception =
+          assertThatExceptionOfType(RetryableException.class).isThrownBy(api::post).actual();
+      assertThat(Thread.currentThread().isInterrupted()).isTrue();
+      assertThat(exception.getSuppressed()).hasOnlyElementsOfType(InterruptedException.class);
+      assertThat(attempts[0]).isOne();
+    } finally {
+      Thread.interrupted();
+    }
+  }
+
+  @Test
+  void throwsLastRetryableExceptionAfterFailedRetries() throws Exception {
     server.enqueue(new MockResponse.Builder().code(503).body("foo 1").build());
     server.enqueue(new MockResponse.Builder().code(503).body("foo 2").build());
 
@@ -838,8 +876,7 @@ public class FeignTest {
 
     TestInterface api =
         Feign.builder()
-            .exceptionPropagationPolicy(UNWRAP)
-            .retryer(new DefaultRetryer(1, 1, 2))
+            .retryPolicy(QuickRetry.attempts(2))
             .errorDecoder(
                 (_, response) ->
                     new RetryableException(
@@ -850,11 +887,11 @@ public class FeignTest {
                         NON_RETRYABLE,
                         response.request()))
             .target(TestInterface.class, "http://localhost:" + server.getPort());
-    TestInterfaceException exception =
-        assertThatExceptionOfType(TestInterfaceException.class)
-            .isThrownBy(() -> api.post())
-            .actual();
-    assertThat(exception.getMessage()).contains(message);
+    RetryableException exception =
+        assertThatExceptionOfType(RetryableException.class).isThrownBy(() -> api.post()).actual();
+    assertThat(exception.getCause()).isInstanceOf(TestInterfaceException.class);
+    assertThat(exception.getCause().getMessage()).contains(message);
+    assertThat(server.getRequestCount()).isEqualTo(2);
   }
 
   @Test
@@ -866,8 +903,7 @@ public class FeignTest {
 
     TestInterface api =
         Feign.builder()
-            .exceptionPropagationPolicy(UNWRAP)
-            .retryer(new DefaultRetryer(1, 1, 2))
+            .retryPolicy(QuickRetry.attempts(2))
             .errorDecoder(
                 (_, response) ->
                     new RetryableException(
@@ -908,25 +944,6 @@ public class FeignTest {
             value -> {
               assertThat(value).contains("http://bar.com");
             });
-  }
-
-  private static class MockRetryer implements Retryer {
-
-    boolean tripped;
-
-    @Override
-    public void continueOrPropagate(RetryableException e) {
-      if (tripped) {
-        throw new RuntimeException("retryer instance should never be reused");
-      }
-      tripped = true;
-      return;
-    }
-
-    @Override
-    public Retryer clone() {
-      return new MockRetryer();
-    }
   }
 
   @Test

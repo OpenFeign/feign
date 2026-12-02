@@ -137,7 +137,7 @@ Some modules define the same Maven property name (e.g., `jersey.version`, `vertx
 | Area | master (13.x) | 14.x |
 |---|---|---|
 | Module layout | everything in `core/` (`feign.*`) | public API in `api/` (`feign.*`); default implementations in `core/` (`feign.core.*`). Tests that build a Feign client live in `core/src/test` |
-| Defaults | `Client.Default`, `Contract.Default`, `Retryer.Default`, `Encoder.Default`, `Decoder.Default`, `ErrorDecoder.Default` | `feign.core.DefaultClient`, `DefaultContract`, `DefaultRetryer`, `feign.core.codec.DefaultEncoder`, `DefaultDecoder`, `DefaultErrorDecoder` |
+| Defaults | `Client.Default`, `Contract.Default`, `Retryer.Default`, `Encoder.Default`, `Decoder.Default`, `ErrorDecoder.Default` | `feign.core.DefaultClient`, `DefaultContract`, `RetryPolicy.defaults()`, `feign.core.codec.DefaultEncoder`, `DefaultDecoder`, `DefaultErrorDecoder` |
 | Other moves | `feign.querymap.*`, `feign.codec.StringDecoder` | `feign.core.querymap.*`, `feign.core.codec.StringDecoder` |
 | Request body | `byte[]` + `Charset` | streaming `Request.Body` interface, see `MIGRATION-v14.md` |
 | `Request.create` | `(method, url, headers, byte[], Charset, template)` | `(method, url, headers, Request.Body, template)`; there is no `Request.charset()` or `Request.Body.empty()` (pass `null`) |

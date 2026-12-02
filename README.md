@@ -1457,8 +1457,8 @@ public class Example {
 
 All responses that result in an HTTP status not in the 2xx range will trigger the `ErrorDecoder`'s `decode` method, allowing
 you to handle the response, wrap the failure into a custom exception or perform any additional processing.
-If you want to retry the request again, throw a `RetryableException`.  This will invoke the registered
-`Retryer`.
+If you want to retry the request again, return a `RetryableException`.  The `RetryPolicy` always retries it,
+up to its maximum number of attempts.
 
 #### Error responses as values
 Some APIs describe a failure in the response body, using the same envelope as a success. Call
@@ -1482,98 +1482,93 @@ The error body is returned as a value only when all of these hold. Otherwise the
 * the method returns a value. `void` methods always throw;
 * the body is between 1 and 8192 bytes;
 * the decoder accepts the response (`PredicatedDecoder.canDecode`), so a JSON decoder is never handed an HTML error page;
-* the `ErrorDecoder` did not return a `RetryableException`, so the `Retryer` keeps working;
+* the `ErrorDecoder` did not return a `RetryableException`, so the `RetryPolicy` keeps working;
 * the body decodes. If it doesn't, the `ErrorDecoder`'s exception is thrown with the decode failure attached as suppressed.
 
 The flag applies to every method on the client, and the decoder sees the status the server sent. With the default
 decoder and a `String` return type, the error body is returned as the string. This option is experimental.
 
 ### Retry
-Feign, by default, will automatically retry `IOException`s, regardless of HTTP method, treating them as transient network
-related exceptions, and any `RetryableException` thrown from an `ErrorDecoder`.  To customize this
-behavior, register a custom `Retryer` instance via the builder.
+Feign consults a `RetryPolicy` every time an attempt fails: the client threw an `IOException`, or the response was
+turned into an exception, typically by the `ErrorDecoder`. The policy returns how long to wait before the next
+attempt, or nothing to stop. `RetryPolicy.defaults()` is used unless you configure another one. It makes up to 5
+attempts, waiting 150ms, 225ms, 337ms and 506ms in between, and retries:
 
-The following example shows how to refresh token and retry with `ErrorDecoder` and `Retryer` when received a 401 response.
+* any `RetryableException`, which is how an `ErrorDecoder` asks for a retry;
+* error responses carrying a `Retry-After` header, after the delay the header asks for, up to one second;
+* `IOException`s of idempotent requests (`GET`, `HEAD`, `PUT`, `DELETE`, `OPTIONS`, `TRACE`);
+* `IOException`s of any request whose connection was never established (`ConnectException`,
+  `UnknownHostException`, `NoRouteToHostException`, `SSLHandshakeException`).
+
+Requests whose `Request.Body` is not repeatable are never retried, whatever the policy says.
+
+Build your own policy with `RetryPolicy.builder()`, or turn retries off with `RetryPolicy.never()`:
+
+```java
+GitHub github = Feign.builder()
+    .retryPolicy(RetryPolicy.builder()
+        .maxAttempts(3)
+        .backoff(Duration.ofMillis(200), Duration.ofSeconds(2), 2)
+        .retryOnStatus(429, 503)
+        .retryOnException(IOException.class)
+        .respectRetryAfter(true)
+        .build())
+    .target(GitHub.class, "https://api.github.com");
+```
+
+`retryOnStatus` and `retryOnException` only apply to idempotent requests, or to connections that were never
+established. Add `.retryNonIdempotent(true)` if your server can safely process a `POST` twice. `retryIf(Predicate<RetryContext>)`
+adds any other condition.
+
+A `RetryPolicy` is a stateless function of the `RetryContext`: the attempt number, the request sent, the response
+received if any, the failure and the time elapsed since the first attempt. One instance serves every call
+concurrently, so it must be thread-safe. `AsyncFeign` schedules the delay instead of blocking a thread.
+
+When the policy stops, the last failure is thrown. An `IOException` is thrown wrapped in a `RetryableException`.
+
+Request interceptors run again for every attempt, so they are the place to refresh credentials. The following example
+refreshes the token and retries when it receives a 401 response:
 
 ```java
 public class Example {
     public static void main(String[] args) {
+        TokenStore tokens = new TokenStore();
         var github = Feign.builder()
                 .decoder(new GsonDecoder())
-                .retryer(new MyRetryer(100, 3))
-                .errorDecoder(new MyErrorDecoder())
+                .requestInterceptor(template -> template
+                        .removeHeader("Authorization")
+                        .header("Authorization", "Bearer " + tokens.current()))
+                .errorDecoder(new RefreshingErrorDecoder(tokens))
+                .retryPolicy(RetryPolicy.builder().maxAttempts(3).build())
                 .target(Github.class, "https://api.github.com");
 
-        var contributors = github.contributors("foo", "bar", "invalid_token");
+        var contributors = github.contributors("foo", "bar");
         for (var contributor : contributors) {
             System.out.println(contributor.login + " " + contributor.contributions);
         }
     }
 
-    static class MyErrorDecoder implements ErrorDecoder {
+    static class RefreshingErrorDecoder implements ErrorDecoder {
 
-        private final ErrorDecoder defaultErrorDecoder = new Default();
+        private final ErrorDecoder defaultErrorDecoder = new DefaultErrorDecoder();
+        private final TokenStore tokens;
+
+        RefreshingErrorDecoder(TokenStore tokens) {
+            this.tokens = tokens;
+        }
 
         @Override
         public Exception decode(String methodKey, Response response) {
-            // wrapper 401 to RetryableException in order to retry
             if (response.status() == 401) {
-                return new RetryableException(response.status(), response.reason(), response.request().httpMethod(), null, response.request());
+                tokens.refresh();
+                return new RetryableException(response.status(), response.reason(),
+                        response.request().httpMethod(), (Long) null, response.request());
             }
             return defaultErrorDecoder.decode(methodKey, response);
         }
     }
-
-    static class MyRetryer implements Retryer {
-
-        private final long period;
-        private final int maxAttempts;
-        private int attempt = 1;
-
-        public MyRetryer(long period, int maxAttempts) {
-            this.period = period;
-            this.maxAttempts = maxAttempts;
-        }
-
-        @Override
-        public void continueOrPropagate(RetryableException e) {
-            if (++attempt > maxAttempts) {
-                throw e;
-            }
-            if (e.status() == 401) {
-                // remove Authorization first, otherwise Feign will add a new Authorization header
-                // cause github responses a 400 bad request
-                e.request().requestTemplate().removeHeader("Authorization");
-                e.request().requestTemplate().header("Authorization", "Bearer " + getNewToken());
-                try {
-                    Thread.sleep(period);
-                } catch (InterruptedException ex) {
-                    throw e;
-                }
-            } else {
-                throw e;
-            }
-        }
-
-        // Access an external api to obtain new token
-        // In this example, we can simply return a fixed token to demonstrate how Retryer works
-        private String getNewToken() {
-            return "newToken";
-        }
-
-        @Override
-        public Retryer clone() {
-            return new MyRetryer(period, maxAttempts);
-        }
 }
 ```
-
-`Retryer`s are responsible for determining if a retry should occur by returning either a `true` or
-`false` from the method `continueOrPropagate(RetryableException e);`  A `Retryer` instance will be
-created for each `Client` execution, allowing you to maintain state between each request if desired.
-
-If the retry is determined to be unsuccessful, the last `RetryException` will be thrown.  To throw the original
-cause that led to the unsuccessful retry, build your Feign client with the `exceptionPropagationPolicy()` option.
 
 #### Response Interceptor
 If you need to treat what would otherwise be an error as a success and return a result rather than throw an exception then you may use a `ResponseInterceptor`.

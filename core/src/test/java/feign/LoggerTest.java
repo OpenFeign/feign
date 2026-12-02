@@ -297,18 +297,7 @@ public class LoggerTest {
               .options(
                   new Request.Options(
                       10 * 1000, TimeUnit.MILLISECONDS, 50, TimeUnit.MILLISECONDS, true))
-              .retryer(
-                  new Retryer() {
-                    @Override
-                    public void continueOrPropagate(RetryableException e) {
-                      throw e;
-                    }
-
-                    @Override
-                    public Retryer clone() {
-                      return this;
-                    }
-                  })
+              .retryPolicy(RetryPolicy.never())
               .target(SendsStuff.class, "http://localhost:" + server.getPort());
 
       assertThatThrownBy(() -> api.login("netflix", "denominator", "password"))
@@ -373,18 +362,7 @@ public class LoggerTest {
           Feign.builder()
               .logger(logger)
               .logLevel(logLevel)
-              .retryer(
-                  new Retryer() {
-                    @Override
-                    public void continueOrPropagate(RetryableException e) {
-                      throw e;
-                    }
-
-                    @Override
-                    public Retryer clone() {
-                      return this;
-                    }
-                  })
+              .retryPolicy(RetryPolicy.never())
               .target(SendsStuff.class, "http://non-exist.invalid");
 
       assertThatThrownBy(() -> api.login("netflix", "denominator", "password"))
@@ -449,18 +427,7 @@ public class LoggerTest {
           Feign.builder()
               .logger(logger)
               .logLevel(logLevel)
-              .retryer(
-                  new Retryer() {
-                    @Override
-                    public void continueOrPropagate(RetryableException e) {
-                      throw e;
-                    }
-
-                    @Override
-                    public Retryer clone() {
-                      return this;
-                    }
-                  })
+              .retryPolicy(RetryPolicy.never())
               .target(SendsStuff.class, "http://non-exist.invalid");
 
       assertThatThrownBy(() -> api.login("netflix", "denominator", "password"))
@@ -506,24 +473,7 @@ public class LoggerTest {
           Feign.builder()
               .logger(logger)
               .logLevel(logLevel)
-              .retryer(
-                  new Retryer() {
-                    boolean retried;
-
-                    @Override
-                    public void continueOrPropagate(RetryableException e) {
-                      if (!retried) {
-                        retried = true;
-                        return;
-                      }
-                      throw e;
-                    }
-
-                    @Override
-                    public Retryer clone() {
-                      return this;
-                    }
-                  })
+              .retryPolicy(QuickRetry.attempts(2))
               .target(SendsStuff.class, "http://non-exist.invalid");
 
       assertThatThrownBy(() -> api.login("netflix", "denominator", "password"))

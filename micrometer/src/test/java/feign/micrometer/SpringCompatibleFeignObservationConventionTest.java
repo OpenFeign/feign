@@ -27,7 +27,7 @@ import feign.Request.HttpMethod;
 import feign.RequestLine;
 import feign.RequestTemplate;
 import feign.Response;
-import feign.Retryer;
+import feign.RetryPolicy;
 import feign.Target.EmptyTarget;
 import feign.Target.HardCodedTarget;
 import io.micrometer.common.KeyValue;
@@ -245,7 +245,7 @@ class SpringCompatibleFeignObservationConventionTest {
     TestClient feignClient =
         Feign.builder()
             .client(client)
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .addCapability(
                 new MicrometerObservationCapability(
                     observationRegistry, SpringCompatibleFeignObservationConvention.INSTANCE))

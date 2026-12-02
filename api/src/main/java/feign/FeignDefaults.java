@@ -33,7 +33,7 @@ public interface FeignDefaults {
 
   Contract contract();
 
-  Retryer retryer();
+  RetryPolicy retryPolicy();
 
   Logger logger();
 

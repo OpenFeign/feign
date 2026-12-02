@@ -19,13 +19,12 @@ import static com.github.tomakehurst.wiremock.client.WireMock.*;
 import static com.github.tomakehurst.wiremock.stubbing.Scenario.STARTED;
 import static feign.vertx.TestUtils.MAPPER;
 import static feign.vertx.testcase.domain.Flavor.FLAVORS_JSON;
-import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import feign.Logger;
+import feign.RetryPolicy;
 import feign.RetryableException;
 import feign.VertxFeign;
-import feign.core.DefaultRetryer;
 import feign.jackson.JacksonDecoder;
 import feign.slf4j.Slf4jLogger;
 import feign.vertx.testcase.IcecreamServiceApi;
@@ -51,7 +50,7 @@ class RetryingTest extends AbstractFeignVertxTest {
             .vertx(vertx)
             .webClient(WebClient.create(vertx))
             .decoder(new JacksonDecoder(MAPPER))
-            .retryer(new DefaultRetryer(100, SECONDS.toMillis(1), 5))
+            .retryPolicy(RetryPolicy.defaults())
             .logger(new Slf4jLogger())
             .logLevel(Logger.Level.FULL)
             .target(IcecreamServiceApi.class, wireMock.baseUrl());

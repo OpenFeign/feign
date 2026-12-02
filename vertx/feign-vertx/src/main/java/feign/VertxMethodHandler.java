@@ -15,23 +15,25 @@
  */
 package feign;
 
-import static feign.FeignException.errorExecuting;
 import static feign.FeignException.errorReading;
 import static feign.Util.ensureClosed;
 
 import feign.InvocationHandlerFactory.MethodHandler;
+import feign.RetryExecutor.Exchange;
 import feign.codec.DecodeException;
 import feign.codec.Decoder;
 import feign.codec.ErrorDecoder;
 import feign.vertx.VertxHttpClient;
 import io.vertx.core.Future;
+import io.vertx.core.Promise;
+import io.vertx.core.Vertx;
 import io.vertx.core.VertxException;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.TimeoutException;
-import java.util.function.Function;
 
 /**
  * Method handler for asynchronous HTTP requests via {@link VertxHttpClient}. Inspired by {@link
@@ -45,8 +47,9 @@ final class VertxMethodHandler implements MethodHandler {
 
   private final MethodMetadata metadata;
   private final Target<?> target;
+  private final Vertx vertx;
   private final VertxHttpClient client;
-  private final Retryer retryer;
+  private final RetryExecutor retryExecutor;
   private final List<RequestInterceptor> requestInterceptors;
   private final Logger logger;
   private final Logger.Level logLevel;
@@ -57,8 +60,9 @@ final class VertxMethodHandler implements MethodHandler {
 
   private VertxMethodHandler(
       final Target<?> target,
+      final Vertx vertx,
       final VertxHttpClient client,
-      final Retryer retryer,
+      final RetryPolicy retryPolicy,
       final List<RequestInterceptor> requestInterceptors,
       final Logger logger,
       final Logger.Level logLevel,
@@ -68,8 +72,9 @@ final class VertxMethodHandler implements MethodHandler {
       final ErrorDecoder errorDecoder,
       final boolean decode404) {
     this.target = target;
+    this.vertx = vertx;
     this.client = client;
-    this.retryer = retryer;
+    this.retryExecutor = new RetryExecutor(retryPolicy, metadata, logger, logLevel);
     this.requestInterceptors = requestInterceptors;
     this.logger = logger;
     this.logLevel = logLevel;
@@ -81,13 +86,34 @@ final class VertxMethodHandler implements MethodHandler {
   }
 
   @Override
-  @SuppressWarnings("unchecked")
   public Future<?> invoke(final Object[] argv) {
-    final RequestTemplate template = buildTemplateFromArgs.create(argv);
-    final Retryer retryer = this.retryer.clone();
+    return attempt(buildTemplateFromArgs.create(argv), 1, System.nanoTime());
+  }
 
-    final RetryRecoverer recoverer = new RetryRecoverer<>(template, retryer);
-    return executeAndDecode(template).recover(recoverer);
+  private Future<Object> attempt(
+      final RequestTemplate template, final int number, final long start) {
+    final Exchange exchange = new Exchange();
+    return executeAndDecode(template, exchange)
+        .recover(
+            failure -> {
+              final Optional<Duration> delay =
+                  retryExecutor.nextDelay(number, start, exchange, failure);
+              if (delay.isEmpty()) {
+                return Future.failedFuture(RetryExecutor.propagate(failure, exchange));
+              }
+              retryExecutor.prepareRetry(exchange);
+              final long delayMillis = delay.get().toMillis();
+              final Promise<Object> next = Promise.promise();
+              if (delayMillis == 0) {
+                vertx.runOnContext(
+                    v -> attempt(template, number + 1, start).onComplete(next::handle));
+              } else {
+                vertx.setTimer(
+                    delayMillis,
+                    id -> attempt(template, number + 1, start).onComplete(next::handle));
+              }
+              return next.future();
+            });
   }
 
   /**
@@ -95,10 +121,12 @@ final class VertxMethodHandler implements MethodHandler {
    * Result or occurred error wrapped in returned Future.
    *
    * @param template request template
+   * @param exchange records the request sent and the response received
    * @return future with decoded result or occurred error
    */
-  private Future<Object> executeAndDecode(final RequestTemplate template) {
+  private Future<Object> executeAndDecode(final RequestTemplate template, final Exchange exchange) {
     final Request request = targetRequest(template);
+    exchange.request = request;
 
     logRequest(request);
 
@@ -109,6 +137,7 @@ final class VertxMethodHandler implements MethodHandler {
         .compose(
             response -> {
               final long elapsedTime = Duration.between(start, Instant.now()).toMillis();
+              exchange.response = response;
               boolean shouldClose = true;
 
               try {
@@ -164,8 +193,7 @@ final class VertxMethodHandler implements MethodHandler {
               } else if (failure.getCause() instanceof IOException) {
                 final long elapsedTime = Duration.between(start, Instant.now()).toMillis();
                 logIoException((IOException) failure.getCause(), elapsedTime);
-                return Future.failedFuture(
-                    errorExecuting(request, (IOException) failure.getCause()));
+                return Future.failedFuture(failure.getCause());
               } else {
                 return Future.failedFuture(failure.getCause());
               }
@@ -233,30 +261,26 @@ final class VertxMethodHandler implements MethodHandler {
     }
   }
 
-  /** Logs retry. */
-  private void logRetry() {
-    if (logLevel != Logger.Level.NONE) {
-      logger.logRetry(metadata.configKey(), logLevel);
-    }
-  }
-
   static final class Factory {
+    private final Vertx vertx;
     private final VertxHttpClient client;
-    private final Retryer retryer;
+    private final RetryPolicy retryPolicy;
     private final List<RequestInterceptor> requestInterceptors;
     private final Logger logger;
     private final Logger.Level logLevel;
     private final boolean decode404;
 
     Factory(
+        final Vertx vertx,
         final VertxHttpClient client,
-        final Retryer retryer,
+        final RetryPolicy retryPolicy,
         final List<RequestInterceptor> requestInterceptors,
         final Logger logger,
         final Logger.Level logLevel,
         final boolean decode404) {
+      this.vertx = vertx;
       this.client = client;
-      this.retryer = retryer;
+      this.retryPolicy = retryPolicy;
       this.requestInterceptors = requestInterceptors;
       this.logger = logger;
       this.logLevel = logLevel;
@@ -271,8 +295,9 @@ final class VertxMethodHandler implements MethodHandler {
         final ErrorDecoder errorDecoder) {
       return new VertxMethodHandler(
           target,
+          vertx,
           client,
-          retryer,
+          retryPolicy,
           requestInterceptors,
           logger,
           logLevel,
@@ -281,34 +306,6 @@ final class VertxMethodHandler implements MethodHandler {
           decoder,
           errorDecoder,
           decode404);
-    }
-  }
-
-  /**
-   * Handler for failures able to retry execution of request. In this case handler passed to new
-   * request.
-   *
-   * @param <T> type of response
-   */
-  private final class RetryRecoverer<T> implements Function<Throwable, Future<T>> {
-    private final RequestTemplate template;
-    private final Retryer retryer;
-
-    private RetryRecoverer(final RequestTemplate template, final Retryer retryer) {
-      this.template = template;
-      this.retryer = retryer;
-    }
-
-    @Override
-    @SuppressWarnings("unchecked")
-    public Future<T> apply(final Throwable throwable) {
-      if (throwable instanceof RetryableException) {
-        this.retryer.continueOrPropagate((RetryableException) throwable);
-        logRetry();
-        return ((Future<T>) executeAndDecode(this.template)).recover(this);
-      } else {
-        return Future.failedFuture(throwable);
-      }
     }
   }
 }

@@ -15,12 +15,11 @@
  */
 package feign;
 
-import static feign.ExceptionPropagationPolicy.UNWRAP;
-import static feign.FeignException.errorExecuting;
 import static feign.Util.checkNotNull;
 
 import feign.InvocationHandlerFactory.MethodHandler;
 import feign.Request.Options;
+import feign.RetryExecutor.Exchange;
 import feign.interceptor.Invocation;
 import feign.interceptor.MethodInterceptor;
 import java.io.IOException;
@@ -33,6 +32,7 @@ final class SynchronousMethodHandler implements MethodHandler {
   private final Client client;
   private final ResponseHandler responseHandler;
   private final MethodHandlerConfiguration methodHandlerConfiguration;
+  private final RetryExecutor retryExecutor;
 
   private SynchronousMethodHandler(
       MethodHandlerConfiguration methodHandlerConfiguration,
@@ -43,6 +43,12 @@ final class SynchronousMethodHandler implements MethodHandler {
         checkNotNull(methodHandlerConfiguration, "methodHandlerConfiguration");
     this.client = checkNotNull(client, "client for %s", methodHandlerConfiguration.getTarget());
     this.responseHandler = responseHandler;
+    this.retryExecutor =
+        new RetryExecutor(
+            methodHandlerConfiguration.getRetryPolicy(),
+            methodHandlerConfiguration.getMetadata(),
+            methodHandlerConfiguration.getLogger(),
+            methodHandlerConfiguration.getLogLevel());
   }
 
   @Override
@@ -56,7 +62,8 @@ final class SynchronousMethodHandler implements MethodHandler {
             template,
             argv);
 
-    MethodInterceptor.Chain endOfChain = inv -> runWithRetry(inv, options);
+    MethodInterceptor.Chain endOfChain =
+        inv -> retryExecutor.execute(exchange -> executeAndDecode(inv, options, exchange));
     MethodInterceptor.Chain chain =
         methodHandlerConfiguration.getMethodInterceptors().stream()
             .reduce(MethodInterceptor::andThen)
@@ -65,44 +72,11 @@ final class SynchronousMethodHandler implements MethodHandler {
     return chain.next(invocation);
   }
 
-  private Object runWithRetry(Invocation invocation, Options options) throws Throwable {
-    Retryer retryer = this.methodHandlerConfiguration.getRetryer().clone();
-    while (true) {
-      try {
-        return executeAndDecode(invocation, options);
-      } catch (RetryableException e) {
-        try {
-          retryer.continueOrPropagate(e);
-        } catch (RetryableException th) {
-          Throwable cause = th.getCause();
-          if (methodHandlerConfiguration.getPropagationPolicy() == UNWRAP && cause != null) {
-            if (cause instanceof RuntimeException || cause instanceof Error) {
-              throw cause;
-            }
-            for (Class<?> exceptionType :
-                methodHandlerConfiguration.getMetadata().method().getExceptionTypes()) {
-              if (exceptionType.isAssignableFrom(cause.getClass())) {
-                throw cause;
-              }
-            }
-          }
-          throw th;
-        }
-        if (methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
-          methodHandlerConfiguration
-              .getLogger()
-              .logRetry(
-                  methodHandlerConfiguration.getMetadata().configKey(),
-                  methodHandlerConfiguration.getLogLevel());
-        }
-        continue;
-      }
-    }
-  }
-
-  Object executeAndDecode(Invocation invocation, Options options) throws Throwable {
+  Object executeAndDecode(Invocation invocation, Options options, Exchange exchange)
+      throws Throwable {
     RequestTemplate template = invocation.requestTemplate();
     Request request = targetRequest(template);
+    exchange.request = request;
 
     if (methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
       methodHandlerConfiguration
@@ -129,9 +103,10 @@ final class SynchronousMethodHandler implements MethodHandler {
                 e,
                 elapsedTime(start));
       }
-      throw errorExecuting(request, e);
+      throw e;
     }
 
+    exchange.response = response;
     invocation.response(response);
 
     long elapsedTime = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
@@ -165,36 +140,33 @@ final class SynchronousMethodHandler implements MethodHandler {
   static class Factory implements MethodHandler.Factory<Object> {
 
     private final Client client;
-    private final Retryer retryer;
+    private final RetryPolicy retryPolicy;
     private final List<RequestInterceptor> requestInterceptors;
     private final List<MethodInterceptor> methodInterceptors;
     private final ResponseHandler responseHandler;
     private final Logger logger;
     private final Logger.Level logLevel;
-    private final ExceptionPropagationPolicy propagationPolicy;
     private final RequestTemplateFactoryResolver requestTemplateFactoryResolver;
     private final Options options;
 
     Factory(
         Client client,
-        Retryer retryer,
+        RetryPolicy retryPolicy,
         List<RequestInterceptor> requestInterceptors,
         List<MethodInterceptor> methodInterceptors,
         ResponseHandler responseHandler,
         Logger logger,
         Logger.Level logLevel,
-        ExceptionPropagationPolicy propagationPolicy,
         RequestTemplateFactoryResolver requestTemplateFactoryResolver,
         Options options) {
       this.client = checkNotNull(client, "client");
-      this.retryer = checkNotNull(retryer, "retryer");
+      this.retryPolicy = checkNotNull(retryPolicy, "retryPolicy");
       this.requestInterceptors =
           List.copyOf(checkNotNull(requestInterceptors, "requestInterceptors"));
       this.methodInterceptors = List.copyOf(checkNotNull(methodInterceptors, "methodInterceptors"));
       this.responseHandler = checkNotNull(responseHandler, "responseHandler");
       this.logger = checkNotNull(logger, "logger");
       this.logLevel = checkNotNull(logLevel, "logLevel");
-      this.propagationPolicy = propagationPolicy;
       this.requestTemplateFactoryResolver =
           checkNotNull(requestTemplateFactoryResolver, "requestTemplateFactoryResolver");
       this.options = checkNotNull(options, "options");
@@ -208,14 +180,13 @@ final class SynchronousMethodHandler implements MethodHandler {
           new MethodHandlerConfiguration(
               md,
               target,
-              retryer,
+              retryPolicy,
               requestInterceptors,
               methodInterceptors,
               logger,
               logLevel,
               buildTemplateFromArgs,
-              options,
-              propagationPolicy);
+              options);
       return new SynchronousMethodHandler(methodHandlerConfiguration, client, responseHandler);
     }
   }

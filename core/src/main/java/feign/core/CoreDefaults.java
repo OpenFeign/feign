@@ -22,7 +22,7 @@ import feign.FeignDefaults;
 import feign.InvocationHandlerFactory;
 import feign.Logger;
 import feign.QueryMapEncoder;
-import feign.Retryer;
+import feign.RetryPolicy;
 import feign.codec.Decoder;
 import feign.codec.Encoder;
 import feign.codec.ErrorDecoder;
@@ -41,8 +41,8 @@ public final class CoreDefaults implements FeignDefaults {
   }
 
   @Override
-  public Retryer retryer() {
-    return new DefaultRetryer();
+  public RetryPolicy retryPolicy() {
+    return RetryPolicy.defaults();
   }
 
   @Override

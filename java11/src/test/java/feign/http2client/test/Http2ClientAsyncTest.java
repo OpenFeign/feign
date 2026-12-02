@@ -41,7 +41,7 @@ import feign.RequestLine;
 import feign.RequestTemplate;
 import feign.Response;
 import feign.ResponseMapper;
-import feign.Retryer;
+import feign.RetryPolicy;
 import feign.Target;
 import feign.Target.HardCodedTarget;
 import feign.Util;
@@ -520,7 +520,7 @@ public class Http2ClientAsyncTest {
 
     final TestInterfaceAsync api =
         newAsyncBuilder()
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .options(
                 new Request.Options(500, TimeUnit.MILLISECONDS, 500, TimeUnit.MILLISECONDS, true))
             .target("http://localhost:" + server.getPort());
@@ -1089,8 +1089,8 @@ public class Http2ClientAsyncTest {
       return this;
     }
 
-    TestInterfaceAsyncBuilder retryer(Retryer retryer) {
-      delegate.retryer(retryer);
+    TestInterfaceAsyncBuilder retryPolicy(RetryPolicy retryPolicy) {
+      delegate.retryPolicy(retryPolicy);
       return this;
     }
 

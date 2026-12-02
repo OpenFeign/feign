@@ -26,8 +26,8 @@ import feign.FeignException;
 import feign.Request;
 import feign.Request.Options;
 import feign.Response;
+import feign.RetryPolicy;
 import feign.RetryableException;
-import feign.Retryer;
 import feign.Util;
 import feign.client.AbstractClientTest;
 import feign.jaxrs.JAXRSContract;
@@ -70,12 +70,11 @@ public class ApacheHttpClientTest extends AbstractClientTest {
   }
 
   @Test
-  void redirectWithoutLocationHeaderKeepsRetryableExceptionWhenPropagationPolicyIsUnwrap() {
+  void redirectWithoutLocationHeaderSurfacesAsRetryableException() {
     JaxRsTestInterface api =
         Feign.builder()
             .contract(new JAXRSContract())
-            .exceptionPropagationPolicy(feign.ExceptionPropagationPolicy.UNWRAP)
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .client(new ApacheHttpClient(HttpClientBuilder.create().build()))
             .target(JaxRsTestInterface.class, "http://localhost:" + server.getPort());
 
@@ -143,7 +142,7 @@ public class ApacheHttpClientTest extends AbstractClientTest {
    * and retries it when the connection is lost before the response arrives. A bodyless request of
    * an idempotent method is sent without an entity, so it is retried once. The requests here go to
    * the client directly, so the retry can only come from Apache and not from a Feign {@link
-   * Retryer}.
+   * RetryPolicy}.
    */
   @ParameterizedTest
   @EnumSource(

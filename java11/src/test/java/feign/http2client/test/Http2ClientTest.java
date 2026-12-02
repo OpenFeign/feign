@@ -39,6 +39,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.BrokenBarrierException;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
@@ -171,7 +172,7 @@ public class Http2ClientTest extends AbstractClientTest {
 
     final TestInterface api =
         newBuilder()
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .options(
                 new Request.Options(500, TimeUnit.MILLISECONDS, 500, TimeUnit.MILLISECONDS, true))
             .target(TestInterface.class, server.url("/").toString());
@@ -187,7 +188,7 @@ public class Http2ClientTest extends AbstractClientTest {
 
     final TestInterface api =
         newBuilder()
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .options(
                 new Request.Options(500, TimeUnit.MILLISECONDS, 500, TimeUnit.MILLISECONDS, true))
             .target(TestInterface.class, server.url("/").toString());
@@ -207,7 +208,7 @@ public class Http2ClientTest extends AbstractClientTest {
 
     final TestInterface api =
         newBuilder()
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .options(
                 new Request.Options(500, TimeUnit.MILLISECONDS, 500, TimeUnit.MILLISECONDS, true))
             .target(TestInterface.class, server.url("/").toString());
@@ -455,7 +456,7 @@ public class Http2ClientTest extends AbstractClientTest {
 
       final TestInterface api =
           newBuilder()
-              .retryer(Retryer.NEVER_RETRY)
+              .retryPolicy(RetryPolicy.never())
               .options(
                   new Request.Options(
                       10000, TimeUnit.MILLISECONDS, 2000, TimeUnit.MILLISECONDS, true))
@@ -511,7 +512,7 @@ public class Http2ClientTest extends AbstractClientTest {
                     }
                     return response;
                   })
-              .retryer(new CountingRetryer(attempts))
+              .retryPolicy(countingRetryPolicy(attempts))
               .target(TestInterface.class, "http://localhost:" + httpServer.getLocalPort());
 
       // execute() returned normally: with a Response return type the caller hits the malformed
@@ -525,7 +526,7 @@ public class Http2ClientTest extends AbstractClientTest {
       final FeignException exception = assertThrows(FeignException.class, () -> api.get());
       assertThat(exception).isNotInstanceOf(RetryableException.class);
 
-      // nothing was classified as retryable, so the retryer was never consulted
+      // nothing was classified as retryable, so the retry policy never counted an attempt
       assertThat(attempts.get()).isZero();
 
       httpServer.close();
@@ -542,7 +543,7 @@ public class Http2ClientTest extends AbstractClientTest {
    */
   @Test
   void bufferedResponseHeadSurfacesMalformedChunkAsRetryableException() throws Exception {
-    // three attempts per invocation, two invocations: a retryer that makes an attempt only
+    // three attempts per invocation, two invocations: a policy that makes an attempt only
     // after the previous failure was classified as retryable
     final int expectedAttempts = 6;
     try (ServerSocket httpServer = new ServerSocket(0, 10, InetAddress.getLoopbackAddress())) {
@@ -550,7 +551,7 @@ public class Http2ClientTest extends AbstractClientTest {
       final AtomicInteger attempts = new AtomicInteger();
       final TestInterface api =
           newBuilderWithBufferedResponseHead()
-              .retryer(new CountingRetryer(attempts))
+              .retryPolicy(countingRetryPolicy(attempts))
               .target(TestInterface.class, "http://localhost:" + httpServer.getLocalPort());
 
       // a Response return type reads the body outside of feign: the malformed chunk must not
@@ -561,7 +562,7 @@ public class Http2ClientTest extends AbstractClientTest {
       // FeignException that errorReading produces once execute() has returned
       assertThrows(RetryableException.class, () -> api.get());
 
-      // every attempt failed as retryable and was retried until the retryer gave up
+      // every attempt failed as retryable and was retried until the policy gave up
       assertThat(attempts.get()).isEqualTo(expectedAttempts);
 
       httpServer.close();
@@ -666,33 +667,16 @@ public class Http2ClientTest extends AbstractClientTest {
     return serverThread;
   }
 
-  /** A bounded retryer that counts every attempt it handles, across all invocations. */
-  private static final class CountingRetryer implements Retryer {
-    private final AtomicInteger attempts;
-    private int invocationAttempts;
-
-    private CountingRetryer(AtomicInteger attempts) {
-      this.attempts = attempts;
-    }
-
-    @Override
-    public void continueOrPropagate(RetryableException e) {
+  /** Allows three attempts per invocation, counting every retryable failure it is consulted on. */
+  private static RetryPolicy countingRetryPolicy(AtomicInteger attempts) {
+    return context -> {
+      Throwable failure = context.failure();
+      if (!(failure instanceof IOException || failure instanceof RetryableException)) {
+        return Optional.empty();
+      }
       attempts.incrementAndGet();
-      if (invocationAttempts++ >= 2) {
-        throw e;
-      }
-      try {
-        Thread.sleep(1);
-      } catch (InterruptedException interruptedException) {
-        Thread.currentThread().interrupt();
-        throw e;
-      }
-    }
-
-    @Override
-    public Retryer clone() {
-      return new CountingRetryer(attempts);
-    }
+      return context.attempt() < 3 ? Optional.of(Duration.ofMillis(1)) : Optional.empty();
+    };
   }
 
   /** Reads the request head and, if present, the Content-Length framed body. */

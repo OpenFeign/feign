@@ -23,7 +23,7 @@ import feign.AsyncFeign;
 import feign.Client;
 import feign.Feign;
 import feign.RequestLine;
-import feign.Retryer;
+import feign.RetryPolicy;
 import feign.Target.HardCodedTarget;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationHandler;
@@ -114,7 +114,7 @@ class MicrometerObservationCapabilityTest {
     TestClient feignClient =
         Feign.builder()
             .client(client)
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .addCapability(new MicrometerObservationCapability(observationRegistry))
             .target(new HardCodedTarget<>(TestClient.class, "http://localhost"));
 
@@ -138,7 +138,7 @@ class MicrometerObservationCapabilityTest {
     TestClient feignClient =
         Feign.builder()
             .client(client)
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .addCapability(new MicrometerObservationCapability(observationRegistry))
             .target(new HardCodedTarget<>(TestClient.class, "http://localhost"));
 
@@ -192,7 +192,7 @@ class MicrometerObservationCapabilityTest {
     AsyncTestClient feignClient =
         AsyncFeign.<Object>builder()
             .client(client)
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .addCapability(new MicrometerObservationCapability(observationRegistry))
             .target(new HardCodedTarget<>(AsyncTestClient.class, "http://localhost"));
 
@@ -216,7 +216,7 @@ class MicrometerObservationCapabilityTest {
     AsyncTestClient feignClient =
         AsyncFeign.<Object>builder()
             .client(client)
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .addCapability(new MicrometerObservationCapability(observationRegistry))
             .target(new HardCodedTarget<>(AsyncTestClient.class, "http://localhost"));
 

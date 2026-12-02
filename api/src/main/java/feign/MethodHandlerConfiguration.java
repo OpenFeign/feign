@@ -27,7 +27,7 @@ public class MethodHandlerConfiguration {
 
   private final Target<?> target;
 
-  private final Retryer retryer;
+  private final RetryPolicy retryPolicy;
 
   private final List<RequestInterceptor> requestInterceptors;
 
@@ -41,8 +41,6 @@ public class MethodHandlerConfiguration {
 
   private final Request.Options options;
 
-  private final ExceptionPropagationPolicy propagationPolicy;
-
   public MethodMetadata getMetadata() {
     return metadata;
   }
@@ -51,8 +49,8 @@ public class MethodHandlerConfiguration {
     return target;
   }
 
-  public Retryer getRetryer() {
-    return retryer;
+  public RetryPolicy getRetryPolicy() {
+    return retryPolicy;
   }
 
   public List<RequestInterceptor> getRequestInterceptors() {
@@ -79,46 +77,39 @@ public class MethodHandlerConfiguration {
     return options;
   }
 
-  public ExceptionPropagationPolicy getPropagationPolicy() {
-    return propagationPolicy;
-  }
-
   public MethodHandlerConfiguration(
       MethodMetadata metadata,
       Target<?> target,
-      Retryer retryer,
+      RetryPolicy retryPolicy,
       List<RequestInterceptor> requestInterceptors,
       Logger logger,
       Logger.Level logLevel,
       RequestTemplate.Factory buildTemplateFromArgs,
-      Request.Options options,
-      ExceptionPropagationPolicy propagationPolicy) {
+      Request.Options options) {
     this(
         metadata,
         target,
-        retryer,
+        retryPolicy,
         requestInterceptors,
         Collections.emptyList(),
         logger,
         logLevel,
         buildTemplateFromArgs,
-        options,
-        propagationPolicy);
+        options);
   }
 
   public MethodHandlerConfiguration(
       MethodMetadata metadata,
       Target<?> target,
-      Retryer retryer,
+      RetryPolicy retryPolicy,
       List<RequestInterceptor> requestInterceptors,
       List<MethodInterceptor> methodInterceptors,
       Logger logger,
       Logger.Level logLevel,
       RequestTemplate.Factory buildTemplateFromArgs,
-      Request.Options options,
-      ExceptionPropagationPolicy propagationPolicy) {
+      Request.Options options) {
     this.target = checkNotNull(target, "target");
-    this.retryer = checkNotNull(retryer, "retryer for %s", target);
+    this.retryPolicy = checkNotNull(retryPolicy, "retryPolicy for %s", target);
     this.requestInterceptors =
         List.copyOf(checkNotNull(requestInterceptors, "requestInterceptors for %s", target));
     this.methodInterceptors =
@@ -128,6 +119,5 @@ public class MethodHandlerConfiguration {
     this.metadata = checkNotNull(metadata, "metadata for %s", target);
     this.buildTemplateFromArgs = checkNotNull(buildTemplateFromArgs, "metadata for %s", target);
     this.options = checkNotNull(options, "options for %s", target);
-    this.propagationPolicy = propagationPolicy;
   }
 }

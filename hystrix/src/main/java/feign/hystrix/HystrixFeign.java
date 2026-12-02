@@ -24,7 +24,7 @@ import feign.Logger;
 import feign.Request;
 import feign.RequestInterceptor;
 import feign.ResponseMapper;
-import feign.Retryer;
+import feign.RetryPolicy;
 import feign.Target;
 import feign.codec.Decoder;
 import feign.codec.Encoder;
@@ -162,8 +162,8 @@ public final class HystrixFeign {
     }
 
     @Override
-    public Builder retryer(Retryer retryer) {
-      return (Builder) super.retryer(retryer);
+    public Builder retryPolicy(RetryPolicy retryPolicy) {
+      return (Builder) super.retryPolicy(retryPolicy);
     }
 
     @Override

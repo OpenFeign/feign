@@ -33,7 +33,7 @@ import kotlinx.coroutines.reactive.asFlow
  * Answers [Sse] methods with a cold [Flow] of [SseEvent]s instead of a buffered call.
  *
  * Each collection copies the bound request template, runs the [RequestInterceptor]s, applies the
- * target and subscribes to the [SseClient]. Feign's [feign.Logger] and [feign.Retryer] are not
+ * target and subscribes to the [SseClient]. Feign's [feign.Logger] and [feign.RetryPolicy] are not
  * used on this path.
  */
 internal class SseMethodInterceptor(
