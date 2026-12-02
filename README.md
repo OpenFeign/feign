@@ -1683,17 +1683,21 @@ interface GitHub {
 
 ### Async execution via `CompletableFuture`
 
-Feign 10.8 introduces a new builder `AsyncFeign` that allow methods to return `CompletableFuture` instances.
+Methods may return `CompletableFuture` when `Feign.builder()` is given an `AsyncClient` through `asyncClient(...)`.
 
 ```java
 interface GitHub {
   @RequestLine("GET /repos/{owner}/{repo}/contributors")
   CompletableFuture<List<Contributor>> contributors(@Param("owner") String owner, @Param("repo") String repo);
+
+  @RequestLine("GET /repos/{owner}/{repo}")
+  Repository repository(@Param("owner") String owner, @Param("repo") String repo);
 }
 
 public class MyApp {
   public static void main(String... args) {
-    GitHub github = AsyncFeign.builder()
+    GitHub github = Feign.builder()
+                         .asyncClient(new AsyncApacheHttp5Client())
                          .decoder(new GsonDecoder())
                          .target(GitHub.class, "https://api.github.com");
 
@@ -1706,9 +1710,21 @@ public class MyApp {
 }
 ```
 
-Initial implementation include 2 async clients:
-- `AsyncClient.Default`
-- `AsyncApacheHttp5Client`
+The handler is picked per method from its return type:
+- Methods returning `CompletableFuture<T>` run on the async client. The response is decoded to `T`. Retryer, interceptors, error decoder, logger and capabilities apply as they do for blocking methods. Failures complete the future exceptionally.
+- Other methods run on the blocking `client(...)` if one is set. Otherwise they run on the async client and wait for its result.
+- Without `asyncClient(...)` nothing changes. A `CompletableFuture` return type is handed to the `Decoder`, as before.
+
+These classes implement `AsyncClient`:
+- `DefaultAsyncClient`: runs a blocking `Client` on an `ExecutorService` that you supply and shut down.
+- `AsyncClient.Pseudo`: runs a blocking `Client` on the calling thread.
+- `AsyncApacheHttp5Client` (`feign-hc5`), `Http2Client` (`feign-java11`), `OkHttpClient` (`feign-okhttp`) and `WebClientAsyncClient` (`feign-webflux`).
+
+`Http2Client` and `OkHttpClient` implement both `Client` and `AsyncClient`. You can pass the same instance to `client(...)` and `asyncClient(...)`.
+
+Feign 14 removes the `AsyncClient` context. `execute(Request, Options, Optional<C>)` is deprecated and renamed to `executeAsync(Request, Options)`. To migrate a custom `AsyncClient` now, implement `executeAsync` and make `execute(...)` call it. Feign 13 still calls `execute(...)`.
+
+`AsyncFeign` is deprecated and will be removed in Feign 14. To migrate, replace `AsyncFeign.builder().client(asyncClient)` with `Feign.builder().asyncClient(asyncClient)`. A per-target request context (`target(..., context)`) has no replacement in `Feign.builder()`. The async client always gets an empty context.
 
 ## Maven’s Bill of Material (BOM)
 

@@ -205,6 +205,7 @@ final class SynchronousMethodHandler implements MethodHandler {
     }
 
     @Override
+    @SuppressWarnings("deprecation")
     public MethodHandler create(Target<?> target, MethodMetadata md, Object requestContext) {
       final RequestTemplate.Factory buildTemplateFromArgs =
           requestTemplateFactoryResolver.resolve(target, md);

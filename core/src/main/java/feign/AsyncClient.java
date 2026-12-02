@@ -20,7 +20,12 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 
-/** Submits HTTP {@link Request requests} asynchronously, with an optional context. */
+/**
+ * Submits HTTP {@link Request requests} asynchronously, with an optional context. Use it with
+ * {@link Feign.Builder#asyncClient(AsyncClient)}.
+ *
+ * @param <C> request context type. It is removed in Feign 14, where clients keep their own state.
+ */
 @Experimental
 public interface AsyncClient<C> {
 
@@ -36,8 +41,25 @@ public interface AsyncClient<C> {
    * @return a {@link CompletableFuture} to be completed with the response, or completed
    *     exceptionally otherwise, for example with an {@link java.io.IOException} on a network error
    *     connecting to {@link Request#url()}.
+   * @deprecated renamed to {@link #executeAsync(Request, Options)} without the context in Feign 14.
+   *     Implement {@code executeAsync} and keep this as a delegating method until then.
    */
+  @Deprecated
   CompletableFuture<Response> execute(Request request, Options options, Optional<C> requestContext);
+
+  /**
+   * Executes the request asynchronously, without a request context. This is the {@link AsyncClient}
+   * method in Feign 14. Until then Feign calls {@link #execute(Request, Options, Optional)}, which
+   * this method delegates to by default.
+   *
+   * @param request safe to replay
+   * @param options options to apply to this request
+   * @return a {@link CompletableFuture} to be completed with the response, or completed
+   *     exceptionally otherwise
+   */
+  default CompletableFuture<Response> executeAsync(Request request, Options options) {
+    return execute(request, options, Optional.empty());
+  }
 
   /**
    * @deprecated use {@link DefaultAsyncClient} instead.
@@ -53,7 +75,8 @@ public interface AsyncClient<C> {
   /**
    * A synchronous implementation of {@link AsyncClient}
    *
-   * @param <C> - unused context; synchronous clients handle context internally
+   * @param <C> - unused context; synchronous clients handle context internally. The type parameter
+   *     is removed in Feign 14.
    */
   class Pseudo<C> implements AsyncClient<C> {
 
@@ -63,9 +86,15 @@ public interface AsyncClient<C> {
       this.client = client;
     }
 
+    @Deprecated
     @Override
     public CompletableFuture<Response> execute(
         Request request, Options options, Optional<C> requestContext) {
+      return executeAsync(request, options);
+    }
+
+    @Override
+    public CompletableFuture<Response> executeAsync(Request request, Options options) {
       final CompletableFuture<Response> result = new CompletableFuture<>();
       try {
         result.complete(client.execute(request, options));

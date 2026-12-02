@@ -31,8 +31,10 @@ public class MethodInfo {
   }
 
   MethodInfo(Class<?> targetType, Method method) {
-    final Type type = Types.resolve(targetType, targetType, method.getGenericReturnType());
+    this(Types.resolve(targetType, targetType, method.getGenericReturnType()));
+  }
 
+  MethodInfo(Type type) {
     if (type instanceof ParameterizedType
         && Types.getRawType(type).isAssignableFrom(CompletableFuture.class)) {
       this.asyncReturnType = true;

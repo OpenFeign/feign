@@ -27,12 +27,18 @@ import java.lang.reflect.WildcardType;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
+/**
+ * @param <C> request context type. The type parameter is removed in Feign 14.
+ */
 public class ReflectiveFeign<C> extends Feign {
 
   private final ParseHandlersByName<C> targetToHandlersByName;
   private final InvocationHandlerFactory factory;
+
+  @SuppressWarnings("deprecation")
   private final AsyncContextSupplier<C> defaultContextSupplier;
 
+  @SuppressWarnings("deprecation")
   ReflectiveFeign(
       Contract contract,
       MethodHandler.Factory<C> methodHandlerFactory,
@@ -47,10 +53,15 @@ public class ReflectiveFeign<C> extends Feign {
    * creates an api binding to the {@code target}. As this invokes reflection, care should be taken
    * to cache the result.
    */
+  @SuppressWarnings("deprecation")
   public <T> T newInstance(Target<T> target) {
     return newInstance(target, defaultContextSupplier.newContext());
   }
 
+  /**
+   * @deprecated will be removed in Feign 14 with the {@link AsyncClient} context type parameter.
+   */
+  @Deprecated
   @SuppressWarnings("unchecked")
   public <T> T newInstance(Target<T> target, C requestContext) {
     TargetSpecificationVerifier.verify(target);
@@ -216,6 +227,7 @@ public class ReflectiveFeign<C> extends Feign {
       return candidateReturn != currentReturn && currentReturn.isAssignableFrom(candidateReturn);
     }
 
+    @SuppressWarnings("deprecation")
     private MethodHandler createMethodHandler(
         final Target<?> target, final MethodMetadata md, final C requestContext) {
       if (md.isIgnored()) {

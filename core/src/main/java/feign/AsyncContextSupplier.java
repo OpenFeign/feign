@@ -15,6 +15,13 @@
  */
 package feign;
 
+/**
+ * @deprecated will be removed in Feign 14, together with the {@link AsyncClient} context type
+ *     parameter. Use {@link Feign.Builder#asyncClient(AsyncClient)} and keep per-client state in
+ *     the {@link AsyncClient}, for example with the {@code feign-hc5} {@code
+ *     AsyncApacheHttp5Client(CloseableHttpAsyncClient, Supplier<HttpClientContext>)} constructor.
+ */
+@Deprecated
 public interface AsyncContextSupplier<C> {
 
   C newContext();

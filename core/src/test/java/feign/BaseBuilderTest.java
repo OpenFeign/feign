@@ -67,6 +67,17 @@ class BaseBuilderTest {
   }
 
   @Test
+  void checkEnrichTouchesAsyncClientOnlyWhenConfigured()
+      throws IllegalArgumentException, IllegalAccessException {
+    test(
+        Feign.builder()
+            .asyncClient(new AsyncClient.Pseudo<>(new DefaultClient(null, null)))
+            .requestInterceptor(_ -> {})
+            .responseInterceptor((ic, c) -> c.next(ic)),
+        11);
+  }
+
+  @Test
   void checkEnrichSkipsFinalAndStaticFields() {
     Capability mockingCapability = Mockito.mock(Capability.class, RETURNS_MOCKS);
 

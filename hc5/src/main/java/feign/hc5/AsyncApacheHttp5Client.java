@@ -23,6 +23,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.GZIPOutputStream;
@@ -53,6 +54,7 @@ public final class AsyncApacheHttp5Client implements AsyncClient<HttpClientConte
   private static final String ACCEPT_HEADER_NAME = "Accept";
 
   private final CloseableHttpAsyncClient client;
+  private final Supplier<HttpClientContext> contextSupplier;
 
   private volatile UnaryOperator<FutureCallback<SimpleHttpResponse>> futureCallbackFactory;
 
@@ -61,7 +63,19 @@ public final class AsyncApacheHttp5Client implements AsyncClient<HttpClientConte
   }
 
   public AsyncApacheHttp5Client(CloseableHttpAsyncClient client) {
+    this(client, HttpClientContext::new);
+  }
+
+  /**
+   * @param contextSupplier called for each request that carries no context of its own, which is
+   *     every request made through {@link Feign#builder()}. Return a new {@link HttpClientContext}
+   *     each time, since the client writes per-request settings into it. To keep cookies across
+   *     requests, put a shared {@code CookieStore} into each new context.
+   */
+  public AsyncApacheHttp5Client(
+      CloseableHttpAsyncClient client, Supplier<HttpClientContext> contextSupplier) {
     this.client = client;
+    this.contextSupplier = Util.checkNotNull(contextSupplier, "contextSupplier");
   }
 
   private static CloseableHttpAsyncClient createStartedClient() {
@@ -130,7 +144,7 @@ public final class AsyncApacheHttp5Client implements AsyncClient<HttpClientConte
 
     client.execute(
         httpUriRequest,
-        configureTimeoutsAndRedirection(options, requestContext.orElseGet(HttpClientContext::new)),
+        configureTimeoutsAndRedirection(options, requestContext.orElseGet(contextSupplier)),
         callback);
 
     return result;

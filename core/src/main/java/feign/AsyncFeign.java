@@ -41,9 +41,21 @@ import java.util.function.Supplier;
  * completion is done by the {@link AsyncClient}, it is important that any subsequent processing on
  * the thread be short - generally, this should involve notifying some other thread of the work to
  * be done (for example, creating and submitting a task to an {@link ExecutorService}).
+ *
+ * @deprecated will be removed in Feign 14. Use {@code Feign.builder().asyncClient(asyncClient)},
+ *     see {@link Feign.Builder#asyncClient(AsyncClient)}. Kotlin users keep {@code
+ *     feign.kotlin.CoroutineFeign} as the entry point; it drops its context type parameter in Feign
+ *     14.
  */
+@Deprecated
 @Experimental
 public final class AsyncFeign<C> {
+
+  /**
+   * @deprecated will be removed in Feign 14. Use {@link Feign#builder()} with {@link
+   *     Feign.Builder#asyncClient(AsyncClient)}.
+   */
+  @Deprecated
   public static <C> AsyncBuilder<C> builder() {
     return new AsyncBuilder<>();
   }
@@ -73,6 +85,11 @@ public final class AsyncFeign<C> {
         });
   }
 
+  /**
+   * @deprecated will be removed in Feign 14. Use {@link Feign.Builder} with {@link
+   *     Feign.Builder#asyncClient(AsyncClient)}.
+   */
+  @Deprecated
   public static class AsyncBuilder<C> extends BaseBuilder<AsyncBuilder<C>, AsyncFeign<C>> {
 
     private AsyncContextSupplier<C> defaultContextSupplier = () -> null;
@@ -154,6 +171,14 @@ public final class AsyncFeign<C> {
       return super.decodeVoid();
     }
 
+    /**
+     * @deprecated will be removed in Feign 14, together with the {@link AsyncClient} context type
+     *     parameter. Use {@link Feign.Builder#asyncClient(AsyncClient)} and keep per-client state
+     *     in the {@link AsyncClient}, for example with the {@code feign-hc5} {@code
+     *     AsyncApacheHttp5Client(CloseableHttpAsyncClient, Supplier<HttpClientContext>)}
+     *     constructor.
+     */
+    @Deprecated
     public AsyncBuilder<C> defaultContextSupplier(AsyncContextSupplier<C> supplier) {
       this.defaultContextSupplier = supplier;
       return this;
@@ -163,6 +188,10 @@ public final class AsyncFeign<C> {
       return target(new HardCodedTarget<>(apiType, url));
     }
 
+    /**
+     * @deprecated will be removed in Feign 14 with the {@link AsyncClient} context type parameter.
+     */
+    @Deprecated
     public <T> T target(Class<T> apiType, String url, C context) {
       return target(new HardCodedTarget<>(apiType, url), context);
     }
@@ -171,6 +200,10 @@ public final class AsyncFeign<C> {
       return build().newInstance(target);
     }
 
+    /**
+     * @deprecated will be removed in Feign 14 with the {@link AsyncClient} context type parameter.
+     */
+    @Deprecated
     public <T> T target(Target<T> target, C context) {
       return build().newInstance(target, context);
     }
@@ -280,6 +313,10 @@ public final class AsyncFeign<C> {
     return feign.newInstance(target);
   }
 
+  /**
+   * @deprecated will be removed in Feign 14 with the {@link AsyncClient} context type parameter.
+   */
+  @Deprecated
   public <T> T newInstance(Target<T> target, C context) {
     return feign.newInstance(target, context);
   }

@@ -77,6 +77,10 @@ public interface Capability {
     return client;
   }
 
+  /**
+   * Becomes {@code enrich(AsyncClient)} in Feign 14, when {@link AsyncClient} loses its type
+   * parameter.
+   */
   default AsyncClient<Object> enrich(AsyncClient<Object> client) {
     return client;
   }
@@ -133,10 +137,20 @@ public interface Capability {
     return queryMapEncoder;
   }
 
+  /**
+   * @deprecated removed in Feign 14, where blocking and asynchronous methods share one response
+   *     handler. Enrich the {@link Decoder}, {@link ErrorDecoder} or {@link ResponseInterceptor}
+   *     instead.
+   */
+  @Deprecated
   default AsyncResponseHandler enrich(AsyncResponseHandler asyncResponseHandler) {
     return asyncResponseHandler;
   }
 
+  /**
+   * @deprecated will be removed in Feign 14 with {@link AsyncContextSupplier}.
+   */
+  @Deprecated
   default <C> AsyncContextSupplier<C> enrich(AsyncContextSupplier<C> asyncContextSupplier) {
     return asyncContextSupplier;
   }
