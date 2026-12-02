@@ -22,28 +22,24 @@ import feign.FeignException;
 import feign.Request;
 import feign.Request.Options;
 import feign.Response;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /** Warp feign {@link AsyncClient} with metrics. */
-public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient<Object> {
+public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient {
 
-  private final AsyncClient<Object> asyncClient;
+  private final AsyncClient asyncClient;
 
   public MeteredAsyncClient(
-      AsyncClient<Object> asyncClient,
-      MetricRegistry metricRegistry,
-      MetricSuppliers metricSuppliers) {
+      AsyncClient asyncClient, MetricRegistry metricRegistry, MetricSuppliers metricSuppliers) {
     super(metricRegistry, new FeignMetricName(AsyncClient.class), metricSuppliers);
     this.asyncClient = asyncClient;
   }
 
   @Override
-  public CompletableFuture<Response> execute(
-      Request request, Options options, Optional<Object> requestContext) {
+  public CompletableFuture<Response> executeAsync(Request request, Options options) {
     final Timer.Context timer = createTimer(request);
     return asyncClient
-        .execute(request, options, requestContext)
+        .executeAsync(request, options)
         .whenComplete(
             (response, th) -> {
               if (th == null) {

@@ -1056,6 +1056,26 @@
               <exclude>feign.FeignDefaults#retryPolicy()</exclude>
               <exclude>feign.hystrix.HystrixFeign$Builder#retryer(feign.Retryer)</exclude>
               <exclude>feign.VertxFeign$Builder#retryer(feign.Retryer)</exclude>
+              <!-- 14.0: AsyncFeign merged into Feign; AsyncClient has no context type parameter -->
+              <exclude>feign.AsyncContextSupplier</exclude>
+              <exclude>feign.AsyncFeign$AsyncBuilder</exclude>
+              <exclude>feign.Capability#enrich(feign.AsyncClient)</exclude>
+              <exclude>feign.Capability#enrich(feign.AsyncResponseHandler)</exclude>
+              <exclude>feign.Capability#enrich(feign.AsyncContextSupplier)</exclude>
+              <exclude>feign.InvocationHandlerFactory$MethodHandler$Factory</exclude>
+              <exclude>feign.ReflectiveFeign</exclude>
+              <exclude>feign.okhttp.OkHttpClient#execute(feign.Request,feign.Request$Options,java.util.Optional)</exclude>
+              <exclude>feign.mock.MockClient#execute(feign.Request,feign.Request$Options,java.util.Optional)</exclude>
+              <exclude>feign.http2client.Http2Client#execute(feign.Request,feign.Request$Options,java.util.Optional)</exclude>
+              <exclude>feign.hc5.AsyncApacheHttp5Client#execute(feign.Request,feign.Request$Options,java.util.Optional)</exclude>
+              <exclude>feign.micrometer.MeteredAsyncClient#execute(feign.Request,feign.Request$Options,java.util.Optional)</exclude>
+              <exclude>feign.micrometer.MicrometerCapability#enrich(feign.AsyncClient)</exclude>
+              <exclude>feign.micrometer.MicrometerObservationCapability#enrich(feign.AsyncClient)</exclude>
+              <exclude>feign.metrics4.MeteredAsyncClient#execute(feign.Request,feign.Request$Options,java.util.Optional)</exclude>
+              <exclude>feign.metrics4.Metrics4Capability#enrich(feign.AsyncClient)</exclude>
+              <exclude>feign.metrics5.MeteredAsyncClient#execute(feign.Request,feign.Request$Options,java.util.Optional)</exclude>
+              <exclude>feign.metrics5.Metrics5Capability#enrich(feign.AsyncClient)</exclude>
+              <exclude>feign.webflux.WebClientAsyncClient</exclude>
             </excludes>
             <accessModifier>public</accessModifier>
           </parameter>

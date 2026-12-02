@@ -48,7 +48,7 @@ public class Metrics4Capability implements Capability {
   }
 
   @Override
-  public AsyncClient<Object> enrich(AsyncClient<Object> client) {
+  public AsyncClient enrich(AsyncClient client) {
     return new MeteredAsyncClient(client, metricRegistry, metricSuppliers);
   }
 

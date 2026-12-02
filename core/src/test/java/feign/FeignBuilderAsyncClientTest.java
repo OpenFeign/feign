@@ -1,0 +1,360 @@
+/*
+ * Copyright © 2012 The Feign Authors (feign@commonhaus.dev)
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package feign;
+
+import static feign.assertj.MockWebServerAssertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+
+import feign.core.DefaultClient;
+import feign.core.codec.StringDecoder;
+import java.io.IOException;
+import java.lang.reflect.Type;
+import java.time.Duration;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+class FeignBuilderAsyncClientTest {
+
+  private final MockWebServer server = new MockWebServer();
+  private final ExecutorService executor =
+      Executors.newSingleThreadExecutor(runnable -> new Thread(runnable, "feign-async-test"));
+
+  interface MixedApi {
+    @RequestLine("GET /sync")
+    String sync();
+
+    @RequestLine("GET /async")
+    CompletableFuture<String> async();
+
+    @RequestLine("GET /async")
+    CompletableFuture<Void> asyncVoid();
+  }
+
+  @BeforeEach
+  void start() throws IOException {
+    server.start();
+  }
+
+  @AfterEach
+  void shutdown() {
+    executor.shutdownNow();
+    server.close();
+  }
+
+  private String url() {
+    return "http://localhost:" + server.getPort();
+  }
+
+  private AsyncClient defaultAsyncClient() {
+    return new DefaultAsyncClient(new DefaultClient(null, null), executor);
+  }
+
+  private static MockResponse body(String body) {
+    return new MockResponse.Builder().body(body).build();
+  }
+
+  @Test
+  void completableFutureMethodRunsOnAsyncClient() throws Exception {
+    CompletableFuture<Void> release = new CompletableFuture<>();
+    List<String> threads = new CopyOnWriteArrayList<>();
+    Client blocking =
+        (request, options) -> {
+          threads.add(Thread.currentThread().getName());
+          release.join();
+          return new DefaultClient(null, null).execute(request, options);
+        };
+    server.enqueue(body("async"));
+
+    MixedApi api =
+        Feign.builder()
+            .asyncClient(new DefaultAsyncClient(blocking, executor))
+            .target(MixedApi.class, url());
+
+    CompletableFuture<String> result = api.async();
+    assertThat(result).isNotDone();
+    release.complete(null);
+
+    assertThat(result.get(5, TimeUnit.SECONDS)).isEqualTo("async");
+    assertThat(threads).containsExactly("feign-async-test");
+    assertThat(server.takeRequest()).hasPath("/async");
+  }
+
+  @Test
+  void syncMethodJoinsAsyncClientWhenNoBlockingClientConfigured() throws Exception {
+    AtomicInteger asyncCalls = new AtomicInteger();
+    AsyncClient pseudo = new AsyncClient.Pseudo(new DefaultClient(null, null));
+    server.enqueue(body("sync"));
+    server.enqueue(body("async"));
+
+    MixedApi api =
+        Feign.builder()
+            .asyncClient(
+                (request, options) -> {
+                  asyncCalls.incrementAndGet();
+                  return pseudo.executeAsync(request, options);
+                })
+            .target(MixedApi.class, url());
+
+    assertThat(api.sync()).isEqualTo("sync");
+    assertThat(api.async().get(5, TimeUnit.SECONDS)).isEqualTo("async");
+    assertThat(asyncCalls).hasValue(2);
+  }
+
+  @Test
+  void syncMethodUsesBlockingClientWhenBothConfigured() throws Exception {
+    AtomicInteger blockingCalls = new AtomicInteger();
+    AtomicInteger asyncCalls = new AtomicInteger();
+    Client blocking =
+        (request, options) -> {
+          blockingCalls.incrementAndGet();
+          return new DefaultClient(null, null).execute(request, options);
+        };
+    AsyncClient pseudo = new AsyncClient.Pseudo(new DefaultClient(null, null));
+    server.enqueue(body("sync"));
+    server.enqueue(body("async"));
+    server.enqueue(body("ignored"));
+
+    MixedApi api =
+        Feign.builder()
+            .client(blocking)
+            .asyncClient(
+                (request, options) -> {
+                  asyncCalls.incrementAndGet();
+                  return pseudo.executeAsync(request, options);
+                })
+            .target(MixedApi.class, url());
+
+    assertThat(api.sync()).isEqualTo("sync");
+    assertThat(api.async().get(5, TimeUnit.SECONDS)).isEqualTo("async");
+    assertThat(api.asyncVoid().get(5, TimeUnit.SECONDS)).isNull();
+    assertThat(blockingCalls).hasValue(1);
+    assertThat(asyncCalls).hasValue(2);
+  }
+
+  @Test
+  void asyncPathRetriesAndNotifiesLoggerAndListeners() throws Exception {
+    server.enqueue(new MockResponse.Builder().code(503).build());
+    server.enqueue(body("recovered"));
+    List<String> events = new CopyOnWriteArrayList<>();
+    List<String> logged = new CopyOnWriteArrayList<>();
+
+    MixedApi api =
+        Feign.builder()
+            .retryPolicy(
+                context -> context.attempt() < 2 ? Optional.of(Duration.ZERO) : Optional.empty())
+            .errorDecoder(
+                (methodKey, response) ->
+                    new RetryableException(
+                        response.status(),
+                        "retry",
+                        response.request().httpMethod(),
+                        response.request()))
+            .logger(
+                new Logger() {
+                  @Override
+                  protected void log(String configKey, String format, Object... args) {
+                    logged.add(String.format(format, args));
+                  }
+                })
+            .logLevel(Logger.Level.BASIC)
+            .exchangeListener(
+                new ExchangeListener() {
+                  @Override
+                  public void onRequest(String configKey, Request request) {
+                    events.add("request " + configKey);
+                  }
+
+                  @Override
+                  public Response onResponse(String configKey, Response response, long elapsed) {
+                    events.add("response " + response.status());
+                    return response;
+                  }
+
+                  @Override
+                  public void onRetry(String configKey) {
+                    events.add("retry " + configKey);
+                  }
+                })
+            .asyncClient(defaultAsyncClient())
+            .target(MixedApi.class, url());
+
+    assertThat(api.async().get(5, TimeUnit.SECONDS)).isEqualTo("recovered");
+    assertThat(server.getRequestCount()).isEqualTo(2);
+    assertThat(events)
+        .containsExactly(
+            "request MixedApi#async()",
+            "response 503",
+            "retry MixedApi#async()",
+            "request MixedApi#async()",
+            "response 200");
+    assertThat(logged).hasSize(5);
+    assertThat(logged.get(0)).isEqualTo("---> GET " + url() + "/async HTTP/1.1");
+    assertThat(logged.get(1)).startsWith("<--- HTTP/1.1 503");
+    assertThat(logged.get(2)).isEqualTo("---> RETRYING");
+    assertThat(logged.get(3)).isEqualTo(logged.get(0));
+    assertThat(logged.get(4)).startsWith("<--- HTTP/1.1 200");
+  }
+
+  @Test
+  void asyncPathCompletesExceptionallyWithDecodedError() {
+    server.enqueue(new MockResponse.Builder().code(400).body("bad").build());
+
+    MixedApi api =
+        Feign.builder()
+            .errorDecoder((methodKey, response) -> new IllegalStateException(methodKey))
+            .asyncClient(defaultAsyncClient())
+            .target(MixedApi.class, url());
+
+    CompletableFuture<String> result = api.async();
+
+    assertThatThrownBy(() -> result.get(5, TimeUnit.SECONDS))
+        .isInstanceOf(ExecutionException.class)
+        .cause()
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessage("MixedApi#async()");
+  }
+
+  @Test
+  void asyncPathAppliesInterceptors() throws Exception {
+    List<Object> methodResults = new CopyOnWriteArrayList<>();
+    List<String> responseBodies = new CopyOnWriteArrayList<>();
+    server.enqueue(body("intercepted"));
+
+    MixedApi api =
+        Feign.builder()
+            .requestInterceptor(template -> template.header("X-Test", "yes"))
+            .responseInterceptor(
+                (context, chain) -> {
+                  Object decoded = chain.next(context);
+                  responseBodies.add((String) decoded);
+                  return decoded;
+                })
+            .methodInterceptor(
+                (invocation, chain) -> {
+                  Object result = chain.next(invocation);
+                  methodResults.add(result);
+                  return result;
+                })
+            .asyncClient(defaultAsyncClient())
+            .target(MixedApi.class, url());
+
+    CompletableFuture<String> result = api.async();
+
+    assertThat(result.get(5, TimeUnit.SECONDS)).isEqualTo("intercepted");
+    assertThat(methodResults).containsExactly(result);
+    assertThat(responseBodies).containsExactly("intercepted");
+    assertThat(server.takeRequest().getHeaders().get("X-Test")).isEqualTo("yes");
+  }
+
+  @Test
+  void withoutAsyncClientCompletableFutureIsDecodedSynchronously() throws Exception {
+    List<Type> decodedTypes = new CopyOnWriteArrayList<>();
+    server.enqueue(body("decoded"));
+
+    MixedApi api =
+        Feign.builder()
+            .decoder(
+                (response, type) -> {
+                  decodedTypes.add(type);
+                  return CompletableFuture.completedFuture(
+                      new StringDecoder().decode(response, String.class));
+                })
+            .target(MixedApi.class, url());
+
+    assertThat(api.async().get()).isEqualTo("decoded");
+    assertThat(decodedTypes).hasSize(1);
+    assertThat(Types.getRawType(decodedTypes.getFirst())).isEqualTo(CompletableFuture.class);
+  }
+
+  @Test
+  void capabilityEnrichesAsyncClient() throws Exception {
+    AtomicInteger enrichedCalls = new AtomicInteger();
+    server.enqueue(body("enriched"));
+
+    MixedApi api =
+        Feign.builder()
+            .asyncClient(defaultAsyncClient())
+            .addCapability(
+                new Capability() {
+                  @Override
+                  public AsyncClient enrich(AsyncClient client) {
+                    return (request, options) -> {
+                      enrichedCalls.incrementAndGet();
+                      return client.executeAsync(request, options);
+                    };
+                  }
+                })
+            .target(MixedApi.class, url());
+
+    assertThat(api.async().get(5, TimeUnit.SECONDS)).isEqualTo("enriched");
+    assertThat(enrichedCalls).hasValue(1);
+  }
+
+  @Test
+  void capabilityIsNotAskedToEnrichAMissingAsyncClient() throws Exception {
+    List<AsyncClient> enriched = new CopyOnWriteArrayList<>();
+    server.enqueue(body("sync"));
+
+    MixedApi api =
+        Feign.builder()
+            .addCapability(
+                new Capability() {
+                  @Override
+                  public AsyncClient enrich(AsyncClient client) {
+                    enriched.add(client);
+                    return client;
+                  }
+                })
+            .target(MixedApi.class, url());
+
+    assertThat(api.sync()).isEqualTo("sync");
+    assertThat(enriched).isEmpty();
+  }
+
+  @Test
+  void methodInfoResolverDecidesTheDecodedType() throws Exception {
+    List<Type> decodedTypes = new CopyOnWriteArrayList<>();
+    server.enqueue(body("42"));
+
+    MixedApi api =
+        Feign.builder()
+            .asyncClient(defaultAsyncClient())
+            .methodInfoResolver((targetType, method) -> new MethodInfo(Integer.class, true) {})
+            .decoder(
+                (response, type) -> {
+                  decodedTypes.add(type);
+                  return Integer.valueOf(
+                      (String) new StringDecoder().decode(response, String.class));
+                })
+            .target(MixedApi.class, url());
+
+    assertThat((Object) api.async().get(5, TimeUnit.SECONDS)).isEqualTo(42);
+    assertThat(decodedTypes).containsExactly(Integer.class);
+  }
+}

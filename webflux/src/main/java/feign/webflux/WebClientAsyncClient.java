@@ -22,7 +22,6 @@ import feign.Request;
 import feign.Request.Options;
 import feign.Response;
 import java.time.Duration;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
@@ -44,7 +43,7 @@ import reactor.core.publisher.Mono;
  * applied; the connect timeout and redirect handling belong to the underlying connector and should
  * be configured there, ex. {@code HttpClient.create().responseTimeout(...)} for Reactor Netty.
  */
-public class WebClientAsyncClient<C> implements AsyncClient<C> {
+public class WebClientAsyncClient implements AsyncClient {
 
   private final WebClient webClient;
 
@@ -73,8 +72,7 @@ public class WebClientAsyncClient<C> implements AsyncClient<C> {
   }
 
   @Override
-  public CompletableFuture<Response> execute(
-      Request request, Options options, Optional<C> requestContext) {
+  public CompletableFuture<Response> executeAsync(Request request, Options options) {
     final Mono<Response> result;
     try {
       result =

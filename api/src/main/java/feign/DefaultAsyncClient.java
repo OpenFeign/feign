@@ -16,13 +16,13 @@
 package feign;
 
 import feign.Request.Options;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 
+/** Runs a blocking {@link Client} on an {@link ExecutorService} that the caller owns. */
 @Experimental
-public class DefaultAsyncClient<C> implements AsyncClient<C> {
+public class DefaultAsyncClient implements AsyncClient {
 
   private final Client client;
   private final ExecutorService executorService;
@@ -33,8 +33,7 @@ public class DefaultAsyncClient<C> implements AsyncClient<C> {
   }
 
   @Override
-  public CompletableFuture<Response> execute(
-      Request request, Options options, Optional<C> requestContext) {
+  public CompletableFuture<Response> executeAsync(Request request, Options options) {
     final CompletableFuture<Response> result = new CompletableFuture<>();
     final Future<?> future =
         executorService.submit(

@@ -568,7 +568,7 @@ Once Feign has parsed an interface, the setters on its `MethodMetadata` throw `I
 
 ### Overview
 
-The stateful, cloneable `Retryer` is replaced by a stateless, thread-safe `RetryPolicy`. Feign asks the policy after every failed attempt: the client threw an `IOException`, or the response was turned into an exception. The policy returns how long to wait before the next attempt, or nothing to stop. `AsyncFeign` now schedules that wait instead of sleeping on the thread that completed the failed attempt.
+The stateful, cloneable `Retryer` is replaced by a stateless, thread-safe `RetryPolicy`. Feign asks the policy after every failed attempt: the client threw an `IOException`, or the response was turned into an exception. The policy returns how long to wait before the next attempt, or nothing to stop. Methods run on an `AsyncClient` now schedule that wait instead of sleeping on the thread that completed the failed attempt.
 
 ### Breaking Changes
 
@@ -658,7 +658,7 @@ A `RetryPolicy` sees the `IOException` itself, not the wrapper. Use `retryOnExce
 
 #### 4. Requests with a non-repeatable body are not retried
 
-When a request's `Request.Body.isRepeatable()` returns `false`, Feign throws the failure without asking the `RetryPolicy`. This applies to `Feign`, `AsyncFeign` and `VertxFeign`. `isRepeatable()` defaults to `false`, so a custom `Request.Body` (including a lambda) that can be written more than once must override it to keep being retried.
+When a request's `Request.Body.isRepeatable()` returns `false`, Feign throws the failure without asking the `RetryPolicy`. This applies to `Feign`, on both the blocking and the `AsyncClient` path, and to `VertxFeign`. `isRepeatable()` defaults to `false`, so a custom `Request.Body` (including a lambda) that can be written more than once must override it to keep being retried.
 
 #### 5. Status-based retries no longer need an `ErrorDecoder`
 
@@ -666,7 +666,7 @@ In 13.x, a response was retried only if the `ErrorDecoder` returned a `Retryable
 
 #### 6. Asynchronous retries do not block
 
-`AsyncFeign` waits between attempts with `CompletableFuture.delayedExecutor`, and `VertxFeign` uses a Vert.x timer. 13.x slept on the thread that completed the failed attempt, which was often an event loop. Cancelling the returned future during the wait stops the retries: the next attempt does not start.
+Methods run on an `AsyncClient` wait between attempts with `CompletableFuture.delayedExecutor`, and `VertxFeign` uses a Vert.x timer. 13.x slept on the thread that completed the failed attempt, which was often an event loop. Cancelling the returned future during the wait stops the retries: the next attempt does not start.
 
 ---
 
@@ -700,3 +700,66 @@ The method handlers no longer check `Logger.Level`. They call an `ExchangeListen
 ### New: `ExchangeListener`
 
 For metrics or tracing that do not need log text, implement `ExchangeListener` and register it with `builder.exchangeListener(...)`. It can be called more than once; listeners run after the logger, in the order they were added.
+
+---
+
+## AsyncFeign merged into Feign
+
+### Overview
+
+`AsyncFeign` and `AsyncFeign.AsyncBuilder` are removed. `Feign.builder()` builds both blocking and asynchronous clients: give it an `AsyncClient` with `asyncClient(...)`, and methods returning `CompletableFuture<T>` run on it without blocking. Other methods use the blocking `client(...)` if one is set; otherwise they run on the async client and wait for the result. Without `asyncClient(...)` nothing changes: a `CompletableFuture` return type is handed to the `Decoder`.
+
+Retries go through the same `RetryPolicy` on both paths, and logging through the same `Logger` and `ExchangeListener`s.
+
+### Breaking Changes
+
+| 13.x | 14.x |
+| --- | --- |
+| `AsyncFeign.builder().client(asyncClient)` | `Feign.builder().asyncClient(asyncClient)` |
+| `AsyncFeign.builder()` without a client | `Feign.builder().asyncClient(new DefaultAsyncClient(client, executor))`. You own the executor. |
+| `AsyncFeign.AsyncBuilder.methodInfoResolver(...)` | `Feign.Builder.methodInfoResolver(...)` (`@Experimental`) |
+| `AsyncFeign<C>.newInstance(target)` | `Feign.newInstance(target)` |
+| `AsyncClient<C>` | `AsyncClient` |
+| `AsyncClient.execute(Request, Options, Optional<C>)` | `AsyncClient.executeAsync(Request, Options)` |
+| `DefaultAsyncClient<C>`, `AsyncClient.Pseudo<C>` | `DefaultAsyncClient`, `AsyncClient.Pseudo` |
+| `AsyncContextSupplier`, `defaultContextSupplier(...)` | removed: keep shared state in the `AsyncClient` |
+| `target(..., context)`, `newInstance(target, context)`, `ReflectiveFeign.newInstance(target, context)` | removed: for `feign-hc5`, use `new AsyncApacheHttp5Client(httpClient, contextSupplier)` |
+| `Capability.enrich(AsyncClient<Object>)` | `Capability.enrich(AsyncClient)` |
+| `Capability.enrich(AsyncContextSupplier)`, `Capability.enrich(AsyncResponseHandler)` | removed |
+| `InvocationHandlerFactory.MethodHandler.Factory<C>.create(target, metadata, context)` | `MethodHandler.Factory.create(target, metadata)` |
+| `ReflectiveFeign<C>` | `ReflectiveFeign` |
+| `WebClientAsyncClient<C>` | `WebClientAsyncClient` |
+| `CoroutineFeign<C>`, `CoroutineBuilder<C>` | `CoroutineFeign`, `CoroutineBuilder`. `client(AsyncClient)` takes the untyped `AsyncClient`. |
+
+The `AsyncClient` method is renamed to `executeAsync` because `Http2Client`, `OkHttpClient` and `MockClient` implement both `Client` and `AsyncClient`. Without the context parameter both methods would have the same signature. A lambda implementation only needs to drop the third parameter.
+
+**Before:**
+
+```java
+CookieStore cookies = new BasicCookieStore();
+GitHub github = AsyncFeign.<HttpClientContext>builder()
+    .client(new AsyncApacheHttp5Client())
+    .defaultContextSupplier(() -> {
+      HttpClientContext context = HttpClientContext.create();
+      context.setCookieStore(cookies);
+      return context;
+    })
+    .target(GitHub.class, "https://api.github.com");
+```
+
+**After:**
+
+```java
+CookieStore cookies = new BasicCookieStore();
+GitHub github = Feign.builder()
+    .asyncClient(new AsyncApacheHttp5Client(httpClient, () -> {
+      HttpClientContext context = HttpClientContext.create();
+      context.setCookieStore(cookies);
+      return context;
+    }))
+    .target(GitHub.class, "https://api.github.com");
+```
+
+### GraphQL subscriptions need the blocking client
+
+`GraphqlCapability` runs subscriptions over the WebSocket of the blocking `Client` it enriches. An async client never reaches it, so `target(...)` throws `IllegalStateException` for an interface with subscription methods when `asyncClient(...)` is set. Queries and mutations work with an async client.

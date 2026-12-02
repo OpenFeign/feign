@@ -79,7 +79,7 @@ import java.util.zip.GZIPInputStream;
 import java.util.zip.InflaterInputStream;
 import javax.net.ssl.SSLSession;
 
-public class Http2Client implements Client, AsyncClient<Object> {
+public class Http2Client implements Client, AsyncClient {
 
   /**
    * Dedicated default executor for the blocking body-writing bridge. Avoids starving the JVM-wide
@@ -201,8 +201,7 @@ public class Http2Client implements Client, AsyncClient<Object> {
   }
 
   @Override
-  public CompletableFuture<Response> execute(
-      Request request, Options options, Optional<Object> requestContext) {
+  public CompletableFuture<Response> executeAsync(Request request, Options options) {
     HttpRequest httpRequest;
     try {
       httpRequest = newRequestBuilder(request, options).build();

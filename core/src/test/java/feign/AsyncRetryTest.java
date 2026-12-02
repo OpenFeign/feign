@@ -17,6 +17,7 @@ package feign;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import feign.core.DefaultClient;
 import java.io.IOException;
 import java.time.Duration;
 import java.util.List;
@@ -25,12 +26,16 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import org.junit.jupiter.api.Test;
 
 class AsyncRetryTest {
+
+  private static final AsyncClient ASYNC_CLIENT =
+      new DefaultAsyncClient(new DefaultClient(null, null), Executors.newCachedThreadPool());
 
   interface Api {
     @RequestLine("GET /")
@@ -39,16 +44,16 @@ class AsyncRetryTest {
 
   private final List<CompletableFuture<Response>> clientCalls = new CopyOnWriteArrayList<>();
 
-  private final AsyncClient<Void> pendingClient =
-      (request, options, requestContext) -> {
+  private final AsyncClient pendingClient =
+      (request, options) -> {
         CompletableFuture<Response> call = new CompletableFuture<>();
         clientCalls.add(call);
         return call;
       };
 
   private Api api(RetryPolicy retryPolicy) {
-    return AsyncFeign.<Void>builder()
-        .client(pendingClient)
+    return Feign.builder()
+        .asyncClient(pendingClient)
         .retryPolicy(retryPolicy)
         .target(Api.class, "http://localhost:0");
   }
@@ -124,8 +129,8 @@ class AsyncRetryTest {
   @Test
   void nonRepeatableBodyIsNotRetried() throws Exception {
     Api api =
-        AsyncFeign.<Void>builder()
-            .client(pendingClient)
+        Feign.builder()
+            .asyncClient(pendingClient)
             .retryPolicy(context -> Optional.of(Duration.ZERO))
             .requestInterceptor(template -> template.body(outputStream -> outputStream.write(1)))
             .target(Api.class, "http://localhost:0");
@@ -145,9 +150,9 @@ class AsyncRetryTest {
     int attempts = 10_000;
     int[] calls = {0};
     Api api =
-        AsyncFeign.<Void>builder()
-            .client(
-                (request, options, requestContext) -> {
+        Feign.builder()
+            .asyncClient(
+                (request, options) -> {
                   calls[0]++;
                   return CompletableFuture.failedFuture(new IOException("refused"));
                 })
@@ -170,7 +175,8 @@ class AsyncRetryTest {
     try {
       server.enqueue(new MockResponse.Builder().body("hello").build());
 
-      Api api = AsyncFeign.<Void>builder().target(Api.class, server.url("/").toString());
+      Api api =
+          Feign.builder().asyncClient(ASYNC_CLIENT).target(Api.class, server.url("/").toString());
 
       assertThat(api.get().get(2, TimeUnit.SECONDS)).isEqualTo("hello");
     } finally {

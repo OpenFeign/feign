@@ -188,7 +188,7 @@ class CoroutineFeignTest {
     }
 
     internal class TestInterfaceAsyncBuilder {
-        private val delegate = CoroutineFeign.builder<Void>()
+        private val delegate = CoroutineFeign.builder()
             .decoder(DefaultDecoder()).encoder { `object`, bodyType, template ->
                 if (`object` is Map<*, *>) {
                     template.body(Request.Body.of(Gson().toJson(`object`)))

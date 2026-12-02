@@ -16,7 +16,6 @@
 package feign.webflux
 
 import com.fasterxml.jackson.databind.ObjectMapper
-import feign.AsyncClient
 import feign.FeignException
 import feign.Headers
 import feign.Param
@@ -89,12 +88,12 @@ class WebClientSseClientTest {
 
   private fun newStreamApiClient(
       baseUrl: String = server.url("/").toString(),
-      configure: CoroutineFeign.CoroutineBuilder<Any?>.() ->
-      CoroutineFeign.CoroutineBuilder<Any?> = { this }
+      configure: CoroutineFeign.CoroutineBuilder.() ->
+      CoroutineFeign.CoroutineBuilder = { this }
   ): StreamApi {
     @Suppress("UNCHECKED_CAST")
-    return CoroutineFeign.builder<Any?>()
-        .client(WebClientAsyncClient<Any>() as AsyncClient<Any?>)
+    return CoroutineFeign.builder()
+        .client(WebClientAsyncClient())
         .sseClient(WebClientSseClient())
         .encoder(JacksonEncoder(ObjectMapper()))
         .configure()

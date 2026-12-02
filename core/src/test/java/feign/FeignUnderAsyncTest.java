@@ -31,6 +31,7 @@ import feign.codec.Decoder;
 import feign.codec.EncodeException;
 import feign.codec.Encoder;
 import feign.codec.ErrorDecoder;
+import feign.core.DefaultClient;
 import feign.core.codec.DefaultDecoder;
 import feign.core.codec.DefaultEncoder;
 import feign.core.codec.DefaultErrorDecoder;
@@ -66,6 +67,9 @@ import org.junit.jupiter.api.Test;
 
 @SuppressWarnings("deprecation")
 public class FeignUnderAsyncTest {
+
+  private static final AsyncClient ASYNC_CLIENT =
+      new DefaultAsyncClient(new DefaultClient(null, null), Executors.newCachedThreadPool());
   public final MockWebServer server = new MockWebServer();
 
   @Test
@@ -486,7 +490,8 @@ public class FeignUnderAsyncTest {
     server.enqueue(new MockResponse.Builder().body("success!").build());
 
     TestInterface api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .decoder(
                 (_, _) -> {
                   throw new IOException("timeout");
@@ -507,7 +512,8 @@ public class FeignUnderAsyncTest {
     server.enqueue(new MockResponse.Builder().body("success!").build());
 
     TestInterface api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .decoder(
                 (_, _) -> {
                   throw new IOException("timeout");
@@ -540,8 +546,8 @@ public class FeignUnderAsyncTest {
 
     // fake client as Client.Default follows redirects.
     TestInterface api =
-        AsyncFeign.<Void>builder()
-            .client(new DefaultAsyncClient<>((_, _) -> response, execs))
+        Feign.builder()
+            .asyncClient(new DefaultAsyncClient((_, _) -> response, execs))
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     assertThat(api.response().headers())
@@ -624,10 +630,10 @@ public class FeignUnderAsyncTest {
     Target<TestInterface> t2 = new HardCodedTarget<>(TestInterface.class, "http://localhost:8888");
     Target<OtherTestInterface> t3 =
         new HardCodedTarget<>(OtherTestInterface.class, "http://localhost:8080");
-    TestInterface i1 = AsyncFeign.builder().target(t1);
-    TestInterface i2 = AsyncFeign.builder().target(t1);
-    TestInterface i3 = AsyncFeign.builder().target(t2);
-    OtherTestInterface i4 = AsyncFeign.builder().target(t3);
+    TestInterface i1 = Feign.builder().asyncClient(ASYNC_CLIENT).target(t1);
+    TestInterface i2 = Feign.builder().asyncClient(ASYNC_CLIENT).target(t1);
+    TestInterface i3 = Feign.builder().asyncClient(ASYNC_CLIENT).target(t2);
+    OtherTestInterface i4 = Feign.builder().asyncClient(ASYNC_CLIENT).target(t3);
 
     assertThat(i1).isEqualTo(i2).isNotEqualTo(i3).isNotEqualTo(i4);
 
@@ -652,7 +658,8 @@ public class FeignUnderAsyncTest {
     server.enqueue(new MockResponse.Builder().body(new Buffer().write(expectedResponse)).build());
 
     OtherTestInterface api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .target(OtherTestInterface.class, "http://localhost:" + server.getPort());
 
     assertThat(api.binaryResponseBody()).containsExactly(expectedResponse);
@@ -664,7 +671,8 @@ public class FeignUnderAsyncTest {
     server.enqueue(new MockResponse.Builder().build());
 
     OtherTestInterface api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .target(OtherTestInterface.class, "http://localhost:" + server.getPort());
 
     api.binaryRequestBody(expectedRequest);
@@ -718,7 +726,8 @@ public class FeignUnderAsyncTest {
     server.enqueue(new MockResponse.Builder().body("response!").build());
 
     TestInterface api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .mapAndDecode(upperCaseResponseMapper(), new StringDecoder())
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
@@ -944,8 +953,9 @@ public class FeignUnderAsyncTest {
 
   static final class TestInterfaceBuilder {
 
-    private final AsyncFeign.AsyncBuilder<Void> delegate =
-        AsyncFeign.<Void>builder()
+    private final Feign.Builder delegate =
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .decoder(new DefaultDecoder())
             .encoder(
                 (object, _, template) -> {

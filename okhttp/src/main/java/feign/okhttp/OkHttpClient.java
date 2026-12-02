@@ -28,7 +28,6 @@ import java.io.Reader;
 import java.nio.charset.Charset;
 import java.util.Collection;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import okhttp3.Call;
@@ -50,7 +49,7 @@ import okio.BufferedSink;
  * GitHub github = Feign.builder().client(new OkHttpClient()).target(GitHub.class,
  * "https://api.github.com");
  */
-public final class OkHttpClient implements Client, AsyncClient<Object> {
+public final class OkHttpClient implements Client, AsyncClient {
 
   private final okhttp3.OkHttpClient delegate;
 
@@ -226,8 +225,8 @@ public final class OkHttpClient implements Client, AsyncClient<Object> {
   }
 
   @Override
-  public CompletableFuture<feign.Response> execute(
-      feign.Request input, feign.Request.Options options, Optional<Object> requestContext) {
+  public CompletableFuture<feign.Response> executeAsync(
+      feign.Request input, feign.Request.Options options) {
     okhttp3.OkHttpClient requestScoped = getClient(options);
     Request request = toOkHttpRequest(input);
     CompletableFuture<feign.Response> responseFuture = new CompletableFuture<>();

@@ -31,7 +31,6 @@ import java.time.Duration;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
@@ -113,8 +112,7 @@ class Http2ClientHeaderValuesTest {
       server.start();
       server.enqueue(responseFor(headerCase));
 
-      final CompletableFuture<Response> future =
-          client().execute(request(server), OPTIONS, Optional.empty());
+      final CompletableFuture<Response> future = client().executeAsync(request(server), OPTIONS);
 
       try (Response response = future.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
         assertHeaderValues(response, headerCase);

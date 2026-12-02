@@ -27,36 +27,28 @@ import java.lang.reflect.WildcardType;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
-public class ReflectiveFeign<C> extends Feign {
+public class ReflectiveFeign extends Feign {
 
-  private final ParseHandlersByName<C> targetToHandlersByName;
+  private final ParseHandlersByName targetToHandlersByName;
   private final InvocationHandlerFactory factory;
-  private final AsyncContextSupplier<C> defaultContextSupplier;
 
   ReflectiveFeign(
       Contract contract,
-      MethodHandler.Factory<C> methodHandlerFactory,
-      InvocationHandlerFactory invocationHandlerFactory,
-      AsyncContextSupplier<C> defaultContextSupplier) {
-    this.targetToHandlersByName = new ParseHandlersByName<C>(contract, methodHandlerFactory);
+      MethodHandler.Factory methodHandlerFactory,
+      InvocationHandlerFactory invocationHandlerFactory) {
+    this.targetToHandlersByName = new ParseHandlersByName(contract, methodHandlerFactory);
     this.factory = invocationHandlerFactory;
-    this.defaultContextSupplier = defaultContextSupplier;
   }
 
   /**
    * creates an api binding to the {@code target}. As this invokes reflection, care should be taken
    * to cache the result.
    */
-  public <T> T newInstance(Target<T> target) {
-    return newInstance(target, defaultContextSupplier.newContext());
-  }
-
   @SuppressWarnings("unchecked")
-  public <T> T newInstance(Target<T> target, C requestContext) {
+  public <T> T newInstance(Target<T> target) {
     TargetSpecificationVerifier.verify(target);
 
-    Map<Method, MethodHandler> methodToHandler =
-        targetToHandlersByName.apply(target, requestContext);
+    Map<Method, MethodHandler> methodToHandler = targetToHandlersByName.apply(target);
     InvocationHandler handler = factory.create(target, methodToHandler);
     T proxy =
         (T)
@@ -124,17 +116,17 @@ public class ReflectiveFeign<C> extends Feign {
     }
   }
 
-  private static final class ParseHandlersByName<C> {
+  private static final class ParseHandlersByName {
 
     private final Contract contract;
-    private final MethodHandler.Factory<C> factory;
+    private final MethodHandler.Factory factory;
 
-    ParseHandlersByName(Contract contract, MethodHandler.Factory<C> factory) {
+    ParseHandlersByName(Contract contract, MethodHandler.Factory factory) {
       this.contract = contract;
       this.factory = factory;
     }
 
-    public Map<Method, MethodHandler> apply(Target target, C requestContext) {
+    public Map<Method, MethodHandler> apply(Target target) {
       final Map<Method, MethodHandler> result = new LinkedHashMap<>();
 
       final List<MethodMetadata> metadataList = contract.parseAndValidateMetadata(target.type());
@@ -145,7 +137,7 @@ public class ReflectiveFeign<C> extends Feign {
           continue;
         }
 
-        final MethodHandler handler = createMethodHandler(target, md, requestContext);
+        final MethodHandler handler = createMethodHandler(target, md);
         result.put(method, handler);
       }
 
@@ -217,15 +209,14 @@ public class ReflectiveFeign<C> extends Feign {
       return candidateReturn != currentReturn && currentReturn.isAssignableFrom(candidateReturn);
     }
 
-    private MethodHandler createMethodHandler(
-        final Target<?> target, final MethodMetadata md, final C requestContext) {
+    private MethodHandler createMethodHandler(final Target<?> target, final MethodMetadata md) {
       if (md.isIgnored()) {
         return args -> {
           throw new IllegalStateException(md.configKey() + " is not a method handled by feign");
         };
       }
 
-      return factory.create(target, md, requestContext);
+      return factory.create(target, md);
     }
   }
 

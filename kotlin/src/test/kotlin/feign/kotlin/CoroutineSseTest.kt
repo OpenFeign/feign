@@ -117,10 +117,10 @@ class CoroutineSseTest {
                 .asFlux()
     }
 
-    private fun newGsonCoroutineBuilder(sseClient: SseClient?): CoroutineFeign.CoroutineBuilder<Any?> {
+    private fun newGsonCoroutineBuilder(sseClient: SseClient?): CoroutineFeign.CoroutineBuilder {
         @Suppress("UNCHECKED_CAST")
         val coroutineBuilder =
-            CoroutineFeign.builder<Any?>()
+            CoroutineFeign.builder()
                 .decoder(DefaultDecoder() as Decoder)
                 .encoder { `object`, _, template ->
                     val requestBody =

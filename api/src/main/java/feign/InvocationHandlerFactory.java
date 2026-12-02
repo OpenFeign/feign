@@ -32,8 +32,8 @@ public interface InvocationHandlerFactory {
 
     Object invoke(Object[] argv) throws Throwable;
 
-    interface Factory<C> {
-      MethodHandler create(Target<?> target, MethodMetadata md, C requestContext);
+    interface Factory {
+      MethodHandler create(Target<?> target, MethodMetadata md);
     }
   }
 }

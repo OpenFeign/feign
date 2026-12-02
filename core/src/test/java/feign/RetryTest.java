@@ -19,6 +19,7 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import feign.core.DefaultClient;
 import feign.core.codec.StringDecoder;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -40,6 +41,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 class RetryTest {
+
+  private static final AsyncClient ASYNC_CLIENT =
+      new DefaultAsyncClient(new DefaultClient(null, null), Executors.newCachedThreadPool());
 
   interface Api {
     @RequestLine("POST /")
@@ -85,7 +89,8 @@ class RetryTest {
   @Test
   void nonRepeatableBodyIsNotRetriedAsync() {
     AsyncApi api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .decoder(new StringDecoder())
             .retryPolicy(QuickRetry.attempts(2))
             .target(AsyncApi.class, server.url("/").toString());
@@ -101,8 +106,8 @@ class RetryTest {
   @Test
   void asyncBackoffDoesNotBlockTheCompletingThread() throws Exception {
     List<CompletableFuture<Response>> calls = new CopyOnWriteArrayList<>();
-    AsyncClient<Void> client =
-        (request, options, requestContext) -> {
+    AsyncClient client =
+        (request, options) -> {
           CompletableFuture<Response> call = new CompletableFuture<>();
           calls.add(call);
           if (calls.size() > 1) {
@@ -117,8 +122,8 @@ class RetryTest {
           return call;
         };
     AsyncApi api =
-        AsyncFeign.<Void>builder()
-            .client(client)
+        Feign.builder()
+            .asyncClient(client)
             .decoder(new StringDecoder())
             .retryPolicy(
                 RetryPolicy.builder()

@@ -19,7 +19,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import feign.AsyncClient;
-import feign.AsyncFeign;
 import feign.Client;
 import feign.Feign;
 import feign.RequestLine;
@@ -153,8 +152,8 @@ class MicrometerObservationCapabilityTest {
   @Test
   void asyncScopeIsOpenDuringClientExecution() {
     AtomicReference<Observation> observedDuringExecute = new AtomicReference<>();
-    AsyncClient<Object> client =
-        (request, options, context) -> {
+    AsyncClient client =
+        (request, options) -> {
           observedDuringExecute.set(observationRegistry.getCurrentObservation());
           return CompletableFuture.completedFuture(
               feign.Response.builder()
@@ -166,8 +165,8 @@ class MicrometerObservationCapabilityTest {
         };
 
     AsyncTestClient feignClient =
-        AsyncFeign.<Object>builder()
-            .client(client)
+        Feign.builder()
+            .asyncClient(client)
             .addCapability(new MicrometerObservationCapability(observationRegistry))
             .target(new HardCodedTarget<>(AsyncTestClient.class, "http://localhost"));
 
@@ -182,16 +181,16 @@ class MicrometerObservationCapabilityTest {
   void asyncRecordsNonFeignExceptionFromFailedFuture() {
     IOException underlying = new IOException("connection reset");
 
-    AsyncClient<Object> client =
-        (request, options, context) -> {
+    AsyncClient client =
+        (request, options) -> {
           CompletableFuture<feign.Response> failed = new CompletableFuture<>();
           failed.completeExceptionally(underlying);
           return failed;
         };
 
     AsyncTestClient feignClient =
-        AsyncFeign.<Object>builder()
-            .client(client)
+        Feign.builder()
+            .asyncClient(client)
             .retryPolicy(RetryPolicy.never())
             .addCapability(new MicrometerObservationCapability(observationRegistry))
             .target(new HardCodedTarget<>(AsyncTestClient.class, "http://localhost"));
@@ -208,14 +207,14 @@ class MicrometerObservationCapabilityTest {
   void asyncRecordsSynchronousExceptionFromClient() {
     RuntimeException underlying = new RuntimeException("immediate failure");
 
-    AsyncClient<Object> client =
-        (request, options, context) -> {
+    AsyncClient client =
+        (request, options) -> {
           throw underlying;
         };
 
     AsyncTestClient feignClient =
-        AsyncFeign.<Object>builder()
-            .client(client)
+        Feign.builder()
+            .asyncClient(client)
             .retryPolicy(RetryPolicy.never())
             .addCapability(new MicrometerObservationCapability(observationRegistry))
             .target(new HardCodedTarget<>(AsyncTestClient.class, "http://localhost"));
