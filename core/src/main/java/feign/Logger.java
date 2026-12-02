@@ -16,7 +16,6 @@
 package feign;
 
 import static feign.Util.UTF_8;
-import static feign.Util.decodeOrDefault;
 import static feign.Util.ensureClosed;
 import static feign.Util.valuesOrEmpty;
 import static java.util.Objects.nonNull;
@@ -25,6 +24,7 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.Charset;
@@ -94,7 +94,7 @@ public abstract class Logger {
    * @param maxBodyLogBytes maximum number of body bytes to log, at least zero
    * @return this logger
    */
-  public Logger withMaxBodyLogBytes(int maxBodyLogBytes) {
+  public Logger setMaxBodyLogBytes(int maxBodyLogBytes) {
     if (maxBodyLogBytes < 0) {
       throw new IllegalArgumentException("maxBodyLogBytes must not be negative");
     }
@@ -102,16 +102,21 @@ public abstract class Logger {
     return this;
   }
 
-  private String truncatedBodyText(byte[] body, Charset charset, CodingErrorAction onError) {
+  private String decodeBodyOrNull(byte[] body, Charset charset, CodingErrorAction onError) {
+    int length = Math.min(body.length, maxBodyLogBytes);
+    boolean truncated = length < body.length;
     CharsetDecoder decoder =
         charset.newDecoder().onMalformedInput(onError).onUnmappableCharacter(onError);
-    CharBuffer out =
-        CharBuffer.allocate((int) Math.ceil(maxBodyLogBytes * (double) decoder.maxCharsPerByte()));
-    if (decoder.decode(ByteBuffer.wrap(body, 0, maxBodyLogBytes), out, false).isError()) {
+    CharBuffer loggedPrefix =
+        CharBuffer.allocate((int) Math.ceil(length * (double) decoder.maxCharsPerByte()));
+    if (decoder.decode(ByteBuffer.wrap(body, 0, length), loggedPrefix, !truncated).isError()
+        || (!truncated && decoder.flush(loggedPrefix).isError())) {
       return null;
     }
-    out.flip();
-    return out + "... (truncated, " + body.length + " bytes)";
+    ((Buffer) loggedPrefix).flip();
+    return truncated
+        ? loggedPrefix + "... (truncated, " + body.length + " bytes)"
+        : loggedPrefix.toString();
   }
 
   protected void logRequest(String configKey, Level logLevel, Request request) {
@@ -131,14 +136,10 @@ public abstract class Logger {
       if (request.body() != null) {
         bodyLength = request.length();
         if (logLevel.atLeast(Level.FULL)) {
-          String bodyText = null;
-          if (request.charset() != null) {
-            bodyText =
-                bodyLength > maxBodyLogBytes
-                    ? truncatedBodyText(
-                        request.body(), request.charset(), CodingErrorAction.REPLACE)
-                    : new String(request.body(), request.charset());
-          }
+          String bodyText =
+              request.charset() != null
+                  ? decodeBodyOrNull(request.body(), request.charset(), CodingErrorAction.REPLACE)
+                  : null;
           log(configKey, ""); // CRLF
           log(configKey, "%s", bodyText != null ? bodyText : "Binary data");
         }
@@ -163,8 +164,7 @@ public abstract class Logger {
    * InflaterInputStream} wrapped by {@link DefaultClient}) are eagerly consumed and decompressed
    * before reaching the {@link feign.codec.Decoder}, while response headers such as {@code
    * Content-Encoding} remain unchanged. At {@link Level#NONE} and {@link Level#BASIC}, the response
-   * body is not read or rebuffered. Feign 14 stops rebuffering the response for logging and logs a
-   * capped streaming copy of the body instead.
+   * body is not read or rebuffered.
    */
   protected Response logAndRebufferResponse(
       String configKey, Level logLevel, Response response, long elapsedTime) throws IOException {
@@ -187,10 +187,7 @@ public abstract class Logger {
         byte[] bodyData = rebufferBody(response);
         bodyLength = bodyData.length;
         if (logLevel.atLeast(Level.FULL) && bodyLength > 0) {
-          String bodyText =
-              bodyLength > maxBodyLogBytes
-                  ? truncatedBodyText(bodyData, UTF_8, CodingErrorAction.REPORT)
-                  : decodeOrDefault(bodyData, UTF_8, null);
+          String bodyText = decodeBodyOrNull(bodyData, UTF_8, CodingErrorAction.REPORT);
           log(configKey, "%s", bodyText != null ? bodyText : "Binary data");
         }
         log(configKey, "<--- END HTTP (%s-byte body)", bodyLength);

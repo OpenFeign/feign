@@ -28,7 +28,7 @@ import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
-class LoggerBodyLengthTest {
+class LoggerMaxBodyLogBytesTest {
 
   private static final String CONFIG_KEY = "TestApi#testMethod()";
 
@@ -38,14 +38,16 @@ class LoggerBodyLengthTest {
   void requestBodyLoggedInFullByDefault() {
     String body = "a".repeat(10_000);
 
-    logger.logRequest(CONFIG_KEY, Level.FULL, request(body));
+    logger.logRequest(CONFIG_KEY, Level.FULL, createPostRequest(body));
 
     assertThat(logger.messages).contains(body).contains("---> END HTTP (10000-byte body)");
   }
 
   @Test
   void requestBodyTruncated() {
-    logger.withMaxBodyLogBytes(5).logRequest(CONFIG_KEY, Level.FULL, request("0123456789"));
+    logger
+        .setMaxBodyLogBytes(5)
+        .logRequest(CONFIG_KEY, Level.FULL, createPostRequest("0123456789"));
 
     assertThat(logger.messages)
         .contains("01234... (truncated, 10 bytes)")
@@ -54,21 +56,23 @@ class LoggerBodyLengthTest {
 
   @Test
   void requestBodyAtLimitNotTruncated() {
-    logger.withMaxBodyLogBytes(10).logRequest(CONFIG_KEY, Level.FULL, request("0123456789"));
+    logger
+        .setMaxBodyLogBytes(10)
+        .logRequest(CONFIG_KEY, Level.FULL, createPostRequest("0123456789"));
 
     assertThat(logger.messages).contains("0123456789");
   }
 
   @Test
   void requestBodyNotCutInsideMultibyteSequence() {
-    logger.withMaxBodyLogBytes(5).logRequest(CONFIG_KEY, Level.FULL, request("ééééé"));
+    logger.setMaxBodyLogBytes(5).logRequest(CONFIG_KEY, Level.FULL, createPostRequest("ééééé"));
 
     assertThat(logger.messages).contains("éé... (truncated, 10 bytes)");
   }
 
   @Test
   void requestBodyNotCutInsideFourByteSequence() {
-    logger.withMaxBodyLogBytes(3).logRequest(CONFIG_KEY, Level.FULL, request("a😀b"));
+    logger.setMaxBodyLogBytes(3).logRequest(CONFIG_KEY, Level.FULL, createPostRequest("a😀b"));
 
     assertThat(logger.messages).contains("a... (truncated, 6 bytes)");
   }
@@ -76,8 +80,8 @@ class LoggerBodyLengthTest {
   @Test
   void requestBodyCutOnCharBoundaryOfDeclaredCharset() {
     logger
-        .withMaxBodyLogBytes(3)
-        .logRequest(CONFIG_KEY, Level.FULL, request("abc", StandardCharsets.UTF_16BE));
+        .setMaxBodyLogBytes(3)
+        .logRequest(CONFIG_KEY, Level.FULL, createPostRequest("abc", StandardCharsets.UTF_16BE));
 
     assertThat(logger.messages).contains("a... (truncated, 6 bytes)");
   }
@@ -86,7 +90,7 @@ class LoggerBodyLengthTest {
   void responseBodyLoggedInFullByDefault() throws Exception {
     String body = "b".repeat(10_000);
 
-    logger.logAndRebufferResponse(CONFIG_KEY, Level.FULL, response(body), 1);
+    logger.logAndRebufferResponse(CONFIG_KEY, Level.FULL, buildUtf8Response(body), 1);
 
     assertThat(logger.messages).contains(body).contains("<--- END HTTP (10000-byte body)");
   }
@@ -95,22 +99,22 @@ class LoggerBodyLengthTest {
   void responseBodyTruncatedButFullyRebuffered() throws Exception {
     String body = "b".repeat(10_240);
 
-    Response result =
+    Response rebufferedResponse =
         logger
-            .withMaxBodyLogBytes(4)
-            .logAndRebufferResponse(CONFIG_KEY, Level.FULL, response(body), 1);
+            .setMaxBodyLogBytes(4)
+            .logAndRebufferResponse(CONFIG_KEY, Level.FULL, buildUtf8Response(body), 1);
 
     assertThat(logger.messages)
         .contains("bbbb... (truncated, 10240 bytes)")
         .contains("<--- END HTTP (10240-byte body)");
-    assertThat(Util.toString(result.body().asReader(Util.UTF_8))).isEqualTo(body);
+    assertThat(Util.toString(rebufferedResponse.body().asReader(Util.UTF_8))).isEqualTo(body);
   }
 
   @Test
   void truncatedMultibyteResponseBodyNotTreatedAsBinary() throws Exception {
     logger
-        .withMaxBodyLogBytes(5)
-        .logAndRebufferResponse(CONFIG_KEY, Level.FULL, response("ééééé"), 1);
+        .setMaxBodyLogBytes(5)
+        .logAndRebufferResponse(CONFIG_KEY, Level.FULL, buildUtf8Response("ééééé"), 1);
 
     assertThat(logger.messages).contains("éé... (truncated, 10 bytes)");
   }
@@ -120,27 +124,27 @@ class LoggerBodyLengthTest {
     Response response =
         Response.builder()
             .status(200)
-            .request(request(null))
+            .request(createPostRequest(null))
             .headers(Collections.<String, Collection<String>>emptyMap())
             .body(new byte[] {(byte) 0xff, (byte) 0xfe, (byte) 0xfd})
             .build();
 
-    logger.withMaxBodyLogBytes(2).logAndRebufferResponse(CONFIG_KEY, Level.FULL, response, 1);
+    logger.setMaxBodyLogBytes(2).logAndRebufferResponse(CONFIG_KEY, Level.FULL, response, 1);
 
     assertThat(logger.messages).contains("Binary data");
   }
 
   @Test
   void negativeMaxBodyLogBytesRejected() {
-    assertThatThrownBy(() -> logger.withMaxBodyLogBytes(-1))
+    assertThatThrownBy(() -> logger.setMaxBodyLogBytes(-1))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
-  private static Request request(String body) {
-    return request(body, StandardCharsets.UTF_8);
+  private static Request createPostRequest(String body) {
+    return createPostRequest(body, StandardCharsets.UTF_8);
   }
 
-  private static Request request(String body, Charset charset) {
+  private static Request createPostRequest(String body, Charset charset) {
     return Request.create(
         HttpMethod.POST,
         "/api",
@@ -149,10 +153,10 @@ class LoggerBodyLengthTest {
         charset);
   }
 
-  private static Response response(String body) {
+  private static Response buildUtf8Response(String body) {
     return Response.builder()
         .status(200)
-        .request(request(null))
+        .request(createPostRequest(null))
         .headers(Collections.<String, Collection<String>>emptyMap())
         .body(body, Util.UTF_8)
         .build();

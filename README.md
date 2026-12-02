@@ -1303,7 +1303,7 @@ number of body bytes it writes:
 
 ```java
 GitHub github = Feign.builder()
-                     .logger(new Slf4jLogger().withMaxBodyLogBytes(1024))
+                     .logger(new Slf4jLogger().setMaxBodyLogBytes(1024))
                      .logLevel(Logger.Level.FULL)
                      .target(GitHub.class, "https://api.github.com");
 ```
