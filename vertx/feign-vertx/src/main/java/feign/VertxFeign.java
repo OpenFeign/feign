@@ -190,6 +190,12 @@ public final class VertxFeign extends Feign {
       return this;
     }
 
+    @Override
+    public Builder exchangeListener(final ExchangeListener exchangeListener) {
+      super.exchangeListener(exchangeListener);
+      return this;
+    }
+
     /**
      * Sets encoder.
      *
@@ -390,7 +396,8 @@ public final class VertxFeign extends Feign {
               client,
               retryPolicy,
               requestInterceptors,
-              logger.withLevel(logLevel),
+              CompositeExchangeListener.combineIntoSingleListener(
+                  logger.listenerAt(logLevel), exchangeListeners),
               decode404);
       final ParseHandlersByName handlersByName =
           new ParseHandlersByName(

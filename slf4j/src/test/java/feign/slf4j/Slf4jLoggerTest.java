@@ -104,8 +104,8 @@ public class Slf4jLoggerTest {
 
     logger = new Slf4jLogger();
     logger.log(CONFIG_KEY, "A message with %d formatting %s.", 2, "tokens");
-    logger.logRequest(CONFIG_KEY, Logger.Level.BASIC, REQUEST);
-    logger.logAndRebufferResponse(CONFIG_KEY, Logger.Level.BASIC, RESPONSE, 273);
+    logger.listenerAt(Logger.Level.BASIC).onRequest(CONFIG_KEY, REQUEST);
+    logger.listenerAt(Logger.Level.BASIC).onResponse(CONFIG_KEY, RESPONSE, 273);
   }
 
   @Test
@@ -121,8 +121,8 @@ public class Slf4jLoggerTest {
 
     logger = new Slf4jLogger();
     logger.log(CONFIG_KEY, "A message with %d formatting %s.", 2, "tokens");
-    logger.logRequest(CONFIG_KEY, Logger.Level.BASIC, REQUEST);
-    logger.logAndRebufferResponse(CONFIG_KEY, Logger.Level.BASIC, RESPONSE, 273);
+    logger.listenerAt(Logger.Level.BASIC).onRequest(CONFIG_KEY, REQUEST);
+    logger.listenerAt(Logger.Level.BASIC).onResponse(CONFIG_KEY, RESPONSE, 273);
   }
 
   @Test
@@ -142,7 +142,7 @@ public class Slf4jLoggerTest {
 
     // when
     Response result =
-        logger.logAndRebufferResponse(CONFIG_KEY, Logger.Level.HEADERS, responseWithBody, 273);
+        logger.listenerAt(Logger.Level.HEADERS).onResponse(CONFIG_KEY, responseWithBody, 273);
 
     // then
     String body1 = Util.toString(result.body().asReader(Util.UTF_8));
@@ -167,7 +167,7 @@ public class Slf4jLoggerTest {
 
     // when
     Response result =
-        logger.logAndRebufferResponse(CONFIG_KEY, Logger.Level.FULL, responseWithBody, 100);
+        logger.listenerAt(Logger.Level.FULL).onResponse(CONFIG_KEY, responseWithBody, 100);
 
     // then
     byte[] bodyBytes = Util.toByteArray(result.body().asInputStream());
@@ -193,7 +193,7 @@ public class Slf4jLoggerTest {
 
     // when
     Response result =
-        logger.logAndRebufferResponse(CONFIG_KEY, Logger.Level.HEADERS, responseWithBody, 150);
+        logger.listenerAt(Logger.Level.HEADERS).onResponse(CONFIG_KEY, responseWithBody, 150);
 
     // then
     String read1 = Util.toString(result.body().asReader(Util.UTF_8));
@@ -208,24 +208,24 @@ public class Slf4jLoggerTest {
   void doesNotLogWhenDebugDisabled() throws Exception {
     RecordingLogger recording = new RecordingLogger(false);
     logger = new Slf4jLogger(recording);
-    Response streaming = streamingResponse("{\"error\":\"test\"}");
+    Response streamingResponse = createStreamingErrorResponse("{\"error\":\"test\"}");
 
-    ExchangeListener leveled = logger.withLevel(Logger.Level.FULL);
-    leveled.onRequest(CONFIG_KEY, REQUEST);
-    Response result = leveled.onResponse(CONFIG_KEY, streaming, 273);
+    ExchangeListener fullLevelListener = logger.listenerAt(Logger.Level.FULL);
+    fullLevelListener.onRequest(CONFIG_KEY, REQUEST);
+    Response result = fullLevelListener.onResponse(CONFIG_KEY, streamingResponse, 273);
 
-    assertThat(result).isSameAs(streaming);
+    assertThat(result).isSameAs(streamingResponse);
     assertThat(recording.messages).isEmpty();
   }
 
   @Test
-  void recordsBasicExchange() throws Exception {
+  void logsRequestAndResponseLinesAtBasicLevel() throws Exception {
     RecordingLogger recording = new RecordingLogger(true);
     logger = new Slf4jLogger(recording);
 
-    ExchangeListener leveled = logger.withLevel(Logger.Level.BASIC);
-    leveled.onRequest(CONFIG_KEY, REQUEST);
-    leveled.onResponse(CONFIG_KEY, RESPONSE, 273);
+    ExchangeListener basicLevelListener = logger.listenerAt(Logger.Level.BASIC);
+    basicLevelListener.onRequest(CONFIG_KEY, REQUEST);
+    basicLevelListener.onResponse(CONFIG_KEY, RESPONSE, 273);
 
     assertThat(recording.messages)
         .containsExactly(
@@ -238,14 +238,14 @@ public class Slf4jLoggerTest {
     RecordingLogger recording = new RecordingLogger(true);
     logger = new Slf4jLogger(recording);
 
-    Response result =
+    Response returnedResponse =
         logger
-            .withLevel(Logger.Level.FULL)
-            .onResponse(CONFIG_KEY, streamingResponse("{\"message\":\"details\"}"), 100);
+            .listenerAt(Logger.Level.FULL)
+            .onResponse(CONFIG_KEY, createStreamingErrorResponse("{\"message\":\"details\"}"), 100);
 
-    assertThat(result.body().isRepeatable()).isFalse();
+    assertThat(returnedResponse.body().isRepeatable()).isFalse();
     assertThat(recording.messages).containsExactly("[someMethod] <--- HTTP/1.1 500 Error (100ms)");
-    assertThat(Util.toString(result.body().asReader(Util.UTF_8)))
+    assertThat(Util.toString(returnedResponse.body().asReader(Util.UTF_8)))
         .isEqualTo("{\"message\":\"details\"}");
     assertThat(recording.messages)
         .containsExactly(
@@ -255,7 +255,7 @@ public class Slf4jLoggerTest {
             "[someMethod] <--- END HTTP (21-byte body)");
   }
 
-  private static Response streamingResponse(String body) {
+  private static Response createStreamingErrorResponse(String body) {
     return Response.builder()
         .status(500)
         .reason("Error")

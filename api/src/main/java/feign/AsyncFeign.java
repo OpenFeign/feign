@@ -205,7 +205,7 @@ public final class AsyncFeign<C> {
 
     @Override
     public AsyncFeign<C> internalBuild() {
-      final ExchangeListener exchangeListener = exchangeListener();
+      final ExchangeListener exchangeListener = buildExchangeListener();
       AsyncResponseHandler responseHandler =
           (AsyncResponseHandler)
               Capability.enrich(

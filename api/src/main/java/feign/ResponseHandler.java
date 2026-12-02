@@ -43,9 +43,7 @@ public class ResponseHandler {
   private final ResponseInterceptor.Chain executionChain;
 
   /**
-   * @deprecated use {@link #ResponseHandler(ExchangeListener, Decoder, ErrorDecoder, boolean,
-   *     boolean, boolean, boolean, ResponseInterceptor.Chain)} with {@code
-   *     logger.withLevel(logLevel)}.
+   * @deprecated use the {@link ExchangeListener} constructor with {@code logger.listenerAt(level)}.
    */
   @Deprecated
   public ResponseHandler(
@@ -58,7 +56,7 @@ public class ResponseHandler {
       boolean decodeVoid,
       ResponseInterceptor.Chain executionChain) {
     this(
-        logger.withLevel(logLevel),
+        logger.listenerAt(logLevel),
         decoder,
         errorDecoder,
         dismiss404,
@@ -69,9 +67,7 @@ public class ResponseHandler {
   }
 
   /**
-   * @deprecated use {@link #ResponseHandler(ExchangeListener, Decoder, ErrorDecoder, boolean,
-   *     boolean, boolean, boolean, ResponseInterceptor.Chain)} with {@code
-   *     logger.withLevel(logLevel)}.
+   * @deprecated use the {@link ExchangeListener} constructor with {@code logger.listenerAt(level)}.
    */
   @Deprecated
   public ResponseHandler(
@@ -85,7 +81,7 @@ public class ResponseHandler {
       boolean decodeErrorResponses,
       ResponseInterceptor.Chain executionChain) {
     this(
-        logger.withLevel(logLevel),
+        logger.listenerAt(logLevel),
         decoder,
         errorDecoder,
         dismiss404,

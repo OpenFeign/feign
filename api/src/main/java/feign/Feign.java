@@ -210,7 +210,7 @@ public abstract class Feign {
 
     @Override
     public Feign internalBuild() {
-      final ExchangeListener exchangeListener = exchangeListener();
+      final ExchangeListener exchangeListener = buildExchangeListener();
       final ResponseHandler responseHandler =
           new ResponseHandler(
               exchangeListener,

@@ -16,10 +16,10 @@
 package feign;
 
 import static feign.Util.UTF_8;
-import static feign.Util.decodeOrDefault;
 import static feign.Util.valuesOrEmpty;
 import static java.util.Objects.nonNull;
 
+import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
 import java.io.FilterInputStream;
 import java.io.IOException;
@@ -29,9 +29,11 @@ import java.io.OutputStream;
 import java.io.PrintWriter;
 import java.io.Reader;
 import java.io.StringWriter;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
 import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.logging.FileHandler;
 import java.util.logging.Handler;
@@ -63,7 +65,7 @@ public abstract class Logger {
 
   /**
    * Sets how many body bytes are logged per request or response at {@link Level#FULL}. Longer
-   * bodies are truncated on a UTF-8 character boundary. Defaults to 8192.
+   * bodies are truncated on a character boundary. Defaults to 8192.
    *
    * @return this logger
    */
@@ -79,8 +81,16 @@ public abstract class Logger {
    * Returns the {@link ExchangeListener} that logs at {@code level}. Feign calls it on every
    * exchange; at {@link Level#NONE} it does nothing.
    */
-  public ExchangeListener withLevel(Level level) {
-    return new Leveled(Util.checkNotNull(level, "level"));
+  public ExchangeListener listenerAt(Level level) {
+    Util.checkNotNull(level, "level");
+    return level == Level.NONE
+        ? new ExchangeListener() {}
+        : new LevelFilteringExchangeListener(level);
+  }
+
+  /** Return {@code false} to skip logging, and body capture, while the backend is disabled. */
+  protected boolean isLoggable() {
+    return true;
   }
 
   /**
@@ -138,7 +148,7 @@ public abstract class Logger {
                     return body.contentLength();
                   })
               .orElse(0L);
-      log(configKey, "---> END HTTP (%s-byte body)", bodyLength);
+      log(configKey, "---> END HTTP (%s)", bodySize(bodyLength));
     }
   }
 
@@ -147,15 +157,13 @@ public abstract class Logger {
   }
 
   /**
-   * Logs the response.
-   *
-   * @deprecated Feign no longer rebuffers the response body. This hook is still invoked and
-   *     delegates to {@link #logResponse(String, Level, Response, long)}; override that instead.
+   * @deprecated Feign no longer rebuffers the response body. Still invoked; it delegates to {@link
+   *     #logAndWrapResponse(String, Level, Response, long)}, so override that instead.
    */
   @Deprecated
   protected Response logAndRebufferResponse(
       String configKey, Level logLevel, Response response, long elapsedTime) throws IOException {
-    return logResponse(configKey, logLevel, response, elapsedTime);
+    return logAndWrapResponse(configKey, logLevel, response, elapsedTime);
   }
 
   /**
@@ -164,12 +172,12 @@ public abstract class Logger {
    * once, and a streamed body is wrapped so that it is logged while the caller reads it, once it
    * reaches end of stream or is closed. Use the returned response in place of {@code response}.
    */
-  protected Response logResponse(
-      String configKey, Level logLevel, Response response, long elapsedTime) throws IOException {
+  protected Response logAndWrapResponse(
+      String configKey, Level logLevel, Response response, long elapsedMillis) throws IOException {
     String protocolVersion = resolveProtocolVersion(response.protocolVersion());
     String reason = response.reason() != null ? " " + response.reason() : "";
     int status = response.status();
-    log(configKey, "<--- %s %s%s (%sms)", protocolVersion, status, reason, elapsedTime);
+    log(configKey, "<--- %s %s%s (%sms)", protocolVersion, status, reason, elapsedMillis);
     if (!logLevel.atLeast(Level.HEADERS)) {
       return response;
     }
@@ -182,20 +190,21 @@ public abstract class Logger {
     }
     if (!logLevel.atLeast(Level.FULL)) {
       Integer length = body.length();
-      log(
-          configKey,
-          "<--- END HTTP (%s)",
-          length == null ? "unknown length" : length + "-byte body");
+      log(configKey, "<--- END HTTP (%s)", bodySize(length == null ? -1 : length));
       return response;
     }
     if (body.isRepeatable()) {
       BodyCapture capture = new BodyCapture(maxBodyLogBytes);
       try (InputStream in = body.asInputStream()) {
-        capture.readFrom(in);
+        capture.captureUpToLimit(in);
       }
       Integer length = body.length();
-      logResponseBody(
-          configKey, capture, length != null ? length : capture.total, true, response.charset());
+      logResponseBodyAndEnd(
+          configKey,
+          capture,
+          length != null ? length : capture.totalBytesSeen,
+          true,
+          response.charset());
       return response;
     }
     return response.toBuilder().body(new LoggingBody(configKey, body, response.charset())).build();
@@ -220,37 +229,57 @@ public abstract class Logger {
     BodyCapture capture = new BodyCapture(maxBodyLogBytes);
     try {
       body.writeTo(capture);
-    } catch (BodyCapture.LimitReached e) {
+    } catch (BodyCapture.BodyLogLimitReachedException e) {
       capture.truncated = true;
     } catch (IOException e) {
       log(configKey, "<body not logged: %s>", e.getMessage());
       return;
     }
-    logBodyText(configKey, capture, requestCharset(request));
+    logCapturedBody(configKey, capture, getRequestCharsetOrUtf8(request));
   }
 
-  private void logResponseBody(
-      String configKey, BodyCapture capture, long total, boolean complete, Charset charset) {
+  private void logResponseBodyAndEnd(
+      String configKey,
+      BodyCapture capture,
+      long bodyByteCount,
+      boolean readToEndOfStream,
+      Charset charset) {
     log(configKey, ""); // CRLF
-    logBodyText(configKey, capture, charset);
-    if (complete) {
-      log(configKey, "<--- END HTTP (%s-byte body)", total);
+    logCapturedBody(configKey, capture, charset);
+    if (readToEndOfStream) {
+      log(configKey, "<--- END HTTP (%s-byte body)", bodyByteCount);
     } else {
-      log(configKey, "<--- END HTTP (%s bytes read before close)", total);
+      log(configKey, "<--- END HTTP (%s bytes read before close)", bodyByteCount);
     }
   }
 
-  private void logBodyText(String configKey, BodyCapture capture, Charset charset) {
-    byte[] text = capture.text();
-    if (text.length > 0) {
-      log(configKey, "%s", decodeOrDefault(text, charset, "Binary data"));
+  private void logCapturedBody(String configKey, BodyCapture capture, Charset charset) {
+    byte[] capturedBytes = capture.bytes();
+    if (capturedBytes.length > 0) {
+      String text = decodePrefix(capturedBytes, charset, !capture.truncated);
+      log(configKey, "%s", text != null ? text : "Binary data");
     }
     if (capture.truncated) {
-      log(configKey, "<body truncated after %s bytes>", text.length);
+      log(configKey, "<body truncated after %s bytes>", capturedBytes.length);
     }
   }
 
-  private static Charset requestCharset(Request request) {
+  private static String decodePrefix(byte[] bytes, Charset charset, boolean endOfInput) {
+    CharsetDecoder decoder = charset.newDecoder();
+    CharBuffer out =
+        CharBuffer.allocate((int) Math.ceil(bytes.length * (double) decoder.maxCharsPerByte()));
+    if (decoder.decode(ByteBuffer.wrap(bytes), out, endOfInput).isError()) {
+      return null;
+    }
+    out.flip();
+    return out.toString();
+  }
+
+  private static String bodySize(long length) {
+    return length < 0 ? "unknown length" : length + "-byte body";
+  }
+
+  private static Charset getRequestCharsetOrUtf8(Request request) {
     for (String contentType : valuesOrEmpty(request.headers(), Util.CONTENT_TYPE)) {
       Charset charset = Util.charsetOfContentType(contentType);
       if (charset != null) {
@@ -284,17 +313,17 @@ public abstract class Logger {
     return "UNKNOWN";
   }
 
-  private final class Leveled implements ExchangeListener {
+  private final class LevelFilteringExchangeListener implements ExchangeListener {
 
     private final Level level;
 
-    Leveled(Level level) {
+    LevelFilteringExchangeListener(Level level) {
       this.level = level;
     }
 
     @Override
     public void onRequest(String configKey, Request request) {
-      if (level != Level.NONE) {
+      if (isLoggable()) {
         logRequest(configKey, level, request);
       }
     }
@@ -303,7 +332,7 @@ public abstract class Logger {
     @Override
     public Response onResponse(String configKey, Response response, long elapsedTime)
         throws IOException {
-      if (level == Level.NONE) {
+      if (!isLoggable()) {
         return response;
       }
       return logAndRebufferResponse(configKey, level, response, elapsedTime);
@@ -311,14 +340,14 @@ public abstract class Logger {
 
     @Override
     public void onRetry(String configKey) {
-      if (level != Level.NONE) {
+      if (isLoggable()) {
         logRetry(configKey, level);
       }
     }
 
     @Override
     public void onIOException(String configKey, IOException e, long elapsedTime) {
-      if (level != Level.NONE) {
+      if (isLoggable()) {
         logIOException(configKey, level, e, elapsedTime);
       }
     }
@@ -326,32 +355,32 @@ public abstract class Logger {
 
   private static final class BodyCapture extends OutputStream {
 
-    private final byte[] data;
-    private int length;
-    private long total;
+    private final int limit;
+    private final ByteArrayOutputStream capturedBytes = new ByteArrayOutputStream();
+    private long totalBytesSeen;
     private boolean truncated;
 
     BodyCapture(int limit) {
-      this.data = new byte[limit];
+      this.limit = limit;
     }
 
-    void readFrom(InputStream in) throws IOException {
-      byte[] buffer = new byte[Math.max(Math.min(data.length, 8192), 1)];
-      int read;
-      while (length < data.length && (read = in.read(buffer, 0, buffer.length)) != -1) {
-        capture(buffer, 0, read);
+    void captureUpToLimit(InputStream in) throws IOException {
+      byte[] buffer = new byte[Math.max(Math.min(limit, 8192), 1)];
+      int bytesRead;
+      while (capturedBytes.size() < limit
+          && (bytesRead = in.read(buffer, 0, buffer.length)) != -1) {
+        appendWithinLimit(buffer, 0, bytesRead);
       }
       if (!truncated && in.read() != -1) {
         truncated = true;
       }
     }
 
-    void capture(byte[] b, int off, int len) {
-      total += len;
-      int copied = Math.min(len, data.length - length);
-      System.arraycopy(b, off, data, length, copied);
-      length += copied;
-      if (copied < len) {
+    void appendWithinLimit(byte[] bytes, int offset, int length) {
+      totalBytesSeen += length;
+      int copied = Math.min(length, limit - capturedBytes.size());
+      capturedBytes.write(bytes, offset, copied);
+      if (copied < length) {
         truncated = true;
       }
     }
@@ -363,31 +392,18 @@ public abstract class Logger {
 
     @Override
     public void write(byte[] b, int off, int len) throws IOException {
-      capture(b, off, len);
+      appendWithinLimit(b, off, len);
       if (truncated) {
-        throw new LimitReached();
+        throw new BodyLogLimitReachedException();
       }
     }
 
-    byte[] text() {
-      return Arrays.copyOf(data, truncated ? utf8Boundary() : length);
+    byte[] bytes() {
+      return capturedBytes.toByteArray();
     }
 
-    private int utf8Boundary() {
-      int start = length - 1;
-      while (start > 0 && length - start < 4 && (data[start] & 0xC0) == 0x80) {
-        start--;
-      }
-      if (start < 0) {
-        return 0;
-      }
-      int lead = data[start] & 0xFF;
-      int charLength = lead >= 0xF0 ? 4 : lead >= 0xE0 ? 3 : lead >= 0xC0 ? 2 : 1;
-      return charLength > length - start ? start : length;
-    }
-
-    private static final class LimitReached extends IOException {
-      LimitReached() {
+    private static final class BodyLogLimitReachedException extends IOException {
+      BodyLogLimitReachedException() {
         super("body log limit reached");
       }
 
@@ -441,14 +457,14 @@ public abstract class Logger {
       try {
         delegate.close();
       } finally {
-        finish(false);
+        logResponseBodyOnce(false);
       }
     }
 
-    synchronized void finish(boolean complete) {
+    synchronized void logResponseBodyOnce(boolean bodyFullyRead) {
       if (!logged) {
         logged = true;
-        logResponseBody(configKey, capture, capture.total, complete, charset);
+        logResponseBodyAndEnd(configKey, capture, capture.totalBytesSeen, bodyFullyRead, charset);
       }
     }
 
@@ -462,9 +478,9 @@ public abstract class Logger {
       public int read() throws IOException {
         int b = super.read();
         if (b == -1) {
-          finish(true);
+          logResponseBodyOnce(true);
         } else {
-          capture.capture(new byte[] {(byte) b}, 0, 1);
+          capture.appendWithinLimit(new byte[] {(byte) b}, 0, 1);
         }
         return b;
       }
@@ -473,9 +489,9 @@ public abstract class Logger {
       public int read(byte[] b, int off, int len) throws IOException {
         int read = super.read(b, off, len);
         if (read == -1) {
-          finish(true);
+          logResponseBodyOnce(true);
         } else {
-          capture.capture(b, off, read);
+          capture.appendWithinLimit(b, off, read);
         }
         return read;
       }
@@ -483,7 +499,7 @@ public abstract class Logger {
       @Override
       public long skip(long n) throws IOException {
         long skipped = super.skip(n);
-        capture.total += skipped;
+        capture.totalBytesSeen += skipped;
         return skipped;
       }
 
@@ -497,7 +513,7 @@ public abstract class Logger {
         try {
           super.close();
         } finally {
-          finish(false);
+          logResponseBodyOnce(false);
         }
       }
     }
@@ -576,26 +592,8 @@ public abstract class Logger {
     }
 
     @Override
-    protected void logRequest(String configKey, Level logLevel, Request request) {
-      if (logger.isLoggable(java.util.logging.Level.FINE)) {
-        super.logRequest(configKey, logLevel, request);
-      }
-    }
-
-    @Deprecated
-    @Override
-    protected Response logAndRebufferResponse(
-        String configKey, Level logLevel, Response response, long elapsedTime) throws IOException {
-      return super.logAndRebufferResponse(configKey, logLevel, response, elapsedTime);
-    }
-
-    @Override
-    protected Response logResponse(
-        String configKey, Level logLevel, Response response, long elapsedTime) throws IOException {
-      if (logger.isLoggable(java.util.logging.Level.FINE)) {
-        return super.logResponse(configKey, logLevel, response, elapsedTime);
-      }
-      return response;
+    protected boolean isLoggable() {
+      return logger.isLoggable(java.util.logging.Level.FINE);
     }
 
     @Override

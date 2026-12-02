@@ -1277,7 +1277,7 @@ public class Example {
 ```
 
 > **A Note on Bodies**:
-> `Logger` never reads a body into memory. At `Logger.Level.FULL` it logs up to 8192 bytes of each body; change this with `logger.withMaxBodyLogBytes(n)`. Longer bodies are cut on a UTF-8 character boundary. A repeatable body is logged straight away. A streamed response body is logged while the decoder or your code reads it, so its lines and `<--- END HTTP` appear when the stream is fully read or closed. A streamed request body is logged as `<streaming body, N bytes>`. At `Logger.Level.HEADERS` the body length is logged only when it is known up front.
+> `Logger` never reads a body into memory. At `Logger.Level.FULL` it logs up to 8192 bytes of each body; change this with `logger.withMaxBodyLogBytes(n)`. Longer bodies are cut on a character boundary. A repeatable body is logged straight away. A streamed response body is logged while the decoder or your code reads it, so its lines and `<--- END HTTP` appear when the stream is fully read or closed. A streamed request body is logged as `<streaming body, N bytes>`. At `Logger.Level.HEADERS` the body length is logged only when it is known up front.
 
 > **A Note on JavaLogger**:
 > Avoid using of default ```JavaLogger()``` constructor - it was marked as deprecated and will be removed soon.

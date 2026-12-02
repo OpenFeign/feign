@@ -134,8 +134,9 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   }
 
   /** The {@link #logger(Logger) logger} at its {@link #logLevel level}, then the listeners. */
-  ExchangeListener exchangeListener() {
-    return ExchangeListeners.of(logger.withLevel(logLevel), exchangeListeners);
+  ExchangeListener buildExchangeListener() {
+    return CompositeExchangeListener.combineIntoSingleListener(
+        logger.listenerAt(logLevel), exchangeListeners);
   }
 
   public B encoder(Encoder encoder) {

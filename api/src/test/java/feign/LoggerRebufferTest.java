@@ -38,7 +38,7 @@ class LoggerRebufferTest {
   }
 
   @Test
-  void headersLevelRebuffersResponseBody() throws Exception {
+  void headersLevelKeepsRepeatableBodyReadable() throws Exception {
     // given
     TestLogger logger = new TestLogger();
     String originalBody = "{\"status\":\"error\",\"message\":\"Not found\"}";
@@ -89,7 +89,7 @@ class LoggerRebufferTest {
   }
 
   @Test
-  void fullLevelRebuffersResponseBody() throws Exception {
+  void fullLevelKeepsRepeatableBodyReadable() throws Exception {
     // given
     TestLogger logger = new TestLogger();
     String originalBody = "{\"data\":{\"id\":123,\"name\":\"test\"}}";
