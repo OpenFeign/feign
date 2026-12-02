@@ -54,6 +54,9 @@ class Rfc6570RequestLineTest {
 
     @RequestLine("GET {+base}/items")
     void leadingReservedBase(@Param("base") String base);
+
+    @RequestLine("GET {;a}")
+    void matrixParameter(@Param("a") String a);
   }
 
   private final MockWebServer server = new MockWebServer();
@@ -139,6 +142,17 @@ class Rfc6570RequestLineTest {
     enqueueResponseAndBuildApi().leadingReservedBase(";@evil.example");
 
     assertThat(server.takeRequest().getPath()).isEqualTo("/;@evil.example/items");
+  }
+
+  @Test
+  void leadingPathStyleExpressionAttachesToTheLastTargetSegment() throws Exception {
+    System.setProperty(Expressions.RFC6570_PROPERTY, "true");
+    server.enqueue(new MockResponse());
+    Api api = Feign.builder().target(Api.class, "http://localhost:" + server.getPort() + "/res");
+
+    api.matrixParameter("1");
+
+    assertThat(server.takeRequest().getPath()).isEqualTo("/res;a=1");
   }
 
   @Test

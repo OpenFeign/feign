@@ -244,7 +244,9 @@ public final class RequestTemplate implements Serializable {
 
     /* add the uri to result */
     String resolvedUri = uri.toString();
-    if (resolvedUri.startsWith(";") && !this.uriTemplate.toString().startsWith(";")) {
+    String uriTemplateText = this.uriTemplate.toString();
+    if (resolvedUri.startsWith(";")
+        && (uriTemplateText.startsWith("{+") || uriTemplateText.startsWith("{#"))) {
       resolvedUri = "/" + resolvedUri;
     }
     resolved.uri(resolvedUri);
