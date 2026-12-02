@@ -340,7 +340,7 @@ class DecodeErrorResponsesTest {
     BaseResponse response =
         builder()
             .decoder(new JsonDecoder())
-            .retryPolicy(QuickRetry.attempts(2))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
             .target(TestInterface.class, "http://localhost:" + server.getPort())
             .get();
 

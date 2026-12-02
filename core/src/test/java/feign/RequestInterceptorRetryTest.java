@@ -61,7 +61,7 @@ class RequestInterceptorRetryTest {
   private Api api(RequestInterceptor interceptor) {
     return Feign.builder()
         .decoder(new StringDecoder())
-        .retryPolicy(QuickRetry.attempts(2))
+        .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
         .errorDecoder(
             (_, response) ->
                 new RetryableException(

@@ -657,7 +657,7 @@ public class AsyncFeignTest {
 
     TestInterfaceAsync api =
         AsyncFeign.builder()
-            .retryPolicy(QuickRetry.attempts(2))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
             .errorDecoder(
                 (_, response) ->
                     new RetryableException(
@@ -687,7 +687,7 @@ public class AsyncFeignTest {
 
     TestInterfaceAsync api =
         AsyncFeign.builder()
-            .retryPolicy(QuickRetry.attempts(2))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
             .errorDecoder(
                 (_, response) ->
                     new RetryableException(
@@ -913,7 +913,7 @@ public class AsyncFeignTest {
     final TestInterfaceAsync sut =
         AsyncFeign.<Void>builder()
             .client(clientMock)
-            .retryPolicy(QuickRetry.attempts(expectedTryCount * 2))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(expectedTryCount * 2))
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     // Act

@@ -51,11 +51,7 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
     this.requestContext = requestContext;
     this.asyncResponseHandler = asyncResponseHandler;
     this.methodInfo = methodInfo;
-    this.retryExecutor =
-        new RetryExecutor(
-            methodHandlerConfiguration.getRetryPolicy(),
-            methodHandlerConfiguration.getMetadata(),
-            methodHandlerConfiguration.getExchangeListener());
+    this.retryExecutor = RetryExecutor.forMethod(methodHandlerConfiguration);
   }
 
   @Override

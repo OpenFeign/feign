@@ -1505,16 +1505,13 @@ The flag applies to every method on the client, and the decoder sees the status 
 decoder and a `String` return type, the error body is returned as the string. This option is experimental.
 
 ### Retry
-Feign consults a `RetryPolicy` every time an attempt fails: the client threw an `IOException`, or the response was
-turned into an exception, typically by the `ErrorDecoder`. The policy returns how long to wait before the next
-attempt, or nothing to stop. `RetryPolicy.defaults()` is used unless you configure another one. It makes up to 5
-attempts, waiting 150ms, 225ms, 337ms and 506ms in between, and retries:
+Feign asks a `RetryPolicy` every time an attempt fails. An attempt fails if the client throws an `IOException`, or if the response is turned into an exception, typically by the `ErrorDecoder`. The policy tells Feign how long to wait before the next attempt, or returns nothing to stop.
 
-* any `RetryableException`, which is how an `ErrorDecoder` asks for a retry;
-* error responses carrying a `Retry-After` header, after the delay the header asks for, up to one second;
-* `IOException`s of idempotent requests (`GET`, `HEAD`, `PUT`, `DELETE`, `OPTIONS`, `TRACE`);
-* `IOException`s of any request whose connection was never established (`ConnectException`,
-  `UnknownHostException`, `NoRouteToHostException`, `SSLHandshakeException`).
+Feign uses `RetryPolicy.newDefaultRetryPolicy()` unless you configure another one. It makes up to 5 attempts, waiting 150ms, 225ms, 337ms and 506ms in between, and retries:
+
+* any `RetryableException`, which is how an `ErrorDecoder` asks for a retry. The default `ErrorDecoder` returns one
+  for error responses carrying a `Retry-After` header, and the policy waits as long as the header asks, up to one second;
+* `IOException`s of idempotent requests (`GET`, `HEAD`, `PUT`, `DELETE`, `OPTIONS`, `TRACE`).
 
 Requests whose `Request.Body` is not repeatable are never retried, whatever the policy says.
 
@@ -1527,18 +1524,20 @@ GitHub github = Feign.builder()
         .backoff(Duration.ofMillis(200), Duration.ofSeconds(2), 2)
         .retryOnStatus(429, 503)
         .retryOnException(IOException.class)
-        .respectRetryAfter(true)
         .build())
     .target(GitHub.class, "https://api.github.com");
 ```
 
-`retryOnStatus` and `retryOnException` only apply to idempotent requests, or to connections that were never
-established. Add `.retryNonIdempotent(true)` if your server can safely process a `POST` twice. `retryIf(Predicate<RetryContext>)`
-adds any other condition.
+`retryOnStatus` and `retryOnException` only work for idempotent requests. A non-idempotent request is resent only with `.retryNonIdempotent(true)`, so add it only if your server can safely process a `POST` twice. Use `retryIf(Predicate<RetryContext>)` to add any other condition.
 
-A `RetryPolicy` is a stateless function of the `RetryContext`: the attempt number, the request sent, the response
-received if any, the failure and the time elapsed since the first attempt. One instance serves every call
-concurrently, so it must be thread-safe. `AsyncFeign` schedules the delay instead of blocking a thread.
+A `RetryPolicy` keeps no state. It works from the `RetryContext`, which holds:
+* the attempt number,
+* the request sent,
+* the response received, if any,
+* the failure,
+* the time elapsed since the first attempt.
+
+One instance serves every call at the same time, so it must be thread-safe. `AsyncFeign` schedules the delay instead of blocking a thread.
 
 When the policy stops, the last failure is thrown. An `IOException` is thrown wrapped in a `RetryableException`.
 

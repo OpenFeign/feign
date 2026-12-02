@@ -101,7 +101,7 @@ public final class VertxFeign extends Feign {
     private final List<RequestInterceptor> requestInterceptors = new ArrayList<>();
     private Logger.Level logLevel = Logger.Level.NONE;
     private Contract contract = new VertxDelegatingContract(new DefaultContract());
-    private RetryPolicy retryPolicy = RetryPolicy.defaults();
+    private RetryPolicy retryPolicy = RetryPolicy.newDefaultRetryPolicy();
     private Logger logger = new Logger.NoOpLogger();
     private Encoder encoder = new DefaultEncoder();
     private Decoder decoder = new DefaultDecoder();
