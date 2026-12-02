@@ -48,6 +48,12 @@ class Rfc6570RequestLineTest {
 
     @RequestLine("GET /search{?q}")
     void withQueryMap(@Param("q") String q, @QueryMap Map<String, Object> extra);
+
+    @RequestLine("GET {+path}")
+    void leadingReserved(@Param("path") String path);
+
+    @RequestLine("GET {+base}/items")
+    void leadingReservedBase(@Param("base") String base);
   }
 
   private final MockWebServer server = new MockWebServer();
@@ -58,7 +64,7 @@ class Rfc6570RequestLineTest {
     server.shutdown();
   }
 
-  private Api api() {
+  private Api enqueueResponseAndBuildApi() {
     server.enqueue(new MockResponse());
     return Feign.builder().target(Api.class, "http://localhost:" + server.getPort());
   }
@@ -67,7 +73,7 @@ class Rfc6570RequestLineTest {
   void reservedExpansion() throws Exception {
     System.setProperty(Expressions.RFC6570_PROPERTY, "true");
 
-    api().reserved("docs/read me.txt");
+    enqueueResponseAndBuildApi().reserved("docs/read me.txt");
 
     assertThat(server.takeRequest().getPath()).isEqualTo("/files/docs/read%20me.txt");
   }
@@ -76,7 +82,7 @@ class Rfc6570RequestLineTest {
   void queryExpansion() throws Exception {
     System.setProperty(Expressions.RFC6570_PROPERTY, "true");
 
-    api().query("a b", "c&d");
+    enqueueResponseAndBuildApi().query("a b", "c&d");
 
     assertThat(server.takeRequest().getPath()).isEqualTo("/search?q=a%20b&r=c%26d");
   }
@@ -85,7 +91,7 @@ class Rfc6570RequestLineTest {
   void undefinedQueryVariablesAreOmitted() throws Exception {
     System.setProperty(Expressions.RFC6570_PROPERTY, "true");
 
-    api().query("a", null);
+    enqueueResponseAndBuildApi().query("a", null);
 
     assertThat(server.takeRequest().getPath()).isEqualTo("/search?q=a");
   }
@@ -94,7 +100,7 @@ class Rfc6570RequestLineTest {
   void pathSegmentAndExplodedQuery() throws Exception {
     System.setProperty(Expressions.RFC6570_PROPERTY, "true");
 
-    api().exploded("42", Arrays.asList("x", "y"));
+    enqueueResponseAndBuildApi().exploded("42", Arrays.asList("x", "y"));
 
     assertThat(server.takeRequest().getPath()).isEqualTo("/items/42?tags=x&tags=y");
   }
@@ -103,7 +109,7 @@ class Rfc6570RequestLineTest {
   void queryContinuation() throws Exception {
     System.setProperty(Expressions.RFC6570_PROPERTY, "true");
 
-    api().continuation("z");
+    enqueueResponseAndBuildApi().continuation("z");
 
     assertThat(server.takeRequest().getPath()).isEqualTo("/search?fixed=yes&q=z");
   }
@@ -112,14 +118,32 @@ class Rfc6570RequestLineTest {
   void queryExpansionFollowedByQueryMap() throws Exception {
     System.setProperty(Expressions.RFC6570_PROPERTY, "true");
 
-    api().withQueryMap("a", Collections.singletonMap("page", 2));
+    enqueueResponseAndBuildApi().withQueryMap("a", Collections.singletonMap("page", 2));
 
     assertThat(server.takeRequest().getPath()).isEqualTo("/search?q=a&page=2");
   }
 
   @Test
+  void leadingReservedExpansionCannotChangeTheHost() throws Exception {
+    System.setProperty(Expressions.RFC6570_PROPERTY, "true");
+
+    enqueueResponseAndBuildApi().leadingReserved(";@evil.example/x");
+
+    assertThat(server.takeRequest().getPath()).isEqualTo("/;@evil.example/x");
+  }
+
+  @Test
+  void leadingReservedBaseCannotChangeTheHost() throws Exception {
+    System.setProperty(Expressions.RFC6570_PROPERTY, "true");
+
+    enqueueResponseAndBuildApi().leadingReservedBase(";@evil.example");
+
+    assertThat(server.takeRequest().getPath()).isEqualTo("/;@evil.example/items");
+  }
+
+  @Test
   void operatorParametersAreNotTemplateVariablesByDefault() {
-    Api api = api();
+    Api api = enqueueResponseAndBuildApi();
 
     assertThatThrownBy(() -> api.query("a", "b"))
         .isInstanceOf(EncodeException.class)

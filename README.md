@@ -228,11 +228,15 @@ For more information see [RFC 6570, Section 3.2.7](https://datatracker.ietf.org/
 
 #### RFC 6570 Operators (opt-in)
 
-Set the `feign.template.rfc6570` system property to `true` to enable the Level 2 to 4 operators
-`+ # . / ; ? &`, variable lists (`{x,y}`) and the explode modifier (`{list*}`) in `@RequestLine`
-and query templates. It is off by default, and every template then expands exactly as before.
-Templates are parsed when the client is built, so set the property before calling `target(...)`,
-either on the command line (`-Dfeign.template.rfc6570=true`) or with `System.setProperty`.
+Set the `feign.template.rfc6570` system property to `true`. This enables Level 2 to 4 operators
+like `+ # . / ; ? &`. It also enables variable lists (`{x,y}`) and the explode modifier
+(`{list*}`) in `@RequestLine` and query templates.
+
+By default, this setting is off. When it is off, templates work the same as before.
+
+Templates are parsed when the client is built. You must set this property before calling
+`target(...)`. You can do this on the command line using `-Dfeign.template.rfc6570=true` or by
+using `System.setProperty`.
 
 ```java
 public interface Search {
@@ -256,23 +260,29 @@ public interface Search {
 {x,y}              1,2
 ```
 
-Without the property, operator expressions are kept as encoded literals (`{+path}` becomes
-`%7B+path%7D`), and `{x,y}` or `{list*}` are read as a single variable with that literal name,
-which never resolves and expands to an empty string. Enabling the property fixes both.
+If you do not turn on this property, operator expressions stay as encoded literals (for example,
+`{+path}` becomes `%7B+path%7D`). Also, `{x,y}` or `{list*}` will be read as a single variable
+with that literal name. This variable never resolves and always expands to an empty string.
+Turning on the property fixes both problems.
+
+**Warning:** `{+x}` and `{#x}` do not encode reserved characters such as `/`, `?`, `#` and `@`.
+Never pass untrusted values to them, because such a value can change the path, query or fragment
+of the request.
 
 Feign intentionally differs from the RFC in these ways, even when the property is enabled:
 
 * `:` starts a regular expression, not a prefix length, so `{var:3}` is not supported.
-* Single variable `{var}` and `{;var}` expressions keep the behaviour described above: maps expand
-  as `key=value` pairs, `{;list}` repeats the name for every member, and values that are already
-  pct-encoded are not encoded again.
-* Variable names may also contain `-`, `$`, `[` and `]`, and malformed expressions are kept as
-  literals instead of failing.
+* Single variable `{var}` and `{;var}` expressions work the same way as described above:
+  * Maps expand as `key=value` pairs.
+  * `{;list}` repeats the name for every member.
+  * If a value is already pct-encoded, it is not encoded again.
+* Variable names can also include `-`, `$`, `[` and `]`. If an expression is malformed, it stays
+  as a literal instead of causing an error.
 * Operators are not supported in `@Headers` and `@Body` templates.
 
-The [uritemplate-test](https://github.com/uri-templates/uritemplate-test) suite runs against
-`UriTemplate` with the property enabled. `core/src/test/resources/uritemplate-test/feign-expectations.json`
-lists every deviation.
+The [uritemplate-test](https://github.com/uri-templates/uritemplate-test) suite tests
+`UriTemplate` when the property is turned on. You can find a list of every deviation in
+`core/src/test/resources/uritemplate-test/feign-expectations.json`.
 
 #### Undefined vs. Empty Values ####
 

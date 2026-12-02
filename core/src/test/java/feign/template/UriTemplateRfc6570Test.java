@@ -20,12 +20,14 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import feign.Util;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -50,48 +52,41 @@ import org.junit.jupiter.params.provider.MethodSource;
 class UriTemplateRfc6570Test {
 
   private static final ObjectMapper MAPPER = new ObjectMapper();
-  private static final String DIRECTORY = "/uritemplate-test/";
+  private static final String TCK_RESOURCE_DIRECTORY = "/uritemplate-test/";
   private static final List<String> SUITES =
       Arrays.asList(
           "spec-examples.json",
           "spec-examples-by-section.json",
           "extended-tests.json",
           "negative-tests.json");
-  private static final JsonNode EXPECTATIONS = read("feign-expectations.json");
+  private static final JsonNode EXPECTATIONS = readUriTemplateTestJson("feign-expectations.json");
 
   enum Deviation {
-    /** {@code :} introduces a feign regular expression, so {@code {v:3}} is not a prefix. */
     PREFIX_IS_REGEX,
-    /** A single variable {@code {m}} or {@code {;m}} expands maps as {@code k=v} pairs. */
     MAP_AS_PAIRS,
-    /** {@code {;list}} repeats the name for every member and {@code {;empty}} keeps the '='. */
     PATH_STYLE_REPEATS_NAME,
-    /** Values that are already pct-encoded are not encoded again by {@code {v}}. */
     PRE_ENCODED_VALUES,
-    /** A template whose expressions are all undefined expands to {@code null}. */
     EMPTY_EXPANSION_IS_NULL,
-    /** Variable names may also contain {@code -}, {@code $}, {@code [} and {@code ]}. */
     LENIENT_VARIABLE_NAMES,
-    /** Malformed expressions are kept as pct-encoded literals instead of failing. */
     MALFORMED_IS_LITERAL
   }
 
   @AfterEach
-  void disableRfc6570() {
+  void clearRfc6570Property() {
     System.clearProperty(Expressions.RFC6570_PROPERTY);
   }
 
-  static Stream<TckCase> cases() {
-    List<TckCase> cases = new ArrayList<>();
+  static Stream<TckCase> readTckCases() {
+    List<TckCase> tckCases = new ArrayList<>();
     for (String suite : SUITES) {
-      fields(read(suite))
+      streamFields(readUriTemplateTestJson(suite))
           .forEach(
               group -> {
                 @SuppressWarnings("unchecked")
                 Map<String, Object> variables =
                     MAPPER.convertValue(group.getValue().get("variables"), LinkedHashMap.class);
                 for (JsonNode testCase : group.getValue().get("testcases")) {
-                  cases.add(
+                  tckCases.add(
                       new TckCase(
                           suite,
                           group.getKey(),
@@ -101,16 +96,16 @@ class UriTemplateRfc6570Test {
                 }
               });
     }
-    return cases.stream();
+    return tckCases.stream();
   }
 
   @ParameterizedTest
-  @MethodSource("cases")
-  void tck(TckCase tckCase) {
+  @MethodSource("readTckCases")
+  void expansionMatchesSuiteExpectationOrPinnedDeviation(TckCase tckCase) {
     System.setProperty(Expressions.RFC6570_PROPERTY, "true");
     UriTemplate template = UriTemplate.create(tckCase.template, true, StandardCharsets.UTF_8);
 
-    Optional<JsonNode> deviation = tckCase.pinned("deviations");
+    Optional<JsonNode> deviation = tckCase.findPinnedExpectation("deviations");
     if (deviation.isPresent()) {
       JsonNode pinned = deviation.get();
       assertThat(Deviation.valueOf(pinned.get("reason").asText())).isNotNull();
@@ -123,7 +118,9 @@ class UriTemplateRfc6570Test {
       }
       String output = pinned.get("output").isNull() ? null : pinned.get("output").asText();
       assertThat(template.expand(tckCase.variables)).isEqualTo(output);
-      assertThat(tckCase.accepts(output)).as("deviation is RFC compliant, remove it").isFalse();
+      assertThat(tckCase.isExpectedOutput(output))
+          .as("deviation is RFC compliant, remove it")
+          .isFalse();
       return;
     }
 
@@ -132,29 +129,31 @@ class UriTemplateRfc6570Test {
     if (tckCase.expected.isArray()) {
       expected =
           tckCase
-              .pinned("orderings")
+              .findPinnedExpectation("orderings")
               .orElseThrow(() -> new AssertionError("ordering not pinned for " + tckCase))
               .asText();
-      assertThat(tckCase.accepts(expected)).as("pinned ordering is not acceptable").isTrue();
+      assertThat(tckCase.isExpectedOutput(expected))
+          .as("pinned ordering is not acceptable")
+          .isTrue();
     }
     assertThat(template.expand(tckCase.variables)).isEqualTo(expected);
   }
 
   @Test
   void pinnedExpectationsMatchSuiteCases() {
-    List<String> known = new ArrayList<>();
-    cases().forEach(tckCase -> known.add(tckCase.key()));
+    List<String> suiteCaseKeys = new ArrayList<>();
+    readTckCases().forEach(tckCase -> suiteCaseKeys.add(tckCase.getSuiteGroupTemplateKey()));
     for (String section : Arrays.asList("orderings", "deviations")) {
-      fields(EXPECTATIONS.get(section))
+      streamFields(EXPECTATIONS.get(section))
           .forEach(
               suite ->
-                  fields(suite.getValue())
+                  streamFields(suite.getValue())
                       .forEach(
                           group ->
-                              fields(group.getValue())
+                              streamFields(group.getValue())
                                   .forEach(
                                       template ->
-                                          assertThat(known)
+                                          assertThat(suiteCaseKeys)
                                               .contains(
                                                   suite.getKey()
                                                       + " | "
@@ -165,7 +164,7 @@ class UriTemplateRfc6570Test {
   }
 
   @Test
-  void operatorsAreLiteralsWhenDisabled() {
+  void operatorsAndVariableListsAreNotExpandedWhenDisabled() {
     Map<String, Object> variables = new LinkedHashMap<>();
     variables.put("path", "foo/bar");
     variables.put("q", "1");
@@ -195,6 +194,16 @@ class UriTemplateRfc6570Test {
   }
 
   @Test
+  void operatorQueryNameIsUnresolvedOnlyWhenEveryVariableIsUndefined() {
+    System.setProperty(Expressions.RFC6570_PROPERTY, "true");
+    QueryTemplate template = QueryTemplate.create("{&q,r}", Collections.emptyList(), Util.UTF_8);
+
+    assertThat(template.expand(Collections.singletonMap("q", Collections.emptyList()))).isNull();
+    assertThat(template.expand(Collections.singletonMap("r", Collections.emptyList()))).isNull();
+    assertThat(template.expand(Collections.emptyMap())).isEqualTo("%7B&q,r%7D");
+  }
+
+  @Test
   void slashesFollowEncodeSlash() {
     System.setProperty(Expressions.RFC6570_PROPERTY, "true");
     Map<String, Object> variables = new LinkedHashMap<>();
@@ -213,19 +222,20 @@ class UriTemplateRfc6570Test {
     assertThat(HeaderTemplate.create("X-Path", Arrays.asList("{+path}")).getVariables()).isEmpty();
   }
 
-  private static JsonNode read(String name) {
-    try (InputStream input = UriTemplateRfc6570Test.class.getResourceAsStream(DIRECTORY + name)) {
+  private static JsonNode readUriTemplateTestJson(String fileName) {
+    try (InputStream input =
+        UriTemplateRfc6570Test.class.getResourceAsStream(TCK_RESOURCE_DIRECTORY + fileName)) {
       return MAPPER.readTree(input);
     } catch (IOException e) {
       throw new UncheckedIOException(e);
     }
   }
 
-  private static Stream<Entry<String, JsonNode>> fields(JsonNode node) {
-    List<Entry<String, JsonNode>> fields = new ArrayList<>();
+  private static Stream<Entry<String, JsonNode>> streamFields(JsonNode node) {
+    List<Entry<String, JsonNode>> fieldEntries = new ArrayList<>();
     Iterator<Entry<String, JsonNode>> iterator = node.fields();
-    iterator.forEachRemaining(fields::add);
-    return fields.stream();
+    iterator.forEachRemaining(fieldEntries::add);
+    return fieldEntries.stream();
   }
 
   static final class TckCase {
@@ -249,17 +259,17 @@ class UriTemplateRfc6570Test {
       this.variables = variables;
     }
 
-    String key() {
+    String getSuiteGroupTemplateKey() {
       return suite + " | " + group + " | " + template;
     }
 
-    Optional<JsonNode> pinned(String section) {
+    Optional<JsonNode> findPinnedExpectation(String section) {
       return Optional.ofNullable(EXPECTATIONS.get(section).get(suite))
           .map(groups -> groups.get(group))
           .map(templates -> templates.get(template));
     }
 
-    boolean accepts(String output) {
+    boolean isExpectedOutput(String output) {
       if (expected.isArray()) {
         for (JsonNode candidate : expected) {
           if (candidate.asText().equals(output)) {
@@ -273,7 +283,7 @@ class UriTemplateRfc6570Test {
 
     @Override
     public String toString() {
-      return key();
+      return getSuiteGroupTemplateKey();
     }
   }
 }

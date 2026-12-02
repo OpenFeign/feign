@@ -15,8 +15,10 @@
  */
 package feign.template;
 
+import java.nio.charset.Charset;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.regex.Pattern;
 
@@ -37,7 +39,21 @@ abstract class Expression implements TemplateChunk {
     Optional.ofNullable(pattern).ifPresent(s -> this.pattern = Pattern.compile(s));
   }
 
-  abstract String expand(Object variable, boolean encode);
+  abstract String expand(Map<String, ?> variables, boolean encode, Charset charset);
+
+  boolean isUndefined(Map<String, ?> variables) {
+    return this.getVariableNames().stream().allMatch(name -> variables.get(name) == null);
+  }
+
+  boolean expandsCollection(Map<String, ?> variables) {
+    Object value = variables.get(this.name);
+    if (value instanceof Optional<?>) {
+      value = ((Optional<?>) value).orElse(null);
+    }
+    return value instanceof Iterable<?>
+        || value instanceof Map<?, ?>
+        || (value != null && value.getClass().isArray());
+  }
 
   public String getName() {
     return this.name;

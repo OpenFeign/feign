@@ -55,7 +55,7 @@ public final class RequestTemplate implements Serializable {
 
   private static final Pattern QUERY_STRING_PATTERN = Pattern.compile("(?<!\\{)\\?");
   private static final Pattern RFC6570_QUERY_SEPARATOR = Pattern.compile("(?<!\\{)&");
-  private static final Pattern RFC6570_FRAGMENT = Pattern.compile("(?<!\\{)#");
+  private static final Pattern RFC6570_FRAGMENT_DELIMITER = Pattern.compile("(?<!\\{)#");
   private final Map<String, QueryTemplate> queries = new LinkedHashMap<>();
   private final Map<String, HeaderTemplate> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
   private String target;
@@ -243,8 +243,12 @@ public final class RequestTemplate implements Serializable {
     }
 
     /* add the uri to result */
-    resolved.uri(uri.toString());
-    if (resolved.fragment == null || this.fragment != null) {
+    String resolvedUri = uri.toString();
+    if (resolvedUri.startsWith(";") && !this.uriTemplate.toString().startsWith(";")) {
+      resolvedUri = "/" + resolvedUri;
+    }
+    resolved.uri(resolvedUri);
+    if (this.fragment != null) {
       resolved.fragment = this.fragment;
     }
 
@@ -500,7 +504,7 @@ public final class RequestTemplate implements Serializable {
       uri = "/" + uri;
     }
 
-    int fragmentIndex = fragmentIndex(uri);
+    int fragmentIndex = findFragmentStartIndex(uri);
     if (fragmentIndex > -1) {
       /* an incoming fragment, even an empty one, replaces any existing fragment */
       fragment = uri.substring(fragmentIndex);
@@ -1122,7 +1126,7 @@ public final class RequestTemplate implements Serializable {
     /* split the query string up into name value pairs */
     Map<String, List<String>> queryParameters =
         Arrays.stream(
-                Expressions.rfc6570Enabled()
+                isRfc6570Enabled()
                     ? RFC6570_QUERY_SEPARATOR.split(queryString)
                     : queryString.split("&"))
             .map(this::splitQueryParameter)
@@ -1140,11 +1144,15 @@ public final class RequestTemplate implements Serializable {
     queryParameters.forEach(this::query);
   }
 
-  private static int fragmentIndex(String uri) {
-    if (!Expressions.rfc6570Enabled()) {
+  private static boolean isRfc6570Enabled() {
+    return Boolean.getBoolean(Expressions.RFC6570_PROPERTY);
+  }
+
+  private static int findFragmentStartIndex(String uri) {
+    if (!isRfc6570Enabled()) {
       return uri.indexOf('#');
     }
-    Matcher matcher = RFC6570_FRAGMENT.matcher(uri);
+    Matcher matcher = RFC6570_FRAGMENT_DELIMITER.matcher(uri);
     return matcher.find() ? matcher.start() : -1;
   }
 

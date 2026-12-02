@@ -69,6 +69,11 @@ public final class Expressions {
    */
   static final Pattern EXPRESSION_PATTERN = Pattern.compile("^(\\{([+#./;?&=,!@|]?)(.+)\\})$");
 
+  private static final String VARIABLE_NAME =
+      "(?:[\\w-\\[\\]$]|%[0-9A-Fa-f]{2})(?:\\.?(?:[\\w-\\[\\]$]|%[0-9A-Fa-f]{2}))*+";
+
+  private static final String VARIABLE_SPEC = VARIABLE_NAME + "\\*?";
+
   // Partially From:
   // https://stackoverflow.com/questions/29494608/regex-for-uri-templates-rfc-6570-wanted -- I
   // suspect much of the codebase could be refactored around the example regex there
@@ -83,23 +88,12 @@ public final class Expressions {
    * regular expression.
    */
   static final Pattern VARIABLE_LIST_PATTERN =
-      Pattern.compile(
-          "(?:(?:[\\w-\\[\\]$]|%[0-9A-Fa-f]{2})(?:\\.?(?:[\\w-\\[\\]$]|%[0-9A-Fa-f]{2}))*+\\*?,)*+(?:[\\w-\\[\\]$]|%[0-9A-Fa-f]{2})(?:\\.?(?:[\\w-\\[\\]$]|%[0-9A-Fa-f]{2}))*+(?::.*|\\*)?");
-
-  private static final String VARIABLE_NAME =
-      "(?:[\\w-\\[\\]$]|%[0-9A-Fa-f]{2})(?:\\.?(?:[\\w-\\[\\]$]|%[0-9A-Fa-f]{2}))*+";
-
-  private static final String VARIABLE_SPEC = VARIABLE_NAME + "\\*?";
+      Pattern.compile("(?:" + VARIABLE_SPEC + ",)*+" + VARIABLE_NAME + "(?::.*|\\*)?");
 
   private static final Pattern OPERATOR_EXPRESSION_PATTERN =
       Pattern.compile("^\\{([+#./;?&]?)(" + VARIABLE_SPEC + "(?:," + VARIABLE_SPEC + ")*+)\\}$");
 
-  /**
-   * If the RFC 6570 operators are enabled through the {@value #RFC6570_PROPERTY} system property.
-   *
-   * @return true when enabled.
-   */
-  public static boolean rfc6570Enabled() {
+  static boolean isRfc6570OperatorsEnabled() {
     return Boolean.getBoolean(RFC6570_PROPERTY);
   }
 
@@ -107,7 +101,7 @@ public final class Expressions {
     return create(value, false);
   }
 
-  static Expression create(final String value, boolean operators) {
+  static Expression create(final String value, boolean operatorsEnabled) {
 
     /* remove the start and end braces */
     final String expression = stripBraces(value);
@@ -127,7 +121,7 @@ public final class Expressions {
           "expression is too long. Max length: " + maxExpressionLength);
     }
 
-    if (operators) {
+    if (operatorsEnabled) {
       Expression operatorExpression = OperatorExpression.create(value);
       if (operatorExpression != null) {
         return operatorExpression;
@@ -215,8 +209,13 @@ public final class Expressions {
       return UriUtils.encode(value.toString(), Util.UTF_8);
     }
 
-    @SuppressWarnings("unchecked")
     @Override
+    String expand(Map<String, ?> variables, boolean encode, Charset charset) {
+      Object value = variables.get(this.getName());
+      return value == null ? null : this.expand(value, encode);
+    }
+
+    @SuppressWarnings("unchecked")
     protected String expand(Object variable, boolean encode) {
       StringBuilder expanded = new StringBuilder();
       if (Iterable.class.isAssignableFrom(variable.getClass())) {
@@ -359,24 +358,24 @@ public final class Expressions {
    */
   static final class OperatorExpression extends Expression {
 
-    private final String value;
+    private final String expressionLiteral;
     private final Operator operator;
-    private final List<String> names = new ArrayList<>();
-    private final List<Boolean> exploded = new ArrayList<>();
+    private final List<String> variableNames = new ArrayList<>();
+    private final List<Boolean> explodeFlags = new ArrayList<>();
 
-    private OperatorExpression(String value, Operator operator, String variableList) {
-      super(variableList.split(",", 2)[0].replace("*", ""), null);
-      this.value = value;
+    private OperatorExpression(String expressionLiteral, Operator operator, String variableList) {
+      super(null, null);
+      this.expressionLiteral = expressionLiteral;
       this.operator = operator;
       for (String spec : variableList.split(",")) {
         boolean explode = spec.endsWith("*");
-        this.names.add(explode ? spec.substring(0, spec.length() - 1) : spec);
-        this.exploded.add(explode);
+        this.variableNames.add(explode ? spec.substring(0, spec.length() - 1) : spec);
+        this.explodeFlags.add(explode);
       }
     }
 
-    static OperatorExpression create(String value) {
-      Matcher matcher = OPERATOR_EXPRESSION_PATTERN.matcher(value);
+    static OperatorExpression create(String expressionLiteral) {
+      Matcher matcher = OPERATOR_EXPRESSION_PATTERN.matcher(expressionLiteral);
       if (!matcher.matches()) {
         return null;
       }
@@ -386,17 +385,18 @@ public final class Expressions {
       if (single && (operator.isEmpty() || PATH_STYLE_OPERATOR.equals(operator))) {
         return null;
       }
-      return new OperatorExpression(value, Operator.of(operator), variableList);
+      return new OperatorExpression(
+          expressionLiteral, Operator.forPrefixOrSimple(operator), variableList);
     }
 
     @Override
     List<String> getVariableNames() {
-      return Collections.unmodifiableList(this.names);
+      return Collections.unmodifiableList(this.variableNames);
     }
 
     @Override
-    String expand(Object variable, boolean encode) {
-      return this.expand(Collections.singletonMap(this.getName(), variable), Util.UTF_8);
+    boolean expandsCollection(Map<String, ?> variables) {
+      return false;
     }
 
     /**
@@ -404,23 +404,25 @@ public final class Expressions {
      *
      * @return the expansion, or {@code null} when every variable is undefined.
      */
-    String expand(Map<String, ?> variables, Charset charset) {
+    @Override
+    String expand(Map<String, ?> variables, boolean encode, Charset charset) {
       StringBuilder result = null;
-      for (int i = 0; i < this.names.size(); i++) {
-        String name = this.names.get(i);
-        Object value = variables.get(name);
-        if (value instanceof Optional) {
-          value = ((Optional<?>) value).orElse(null);
+      for (int i = 0; i < this.variableNames.size(); i++) {
+        String variableName = this.variableNames.get(i);
+        Object variableValue = variables.get(variableName);
+        if (variableValue instanceof Optional) {
+          variableValue = ((Optional<?>) variableValue).orElse(null);
         }
-        if (value == null) {
+        if (variableValue == null) {
           continue;
         }
-        String expanded = this.expandValue(name, value, this.exploded.get(i), charset);
+        String expanded =
+            this.expandVariable(variableName, variableValue, this.explodeFlags.get(i), charset);
         if (expanded == null) {
           continue;
         }
         if (result == null) {
-          result = new StringBuilder(this.operator.first);
+          result = new StringBuilder(this.operator.prefix);
         } else {
           result.append(this.operator.separator);
         }
@@ -429,28 +431,29 @@ public final class Expressions {
       return result == null ? null : result.toString();
     }
 
-    @SuppressWarnings("unchecked")
-    private String expandValue(String name, Object value, boolean explode, Charset charset) {
-      if (value instanceof Map) {
-        Map<?, ?> map = (Map<?, ?>) value;
-        return map.isEmpty() ? null : this.expandMap(name, map, explode, charset);
+    private String expandVariable(
+        String variableName, Object variableValue, boolean explode, Charset charset) {
+      if (variableValue instanceof Map) {
+        Map<?, ?> map = (Map<?, ?>) variableValue;
+        return map.isEmpty() ? null : this.expandMap(variableName, map, explode, charset);
       }
-      if (value instanceof Iterable || value.getClass().isArray()) {
+      if (variableValue instanceof Iterable || variableValue.getClass().isArray()) {
         List<String> members = new ArrayList<>();
-        for (Object member : SimpleExpression.valuesOf(value)) {
+        for (Object member : SimpleExpression.valuesOf(variableValue)) {
           if (member != null) {
             members.add(member.toString());
           }
         }
-        return members.isEmpty() ? null : this.expandList(name, members, explode, charset);
+        return members.isEmpty() ? null : this.expandList(variableName, members, explode, charset);
       }
-      return this.named(name, value.toString(), charset);
+      return this.expandScalar(variableName, variableValue.toString(), charset);
     }
 
     private String expandList(String name, List<String> members, boolean explode, Charset charset) {
       StringJoiner joiner = new StringJoiner(explode ? this.operator.separator : ",");
       for (String member : members) {
-        joiner.add(explode ? this.named(name, member, charset) : this.encode(member, charset));
+        joiner.add(
+            explode ? this.expandScalar(name, member, charset) : this.encode(member, charset));
       }
       return (this.operator.named && !explode) ? name + "=" + joiner : joiner.toString();
     }
@@ -464,7 +467,7 @@ public final class Expressions {
             continue;
           }
           if (explode) {
-            joiner.add(this.pair(key, member.toString(), this.operator.named, charset));
+            joiner.add(this.expandNameValuePair(key, member.toString(), charset));
           } else {
             joiner.add(key).add(this.encode(member.toString(), charset));
           }
@@ -473,15 +476,15 @@ public final class Expressions {
       return (this.operator.named && !explode) ? name + "=" + joiner : joiner.toString();
     }
 
-    private String named(String name, String value, Charset charset) {
+    private String expandScalar(String name, String value, Charset charset) {
       return this.operator.named
-          ? this.pair(name, value, true, charset)
+          ? this.expandNameValuePair(name, value, charset)
           : this.encode(value, charset);
     }
 
-    private String pair(String name, String value, boolean named, Charset charset) {
-      if (value.isEmpty() && named) {
-        return name + this.operator.ifEmpty;
+    private String expandNameValuePair(String name, String value, Charset charset) {
+      if (value.isEmpty() && this.operator.named) {
+        return name + this.operator.emptyValueSuffix;
       }
       return name + "=" + this.encode(value, charset);
     }
@@ -494,7 +497,7 @@ public final class Expressions {
 
     @Override
     public String getValue() {
-      return this.value;
+      return this.expressionLiteral;
     }
   }
 
@@ -509,25 +512,30 @@ public final class Expressions {
     LABEL(".", ".", false, "", false),
     PATH_SEGMENT("/", "/", false, "", false),
     PATH_PARAMETER(";", ";", true, "", false),
-    QUERY("?", "&", true, "=", false),
-    QUERY_CONTINUATION("&", "&", true, "=", false);
+    FORM_QUERY("?", "&", true, "=", false),
+    FORM_QUERY_CONTINUATION("&", "&", true, "=", false);
 
-    private final String first;
+    private final String prefix;
     private final String separator;
     private final boolean named;
-    private final String ifEmpty;
+    private final String emptyValueSuffix;
     private final boolean allowReserved;
 
-    Operator(String first, String separator, boolean named, String ifEmpty, boolean allowReserved) {
-      this.first = first;
+    Operator(
+        String prefix,
+        String separator,
+        boolean named,
+        String emptyValueSuffix,
+        boolean allowReserved) {
+      this.prefix = prefix;
       this.separator = separator;
       this.named = named;
-      this.ifEmpty = ifEmpty;
+      this.emptyValueSuffix = emptyValueSuffix;
       this.allowReserved = allowReserved;
     }
 
-    static Operator of(String operator) {
-      switch (operator) {
+    static Operator forPrefixOrSimple(String operatorPrefix) {
+      switch (operatorPrefix) {
         case "+":
           return RESERVED;
         case "#":
@@ -539,9 +547,9 @@ public final class Expressions {
         case ";":
           return PATH_PARAMETER;
         case "?":
-          return QUERY;
+          return FORM_QUERY;
         case "&":
-          return QUERY_CONTINUATION;
+          return FORM_QUERY_CONTINUATION;
         default:
           return SIMPLE;
       }
