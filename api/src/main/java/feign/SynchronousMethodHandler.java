@@ -43,12 +43,7 @@ final class SynchronousMethodHandler implements MethodHandler {
         checkNotNull(methodHandlerConfiguration, "methodHandlerConfiguration");
     this.client = checkNotNull(client, "client for %s", methodHandlerConfiguration.getTarget());
     this.responseHandler = responseHandler;
-    this.retryExecutor =
-        new RetryExecutor(
-            methodHandlerConfiguration.getRetryPolicy(),
-            methodHandlerConfiguration.getMetadata(),
-            methodHandlerConfiguration.getLogger(),
-            methodHandlerConfiguration.getLogLevel());
+    this.retryExecutor = RetryExecutor.forMethod(methodHandlerConfiguration);
   }
 
   @Override
@@ -63,7 +58,7 @@ final class SynchronousMethodHandler implements MethodHandler {
             argv);
 
     MethodInterceptor.Chain endOfChain =
-        inv -> retryExecutor.execute(exchange -> executeAndDecode(inv, options, exchange));
+        inv -> retryExecutor.executeBlocking(exchange -> executeAndDecode(inv, options, exchange));
     MethodInterceptor.Chain chain =
         methodHandlerConfiguration.getMethodInterceptors().stream()
             .reduce(MethodInterceptor::andThen)

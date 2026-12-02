@@ -289,19 +289,19 @@ public class ReactiveFeignIntegrationTest {
     this.webServer.enqueue(new MockResponse.Builder().body("Not Available").code(-1).build());
     this.webServer.enqueue(new MockResponse.Builder().body("1.0").build());
 
-    RetryPolicy defaults = RetryPolicy.defaults();
-    AtomicInteger consulted = new AtomicInteger();
+    RetryPolicy defaultRetryPolicy = RetryPolicy.newDefaultRetryPolicy();
+    AtomicInteger retryPolicyConsultations = new AtomicInteger();
     TestReactorService service =
         ReactorFeign.builder()
             .retryPolicy(
                 context -> {
-                  consulted.incrementAndGet();
-                  return defaults.nextDelay(context);
+                  retryPolicyConsultations.incrementAndGet();
+                  return defaultRetryPolicy.findRetryDelay(context);
                 })
             .decoder(new ReactorDecoder(new DefaultDecoder()))
             .target(TestReactorService.class, this.getServerUrl());
     StepVerifier.create(service.version()).expectNext("1.0").expectComplete().verify();
-    assertThat(consulted).hasValue(1);
+    assertThat(retryPolicyConsultations).hasValue(1);
   }
 
   @Test

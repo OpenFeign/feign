@@ -25,14 +25,12 @@ import feign.codec.Decoder;
 import feign.codec.ErrorDecoder;
 import feign.vertx.VertxHttpClient;
 import io.vertx.core.Future;
-import io.vertx.core.Promise;
 import io.vertx.core.Vertx;
 import io.vertx.core.VertxException;
 import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.TimeoutException;
 
 /**
@@ -74,7 +72,20 @@ final class VertxMethodHandler implements MethodHandler {
     this.target = target;
     this.vertx = vertx;
     this.client = client;
-    this.retryExecutor = new RetryExecutor(retryPolicy, metadata, logger, logLevel);
+    this.retryExecutor =
+        new RetryExecutor(
+            retryPolicy,
+            metadata,
+            logger,
+            logLevel,
+            (delay, task) -> {
+              long delayMillis = delay.toMillis();
+              if (delayMillis == 0) {
+                vertx.runOnContext(v -> task.run());
+              } else {
+                vertx.setTimer(delayMillis, id -> task.run());
+              }
+            });
     this.requestInterceptors = requestInterceptors;
     this.logger = logger;
     this.logLevel = logLevel;
@@ -86,42 +97,19 @@ final class VertxMethodHandler implements MethodHandler {
   }
 
   @Override
-  public Future<?> invoke(final Object[] argv) {
-    return attempt(buildTemplateFromArgs.create(argv), 1, System.nanoTime());
-  }
-
-  private Future<Object> attempt(
-      final RequestTemplate template, final int number, final long start) {
-    final Exchange exchange = new Exchange();
-    return executeAndDecode(template, exchange)
-        .recover(
-            failure -> {
-              final Optional<Duration> delay =
-                  retryExecutor.nextDelay(number, start, exchange, failure);
-              if (delay.isEmpty()) {
-                return Future.failedFuture(RetryExecutor.propagate(failure, exchange));
-              }
-              retryExecutor.prepareRetry(exchange);
-              final long delayMillis = delay.get().toMillis();
-              final Promise<Object> next = Promise.promise();
-              if (delayMillis == 0) {
-                vertx.runOnContext(
-                    v -> attempt(template, number + 1, start).onComplete(next::handle));
-              } else {
-                vertx.setTimer(
-                    delayMillis,
-                    id -> attempt(template, number + 1, start).onComplete(next::handle));
-              }
-              return next.future();
-            });
+  public Future<?> invoke(final Object[] argv) throws Throwable {
+    final RequestTemplate template = buildTemplateFromArgs.create(argv);
+    return Future.fromCompletionStage(
+        retryExecutor.executeAsync(
+            exchange ->
+                executeAndDecode(template, exchange).toCompletionStage().toCompletableFuture()),
+        vertx.getOrCreateContext());
   }
 
   /**
    * Executes request from {@code template} with {@code this.client} and decodes the response.
-   * Result or occurred error wrapped in returned Future.
    *
    * @param template request template
-   * @param exchange records the request sent and the response received
    * @return future with decoded result or occurred error
    */
   private Future<Object> executeAndDecode(final RequestTemplate template, final Exchange exchange) {

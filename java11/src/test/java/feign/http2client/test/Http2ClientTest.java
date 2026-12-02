@@ -512,7 +512,7 @@ public class Http2ClientTest extends AbstractClientTest {
                     }
                     return response;
                   })
-              .retryPolicy(countingRetryPolicy(attempts))
+              .retryPolicy(newThreeAttemptRetryPolicy(attempts))
               .target(TestInterface.class, "http://localhost:" + httpServer.getLocalPort());
 
       // execute() returned normally: with a Response return type the caller hits the malformed
@@ -551,7 +551,7 @@ public class Http2ClientTest extends AbstractClientTest {
       final AtomicInteger attempts = new AtomicInteger();
       final TestInterface api =
           newBuilderWithBufferedResponseHead()
-              .retryPolicy(countingRetryPolicy(attempts))
+              .retryPolicy(newThreeAttemptRetryPolicy(attempts))
               .target(TestInterface.class, "http://localhost:" + httpServer.getLocalPort());
 
       // a Response return type reads the body outside of feign: the malformed chunk must not
@@ -668,13 +668,13 @@ public class Http2ClientTest extends AbstractClientTest {
   }
 
   /** Allows three attempts per invocation, counting every retryable failure it is consulted on. */
-  private static RetryPolicy countingRetryPolicy(AtomicInteger attempts) {
+  private static RetryPolicy newThreeAttemptRetryPolicy(AtomicInteger retryableFailureCount) {
     return context -> {
       Throwable failure = context.failure();
       if (!(failure instanceof IOException || failure instanceof RetryableException)) {
         return Optional.empty();
       }
-      attempts.incrementAndGet();
+      retryableFailureCount.incrementAndGet();
       return context.attempt() < 3 ? Optional.of(Duration.ofMillis(1)) : Optional.empty();
     };
   }

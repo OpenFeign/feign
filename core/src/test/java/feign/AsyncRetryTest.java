@@ -25,6 +25,8 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -46,7 +48,7 @@ class AsyncRetryTest {
         return call;
       };
 
-  private Api api(RetryPolicy retryPolicy) {
+  private Api createApiWithRetryPolicy(RetryPolicy retryPolicy) {
     return AsyncFeign.<Void>builder()
         .client(pendingClient)
         .retryPolicy(retryPolicy)
@@ -58,7 +60,7 @@ class AsyncRetryTest {
     CountDownLatch retryDecisionStarted = new CountDownLatch(1);
     CountDownLatch outerCancelled = new CountDownLatch(1);
     Api api =
-        api(
+        createApiWithRetryPolicy(
             context -> {
               retryDecisionStarted.countDown();
               awaitUninterruptibly(outerCancelled);
@@ -80,12 +82,12 @@ class AsyncRetryTest {
   }
 
   @Test
-  void cancelAfterRetryStartedStopsTheRetryChain() {
-    Api api = api(context -> Optional.of(Duration.ZERO));
+  void cancelAfterRetryStartedStopsTheRetryChain() throws Exception {
+    Api api = createApiWithRetryPolicy(context -> Optional.of(Duration.ZERO));
 
     CompletableFuture<String> result = api.get();
     clientCalls.getFirst().completeExceptionally(new IOException("first"));
-    assertThat(clientCalls).hasSize(2);
+    awaitExactClientCallCount(2);
 
     result.cancel(true);
     clientCalls.get(1).completeExceptionally(new IOException("second"));
@@ -96,21 +98,26 @@ class AsyncRetryTest {
 
   @Test
   void delayDoesNotBlockTheCompletingThread() throws Exception {
-    Api api = api(context -> Optional.of(Duration.ofMillis(500)));
+    Api api = createApiWithRetryPolicy(context -> Optional.of(Duration.ofMillis(500)));
 
-    CompletableFuture<String> result = api.get();
-    long start = System.nanoTime();
-    clientCalls.getFirst().completeExceptionally(new IOException("first"));
+    ExecutorService completionThread = Executors.newSingleThreadExecutor();
+    try {
+      CompletableFuture<String> result = api.get();
+      completionThread.execute(
+          () -> clientCalls.getFirst().completeExceptionally(new IOException("first")));
 
-    assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofMillis(250));
-    assertThat(clientCalls).hasSize(1);
-    awaitCalls(2);
-    result.cancel(true);
+      assertThat(completionThread.submit(() -> {}).get(400, TimeUnit.MILLISECONDS)).isNull();
+      assertThat(clientCalls).hasSize(1);
+      awaitExactClientCallCount(2);
+      result.cancel(true);
+    } finally {
+      completionThread.shutdownNow();
+    }
   }
 
   @Test
   void cancelDuringDelaySkipsTheNextAttempt() throws Exception {
-    Api api = api(context -> Optional.of(Duration.ofMillis(100)));
+    Api api = createApiWithRetryPolicy(context -> Optional.of(Duration.ofMillis(100)));
 
     CompletableFuture<String> result = api.get();
     clientCalls.getFirst().completeExceptionally(new IOException("first"));
@@ -178,12 +185,12 @@ class AsyncRetryTest {
     }
   }
 
-  private void awaitCalls(int expected) throws InterruptedException {
+  private void awaitExactClientCallCount(int expectedCallCount) throws InterruptedException {
     long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-    while (clientCalls.size() < expected && System.nanoTime() < deadline) {
+    while (clientCalls.size() < expectedCallCount && System.nanoTime() < deadline) {
       Thread.sleep(10);
     }
-    assertThat(clientCalls).hasSize(expected);
+    assertThat(clientCalls).hasSize(expectedCallCount);
   }
 
   private static void awaitUninterruptibly(CountDownLatch latch) {

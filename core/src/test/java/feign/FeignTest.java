@@ -676,7 +676,7 @@ public class FeignTest {
                       .build();
                 })
             .decoder(new StringDecoder())
-            .retryPolicy(QuickRetry.attempts(2))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
             .target(TestInterface.class, "http://localhost");
 
     assertThat(api.post()).isEqualTo("success!");
@@ -747,7 +747,7 @@ public class FeignTest {
     int[] attempts = {0};
     TestInterface api =
         Feign.builder()
-            .retryPolicy(QuickRetry.attempts(2))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
             .client(
                 (_, _) -> {
                   attempts[0]++;
@@ -829,7 +829,7 @@ public class FeignTest {
     int[] attempts = {0};
     TestInterface api =
         Feign.builder()
-            .retryPolicy(QuickRetry.attempts(5))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(5))
             .requestInterceptor(template -> template.body(outputStream -> outputStream.write(1)))
             .client(
                 (_, _) -> {
@@ -876,7 +876,7 @@ public class FeignTest {
 
     TestInterface api =
         Feign.builder()
-            .retryPolicy(QuickRetry.attempts(2))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
             .errorDecoder(
                 (_, response) ->
                     new RetryableException(
@@ -903,7 +903,7 @@ public class FeignTest {
 
     TestInterface api =
         Feign.builder()
-            .retryPolicy(QuickRetry.attempts(2))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
             .errorDecoder(
                 (_, response) ->
                     new RetryableException(

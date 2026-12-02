@@ -473,7 +473,7 @@ public class LoggerTest {
           Feign.builder()
               .logger(logger)
               .logLevel(logLevel)
-              .retryPolicy(QuickRetry.attempts(2))
+              .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
               .target(SendsStuff.class, "http://non-exist.invalid");
 
       assertThatThrownBy(() -> api.login("netflix", "denominator", "password"))

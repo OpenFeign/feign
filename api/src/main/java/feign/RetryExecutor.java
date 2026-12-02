@@ -26,13 +26,17 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
 
 /**
  * Runs the attempts of one method according to a {@link RetryPolicy}, blocking between attempts for
  * synchronous calls and scheduling the next attempt for asynchronous ones.
  */
 final class RetryExecutor {
+
+  private static final BiConsumer<Duration, Runnable> JDK_SCHEDULER =
+      (delay, task) ->
+          CompletableFuture.delayedExecutor(delay.toNanos(), TimeUnit.NANOSECONDS).execute(task);
 
   /** One attempt, which records the request it sends and the response it receives. */
   interface Attempt<R> {
@@ -48,33 +52,49 @@ final class RetryExecutor {
   private final MethodMetadata metadata;
   private final Logger logger;
   private final Logger.Level logLevel;
+  private final BiConsumer<Duration, Runnable> scheduler;
 
-  RetryExecutor(RetryPolicy policy, MethodMetadata metadata, Logger logger, Logger.Level logLevel) {
+  RetryExecutor(
+      RetryPolicy policy,
+      MethodMetadata metadata,
+      Logger logger,
+      Logger.Level logLevel,
+      BiConsumer<Duration, Runnable> scheduler) {
     this.policy = checkNotNull(policy, "retryPolicy");
     this.metadata = checkNotNull(metadata, "metadata");
     this.logger = checkNotNull(logger, "logger");
     this.logLevel = checkNotNull(logLevel, "logLevel");
+    this.scheduler = checkNotNull(scheduler, "scheduler");
   }
 
-  Object execute(Attempt<Object> attempt) throws Throwable {
-    long start = System.nanoTime();
-    for (int number = 1; ; number++) {
+  static RetryExecutor forMethod(MethodHandlerConfiguration configuration) {
+    return new RetryExecutor(
+        configuration.getRetryPolicy(),
+        configuration.getMetadata(),
+        configuration.getLogger(),
+        configuration.getLogLevel(),
+        JDK_SCHEDULER);
+  }
+
+  Object executeBlocking(Attempt<Object> attempt) throws Throwable {
+    long startNanos = System.nanoTime();
+    for (int attemptNumber = 1; ; attemptNumber++) {
       Exchange exchange = new Exchange();
       try {
         return attempt.run(exchange);
       } catch (Exception failure) {
-        Optional<Duration> delay = nextDelay(number, start, exchange, failure);
+        Optional<Duration> delay = findRetryDelay(attemptNumber, startNanos, exchange, failure);
         if (delay.isEmpty()) {
-          throw propagate(failure, exchange);
+          throw finalFailure(failure, exchange);
         }
-        prepareRetry(exchange);
+        closeResponseAndLogRetry(exchange);
         try {
           sleep(delay.get());
         } catch (InterruptedException interrupted) {
           Thread.currentThread().interrupt();
-          Throwable propagated = propagate(failure, exchange);
-          propagated.addSuppressed(interrupted);
-          throw propagated;
+          Throwable finalFailure = finalFailure(failure, exchange);
+          finalFailure.addSuppressed(interrupted);
+          throw finalFailure;
         }
       }
     }
@@ -88,140 +108,128 @@ final class RetryExecutor {
   }
 
   /**
-   * Runs the attempts without blocking: a delay schedules the next attempt rather than waiting for
-   * it. The first attempt runs on the calling thread, and an exception it throws before returning a
-   * future propagates directly.
+   * Runs the attempts without blocking: a delay schedules the next attempt instead of waiting for
+   * it. The first attempt runs on the calling thread. If it throws an exception before returning a
+   * future, that exception propagates directly.
    */
   CompletableFuture<Object> executeAsync(Attempt<CompletableFuture<Object>> attempt)
       throws Throwable {
-    AsyncRun run = new AsyncRun(attempt);
+    AsyncRetryInvocation invocation = new AsyncRetryInvocation(attempt);
     Exchange exchange = new Exchange();
-    run.whenAttemptCompletes(exchange, attempt.run(exchange));
-    return run.result;
+    invocation.retryOrCompleteWhenAttemptEnds(1, exchange, attempt.run(exchange));
+    return invocation.retriedFuture;
   }
 
   /**
-   * The attempts of one asynchronous invocation. Attempts are run from a drain loop, so attempts
-   * that fail synchronously and are retried without delay iterate instead of nesting on the stack.
+   * The attempts of one asynchronous invocation. Every retry goes through the scheduler, so retries
+   * without delay do not nest on the stack.
    */
-  private final class AsyncRun {
+  private final class AsyncRetryInvocation {
     private final Attempt<CompletableFuture<Object>> attempt;
-    private final long start = System.nanoTime();
-    private final RetryingFuture<Object> result = new RetryingFuture<>();
-    private final AtomicInteger pendingRuns = new AtomicInteger();
-    private volatile int number = 1;
+    private final long startNanos = System.nanoTime();
+    private final RetryingFuture<Object> retriedFuture = new RetryingFuture<>();
 
-    private AsyncRun(Attempt<CompletableFuture<Object>> attempt) {
+    private AsyncRetryInvocation(Attempt<CompletableFuture<Object>> attempt) {
       this.attempt = attempt;
     }
 
-    private void runNext() {
-      if (pendingRuns.getAndIncrement() != 0) {
+    private void runAttempt(int attemptNumber) {
+      if (retriedFuture.isDone()) {
         return;
       }
-      do {
-        if (!result.isDone()) {
-          Exchange exchange = new Exchange();
-          CompletableFuture<Object> inFlight;
-          try {
-            inFlight = attempt.run(exchange);
-          } catch (Throwable failure) {
-            inFlight = CompletableFuture.failedFuture(failure);
-          }
-          whenAttemptCompletes(exchange, inFlight);
-        }
-      } while (pendingRuns.decrementAndGet() != 0);
+      Exchange exchange = new Exchange();
+      CompletableFuture<Object> inFlightAttempt;
+      try {
+        inFlightAttempt = attempt.run(exchange);
+      } catch (Throwable failure) {
+        inFlightAttempt = CompletableFuture.failedFuture(failure);
+      }
+      retryOrCompleteWhenAttemptEnds(attemptNumber, exchange, inFlightAttempt);
     }
 
-    private void whenAttemptCompletes(Exchange exchange, CompletableFuture<Object> inFlight) {
-      result.track(inFlight);
-      int current = number;
-      inFlight.whenComplete(
+    private void retryOrCompleteWhenAttemptEnds(
+        int attemptNumber, Exchange exchange, CompletableFuture<Object> inFlightAttempt) {
+      retriedFuture.forwardCancellationTo(inFlightAttempt);
+      inFlightAttempt.whenComplete(
           (value, error) -> {
             if (error == null) {
-              result.complete(value);
+              retriedFuture.complete(value);
               return;
             }
             try {
-              Throwable failure = unwrap(error);
+              Throwable failure = stripCompletionWrappers(error);
               Optional<Duration> delay =
-                  result.isDone() ? Optional.empty() : nextDelay(current, start, exchange, failure);
+                  retriedFuture.isDone()
+                      ? Optional.empty()
+                      : findRetryDelay(attemptNumber, startNanos, exchange, failure);
               if (delay.isEmpty()) {
-                closeResponse(exchange);
-                result.completeExceptionally(propagate(failure, exchange));
+                retriedFuture.completeExceptionally(finalFailure(failure, exchange));
                 return;
               }
-              prepareRetry(exchange);
-              number = current + 1;
-              if (delay.get().isZero()) {
-                runNext();
-              } else {
-                CompletableFuture.delayedExecutor(delay.get().toNanos(), TimeUnit.NANOSECONDS)
-                    .execute(this::runNext);
-              }
+              closeResponseAndLogRetry(exchange);
+              scheduler.accept(delay.get(), () -> runAttempt(attemptNumber + 1));
             } catch (Throwable unexpected) {
-              result.completeExceptionally(unexpected);
+              retriedFuture.completeExceptionally(unexpected);
             }
           });
     }
   }
 
   /**
-   * Asks the policy for the delay before the next attempt. Empty when the request body cannot be
-   * sent again or the policy gives up.
+   * Asks the policy for the delay before the next attempt. Empty when the failure is an {@link
+   * Error}, the request body cannot be sent again or the policy gives up.
    */
-  Optional<Duration> nextDelay(int attempt, long startNanos, Exchange exchange, Throwable failure) {
+  private Optional<Duration> findRetryDelay(
+      int attemptNumber, long startNanos, Exchange exchange, Throwable failure) {
     Request request = exchange.request;
-    if (request == null || request.body().map(body -> !body.isRepeatable()).orElse(false)) {
+    if (failure instanceof Error
+        || request == null
+        || request.body().map(body -> !body.isRepeatable()).orElse(false)) {
       return Optional.empty();
     }
     Duration elapsed = Duration.ofNanos(System.nanoTime() - startNanos);
     Optional<Duration> delay =
-        policy.nextDelay(
-            new Context(attempt, request, exchange.response, failure, metadata, elapsed));
-    return checkNotNull(delay, "nextDelay result of %s", policy)
+        policy.findRetryDelay(
+            new AttemptContext(
+                attemptNumber, request, exchange.response, failure, metadata, elapsed));
+    return checkNotNull(delay, "findRetryDelay result of %s", policy)
         .map(value -> value.isNegative() ? Duration.ZERO : value);
   }
 
-  /** Closes the failed attempt's response and logs the retry. */
-  void prepareRetry(Exchange exchange) {
-    closeResponse(exchange);
+  private void closeResponseAndLogRetry(Exchange exchange) {
+    Response response = exchange.response;
+    if (response != null && response.body() != null) {
+      ensureClosed(response.body());
+    }
     if (logLevel != Logger.Level.NONE) {
       logger.logRetry(metadata.configKey(), logLevel);
     }
   }
 
-  /** The exception surfaced to the caller once retries stop. */
-  static Throwable propagate(Throwable failure, Exchange exchange) {
+  private static Throwable finalFailure(Throwable failure, Exchange exchange) {
     if (failure instanceof IOException && exchange.request != null) {
       return errorExecuting(exchange.request, (IOException) failure);
     }
     return failure;
   }
 
-  private static void closeResponse(Exchange exchange) {
-    Response response = exchange.response;
-    if (response != null && response.body() != null) {
-      ensureClosed(response.body());
+  private static Throwable stripCompletionWrappers(Throwable asyncFailure) {
+    while ((asyncFailure instanceof CompletionException
+            || asyncFailure instanceof ExecutionException)
+        && asyncFailure.getCause() != null) {
+      asyncFailure = asyncFailure.getCause();
     }
-  }
-
-  private static Throwable unwrap(Throwable error) {
-    while ((error instanceof CompletionException || error instanceof ExecutionException)
-        && error.getCause() != null) {
-      error = error.getCause();
-    }
-    return error;
+    return asyncFailure;
   }
 
   /** Forwards cancellation to the attempt in flight, so cancelling stops the retry chain. */
   static final class RetryingFuture<T> extends CompletableFuture<T> {
     private volatile CompletableFuture<?> inFlight;
 
-    void track(CompletableFuture<?> attempt) {
-      inFlight = attempt;
+    void forwardCancellationTo(CompletableFuture<?> inFlightAttempt) {
+      inFlight = inFlightAttempt;
       if (isCancelled()) {
-        attempt.cancel(true);
+        inFlightAttempt.cancel(true);
       }
     }
 
@@ -236,27 +244,27 @@ final class RetryExecutor {
     }
   }
 
-  private static final class Context implements RetryContext {
+  private static final class AttemptContext implements RetryContext {
     private final int attempt;
     private final Request request;
     private final Response response;
     private final Throwable failure;
     private final MethodMetadata methodMetadata;
-    private final Duration elapsed;
+    private final Duration elapsedSinceFirstAttempt;
 
-    private Context(
+    private AttemptContext(
         int attempt,
         Request request,
         Response response,
         Throwable failure,
         MethodMetadata methodMetadata,
-        Duration elapsed) {
+        Duration elapsedSinceFirstAttempt) {
       this.attempt = attempt;
       this.request = request;
       this.response = response;
       this.failure = failure;
       this.methodMetadata = methodMetadata;
-      this.elapsed = elapsed;
+      this.elapsedSinceFirstAttempt = elapsedSinceFirstAttempt;
     }
 
     @Override
@@ -285,8 +293,8 @@ final class RetryExecutor {
     }
 
     @Override
-    public Duration elapsed() {
-      return elapsed;
+    public Duration elapsedSinceFirstAttempt() {
+      return elapsedSinceFirstAttempt;
     }
   }
 }

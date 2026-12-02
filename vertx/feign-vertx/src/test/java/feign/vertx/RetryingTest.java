@@ -50,7 +50,7 @@ class RetryingTest extends AbstractFeignVertxTest {
             .vertx(vertx)
             .webClient(WebClient.create(vertx))
             .decoder(new JacksonDecoder(MAPPER))
-            .retryPolicy(RetryPolicy.defaults())
+            .retryPolicy(RetryPolicy.newDefaultRetryPolicy())
             .logger(new Slf4jLogger())
             .logLevel(Logger.Level.FULL)
             .target(IcecreamServiceApi.class, wireMock.baseUrl());

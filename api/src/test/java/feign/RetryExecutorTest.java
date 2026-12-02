@@ -29,6 +29,7 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class RetryExecutorTest {
@@ -38,29 +39,31 @@ class RetryExecutorTest {
   private final MethodMetadata metadata = new MethodMetadata().configKey("Api#get()");
   private final List<RetryContext> contexts = new ArrayList<>();
 
-  private RetryExecutor executor(Optional<Duration> delay) {
+  private RetryExecutor createRetryExecutor(Optional<Duration> retryDelay) {
     return new RetryExecutor(
         context -> {
           contexts.add(context);
-          return delay;
+          return retryDelay;
         },
         metadata,
         new Logger.NoOpLogger(),
-        Logger.Level.NONE);
+        Logger.Level.NONE,
+        (delay, task) ->
+            CompletableFuture.delayedExecutor(delay.toNanos(), TimeUnit.NANOSECONDS).execute(task));
   }
 
   @Test
   void retriesUntilSuccessAndClosesTheRetriedResponse() throws Throwable {
-    TrackingStream body = new TrackingStream();
+    CloseTrackingInputStream body = new CloseTrackingInputStream();
     Response unavailable =
         Response.builder().status(503).request(REQUEST).headers(Map.of()).body(body, 3).build();
     FeignException failure =
         new FeignException.FeignServerException(503, "unavailable", REQUEST, null, Map.of());
     int[] attempts = {0};
 
-    Object result =
-        executor(Optional.of(Duration.ZERO))
-            .execute(
+    Object executedResult =
+        createRetryExecutor(Optional.of(Duration.ZERO))
+            .executeBlocking(
                 exchange -> {
                   exchange.request = REQUEST;
                   if (attempts[0]++ == 0) {
@@ -70,7 +73,7 @@ class RetryExecutorTest {
                   return "ok";
                 });
 
-    assertThat(result).isEqualTo("ok");
+    assertThat(executedResult).isEqualTo("ok");
     assertThat(body.closed).isTrue();
     assertThat(contexts).hasSize(1);
     RetryContext context = contexts.getFirst();
@@ -79,7 +82,7 @@ class RetryExecutorTest {
     assertThat(context.response()).containsSame(unavailable);
     assertThat(context.failure()).isSameAs(failure);
     assertThat(context.methodMetadata()).isSameAs(metadata);
-    assertThat(context.elapsed()).isGreaterThanOrEqualTo(Duration.ZERO);
+    assertThat(context.elapsedSinceFirstAttempt()).isGreaterThanOrEqualTo(Duration.ZERO);
   }
 
   @Test
@@ -90,8 +93,8 @@ class RetryExecutorTest {
         assertThatExceptionOfType(RetryableException.class)
             .isThrownBy(
                 () ->
-                    executor(Optional.empty())
-                        .execute(
+                    createRetryExecutor(Optional.empty())
+                        .executeBlocking(
                             exchange -> {
                               exchange.request = REQUEST;
                               throw failure;
@@ -107,16 +110,16 @@ class RetryExecutorTest {
   @Test
   void policyIsNotConsultedWhenTheBodyCannotBeSentAgain() {
     Request.Body body = outputStream -> outputStream.write(1);
-    Request streaming = Request.create(HttpMethod.POST, "/", Map.of(), body, null);
+    Request streamingRequest = Request.create(HttpMethod.POST, "/", Map.of(), body, null);
     IllegalStateException failure = new IllegalStateException();
 
     assertThatExceptionOfType(IllegalStateException.class)
         .isThrownBy(
             () ->
-                executor(Optional.of(Duration.ZERO))
-                    .execute(
+                createRetryExecutor(Optional.of(Duration.ZERO))
+                    .executeBlocking(
                         exchange -> {
-                          exchange.request = streaming;
+                          exchange.request = streamingRequest;
                           throw failure;
                         }));
 
@@ -128,8 +131,8 @@ class RetryExecutorTest {
     assertThatExceptionOfType(AssertionError.class)
         .isThrownBy(
             () ->
-                executor(Optional.of(Duration.ZERO))
-                    .execute(
+                createRetryExecutor(Optional.of(Duration.ZERO))
+                    .executeBlocking(
                         exchange -> {
                           exchange.request = REQUEST;
                           throw new AssertionError();
@@ -139,12 +142,35 @@ class RetryExecutorTest {
   }
 
   @Test
+  void asyncErrorsAreNeverRetried() throws Throwable {
+    AssertionError failure = new AssertionError();
+    int[] attempts = {0};
+
+    CompletableFuture<Object> executionFuture =
+        createRetryExecutor(Optional.of(Duration.ZERO))
+            .executeAsync(
+                exchange -> {
+                  exchange.request = REQUEST;
+                  attempts[0]++;
+                  return CompletableFuture.failedFuture(failure);
+                });
+
+    assertThat(executionFuture)
+        .failsWithin(Duration.ofSeconds(1))
+        .withThrowableOfType(ExecutionException.class)
+        .havingCause()
+        .isSameAs(failure);
+    assertThat(attempts[0]).isOne();
+    assertThat(contexts).isEmpty();
+  }
+
+  @Test
   void negativeDelayRetriesImmediately() throws Throwable {
     int[] attempts = {0};
 
-    Object result =
-        executor(Optional.of(Duration.ofSeconds(-5)))
-            .execute(
+    Object executedValue =
+        createRetryExecutor(Optional.of(Duration.ofSeconds(-5)))
+            .executeBlocking(
                 exchange -> {
                   exchange.request = REQUEST;
                   if (attempts[0]++ == 0) {
@@ -153,22 +179,22 @@ class RetryExecutorTest {
                   return "ok";
                 });
 
-    assertThat(result).isEqualTo("ok");
+    assertThat(executedValue).isEqualTo("ok");
   }
 
   @Test
   void asyncPolicySeesTheCauseOfCompletionExceptions() throws Throwable {
     IOException failure = new IOException("connection reset");
 
-    CompletableFuture<Object> result =
-        executor(Optional.empty())
+    CompletableFuture<Object> executionFuture =
+        createRetryExecutor(Optional.empty())
             .executeAsync(
                 exchange -> {
                   exchange.request = REQUEST;
                   return CompletableFuture.failedFuture(new CompletionException(failure));
                 });
 
-    assertThat(result)
+    assertThat(executionFuture)
         .failsWithin(Duration.ofSeconds(1))
         .withThrowableOfType(ExecutionException.class)
         .havingCause()
@@ -183,7 +209,7 @@ class RetryExecutorTest {
     int[] attempts = {0};
 
     CompletableFuture<Object> result =
-        executor(Optional.of(Duration.ofMillis(10)))
+        createRetryExecutor(Optional.of(Duration.ofMillis(10)))
             .executeAsync(
                 exchange -> {
                   exchange.request = REQUEST;
@@ -204,17 +230,17 @@ class RetryExecutorTest {
     assertThatExceptionOfType(IllegalStateException.class)
         .isThrownBy(
             () ->
-                executor(Optional.of(Duration.ZERO))
+                createRetryExecutor(Optional.of(Duration.ZERO))
                     .executeAsync(
                         exchange -> {
                           throw failure;
                         }));
   }
 
-  private static final class TrackingStream extends ByteArrayInputStream {
+  private static final class CloseTrackingInputStream extends ByteArrayInputStream {
     boolean closed;
 
-    TrackingStream() {
+    CloseTrackingInputStream() {
       super(new byte[] {1, 2, 3});
     }
 

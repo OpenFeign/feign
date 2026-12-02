@@ -42,7 +42,7 @@ public final class CoreDefaults implements FeignDefaults {
 
   @Override
   public RetryPolicy retryPolicy() {
-    return RetryPolicy.defaults();
+    return RetryPolicy.newDefaultRetryPolicy();
   }
 
   @Override

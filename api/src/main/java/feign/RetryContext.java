@@ -31,16 +31,16 @@ public interface RetryContext {
   Request request();
 
   /**
-   * The response received by the failed attempt, if the server answered. Its status and headers can
-   * be inspected; its body has already been handed to the {@link feign.codec.ErrorDecoder} and must
-   * not be read.
+   * The response received by the failed attempt, if the server answered. You can inspect its status
+   * and headers. Its body has already been handed to the {@link feign.codec.ErrorDecoder}, so you
+   * must not read it.
    */
   Optional<Response> response();
 
   /**
-   * Why the attempt failed: the {@link java.io.IOException} raised by the {@link Client}, or the
-   * exception raised while handling the response, typically the one returned by the {@link
-   * feign.codec.ErrorDecoder}.
+   * Why the attempt failed: the {@link Client} raised an {@link java.io.IOException}, or an
+   * exception was raised while handling the response. That exception is typically the one returned
+   * by the {@link feign.codec.ErrorDecoder}.
    */
   Throwable failure();
 
@@ -48,5 +48,5 @@ public interface RetryContext {
   MethodMetadata methodMetadata();
 
   /** Time elapsed since the first attempt started. */
-  Duration elapsed();
+  Duration elapsedSinceFirstAttempt();
 }
