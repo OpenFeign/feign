@@ -1298,6 +1298,20 @@ At `FULL`, a server that echoes request headers in a JSON response body can stil
 expose those values in the log. Use `HEADERS` to omit bodies, or provide a custom
 `Logger` if you need to redact body content.
 
+Large bodies can flood the log at `FULL`. Any `Logger`, including `Slf4jLogger`, can cap the
+number of body bytes it writes:
+
+```java
+GitHub github = Feign.builder()
+                     .logger(new Slf4jLogger().withMaxBodyLogBytes(1024))
+                     .logLevel(Logger.Level.FULL)
+                     .target(GitHub.class, "https://api.github.com");
+```
+
+A larger body is logged as at most its first 1024 bytes, cut on a character boundary, followed by
+`... (truncated, 10240 bytes)` with the full body size. Only that prefix is decoded for the log; the
+decoder still receives the whole response body. Bodies are logged in full unless a limit is set.
+
 #### Request Interceptors
 When you need to change all requests, regardless of their target, you'll want to configure a `RequestInterceptor`.
 For example, if you are acting as an intermediary, you might want to propagate the `X-Forwarded-For` header.
