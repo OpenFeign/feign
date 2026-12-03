@@ -17,6 +17,11 @@ package feign;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 
+/**
+ * @deprecated removed in Feign 14; use {@link RetryPolicy#defaults()} or {@link
+ *     RetryPolicy#builder()}.
+ */
+@Deprecated
 public class DefaultRetryer implements Retryer {
 
   private final int maxAttempts;

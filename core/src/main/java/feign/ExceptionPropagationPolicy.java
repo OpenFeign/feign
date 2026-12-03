@@ -15,6 +15,12 @@
  */
 package feign;
 
+import feign.interceptor.MethodInterceptor;
+
+/**
+ * @deprecated removed in Feign 14; unwrap exceptions in a {@link MethodInterceptor}.
+ */
+@Deprecated
 public enum ExceptionPropagationPolicy {
   NONE,
   UNWRAP

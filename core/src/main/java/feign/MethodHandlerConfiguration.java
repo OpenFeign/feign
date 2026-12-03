@@ -21,6 +21,7 @@ import feign.interceptor.MethodInterceptor;
 import java.util.Collections;
 import java.util.List;
 
+@SuppressWarnings("deprecation")
 public class MethodHandlerConfiguration {
 
   private final MethodMetadata metadata;
@@ -28,6 +29,8 @@ public class MethodHandlerConfiguration {
   private final Target<?> target;
 
   private final Retryer retryer;
+
+  private final RetryPolicy retryPolicy;
 
   private final List<RequestInterceptor> requestInterceptors;
 
@@ -51,8 +54,22 @@ public class MethodHandlerConfiguration {
     return target;
   }
 
+  /**
+   * @deprecated removed in Feign 14; use {@link #getRetryPolicy()}.
+   */
+  @Deprecated
   public Retryer getRetryer() {
     return retryer;
+  }
+
+  /**
+   * The {@link RetryPolicy} that replaces the {@link #getRetryer() retryer}, or {@code null} when
+   * none is configured and the retryer is used.
+   *
+   * @since 13.20
+   */
+  public RetryPolicy getRetryPolicy() {
+    return retryPolicy;
   }
 
   public List<RequestInterceptor> getRequestInterceptors() {
@@ -79,10 +96,18 @@ public class MethodHandlerConfiguration {
     return options;
   }
 
+  /**
+   * @deprecated removed in Feign 14; unwrap exceptions in a {@link MethodInterceptor}.
+   */
+  @Deprecated
   public ExceptionPropagationPolicy getPropagationPolicy() {
     return propagationPolicy;
   }
 
+  /**
+   * @deprecated removed in Feign 14; use the constructor taking a {@link RetryPolicy}.
+   */
+  @Deprecated
   public MethodHandlerConfiguration(
       MethodMetadata metadata,
       Target<?> target,
@@ -106,6 +131,10 @@ public class MethodHandlerConfiguration {
         propagationPolicy);
   }
 
+  /**
+   * @deprecated removed in Feign 14; use the constructor taking a {@link RetryPolicy}.
+   */
+  @Deprecated
   public MethodHandlerConfiguration(
       MethodMetadata metadata,
       Target<?> target,
@@ -117,8 +146,86 @@ public class MethodHandlerConfiguration {
       RequestTemplate.Factory buildTemplateFromArgs,
       Request.Options options,
       ExceptionPropagationPolicy propagationPolicy) {
+    this(
+        metadata,
+        target,
+        retryer,
+        null,
+        requestInterceptors,
+        methodInterceptors,
+        logger,
+        logLevel,
+        buildTemplateFromArgs,
+        options,
+        propagationPolicy);
+  }
+
+  /**
+   * @since 13.20
+   */
+  public MethodHandlerConfiguration(
+      MethodMetadata metadata,
+      Target<?> target,
+      RetryPolicy retryPolicy,
+      List<RequestInterceptor> requestInterceptors,
+      Logger logger,
+      Logger.Level logLevel,
+      RequestTemplate.Factory buildTemplateFromArgs,
+      Request.Options options) {
+    this(
+        metadata,
+        target,
+        retryPolicy,
+        requestInterceptors,
+        Collections.emptyList(),
+        logger,
+        logLevel,
+        buildTemplateFromArgs,
+        options);
+  }
+
+  /**
+   * @since 13.20
+   */
+  public MethodHandlerConfiguration(
+      MethodMetadata metadata,
+      Target<?> target,
+      RetryPolicy retryPolicy,
+      List<RequestInterceptor> requestInterceptors,
+      List<MethodInterceptor> methodInterceptors,
+      Logger logger,
+      Logger.Level logLevel,
+      RequestTemplate.Factory buildTemplateFromArgs,
+      Request.Options options) {
+    this(
+        metadata,
+        target,
+        Retryer.NEVER_RETRY,
+        checkNotNull(retryPolicy, "retryPolicy for %s", target),
+        requestInterceptors,
+        methodInterceptors,
+        logger,
+        logLevel,
+        buildTemplateFromArgs,
+        options,
+        ExceptionPropagationPolicy.NONE);
+  }
+
+  MethodHandlerConfiguration(
+      MethodMetadata metadata,
+      Target<?> target,
+      Retryer retryer,
+      RetryPolicy retryPolicy,
+      List<RequestInterceptor> requestInterceptors,
+      List<MethodInterceptor> methodInterceptors,
+      Logger logger,
+      Logger.Level logLevel,
+      RequestTemplate.Factory buildTemplateFromArgs,
+      Request.Options options,
+      ExceptionPropagationPolicy propagationPolicy) {
     this.target = checkNotNull(target, "target");
     this.retryer = checkNotNull(retryer, "retryer for %s", target);
+    this.retryPolicy = retryPolicy;
     this.requestInterceptors =
         checkNotNull(requestInterceptors, "requestInterceptors for %s", target);
     this.methodInterceptors = checkNotNull(methodInterceptors, "methodInterceptors for %s", target);

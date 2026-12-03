@@ -1635,6 +1635,51 @@ created for each `Client` execution, allowing you to maintain state between each
 If the retry is determined to be unsuccessful, the last `RetryException` will be thrown.  To throw the original
 cause that led to the unsuccessful retry, build your Feign client with the `exceptionPropagationPolicy()` option.
 
+`Retryer` and `exceptionPropagationPolicy()` are deprecated and removed in Feign 14. Use a `RetryPolicy` instead.
+
+#### RetryPolicy (opt-in, the Feign 14 default)
+A `RetryPolicy` is consulted every time an attempt fails: the client threw an `IOException`, or the response was
+turned into an exception, typically by the `ErrorDecoder`. It returns how long to wait before the next attempt, or
+nothing to stop. It is a stateless function of the `RetryContext` (attempt number, request, response if any, failure,
+time elapsed), so one instance serves every call concurrently. `AsyncFeign` and `VertxFeign` schedule the delay
+instead of blocking a thread.
+
+Set one with `retryPolicy(...)`. It then replaces the `Retryer` and `exceptionPropagationPolicy()`, which are ignored.
+Without it, Feign 13 keeps using the `Retryer` exactly as before.
+
+```java
+GitHub github = Feign.builder()
+    .retryPolicy(RetryPolicy.builder()
+        .maxAttempts(3)
+        .backoff(Duration.ofMillis(200), Duration.ofSeconds(2), 2)
+        .retryOnStatus(429, 503)
+        .retryOnException(IOException.class)
+        .build())
+    .target(GitHub.class, "https://api.github.com");
+```
+
+A `RetryableException` is always retried. The settings `retryOnStatus` and `retryOnException` only work for
+idempotent requests (`GET`, `HEAD`, `PUT`, `DELETE`, `OPTIONS`, `TRACE`). A non-idempotent request such as `POST` is
+sent again only with `.retryNonIdempotent(true)`, so add it only if your server can safely handle a `POST` twice. You
+can use `retryIf(Predicate<RetryContext>)` to add other rules. When the policy stops, it throws the last error. An
+`IOException` is thrown inside a `RetryableException`.
+
+Feign 14 uses `RetryPolicy.newDefaultRetryPolicy()` if you do not set anything. This policy tries up to 5 times. It waits
+150ms, 225ms, 337ms, and 506ms between tries. It retries `RetryableException`s, which the default `ErrorDecoder` returns
+for error responses with a `Retry-After` header, and `IOException`s for idempotent requests. Unlike the default in
+version 13.x, it never resends a `POST`, even when the connection failed.
+
+Migrating from `Retryer`:
+
+| Feign 13 | `RetryPolicy` |
+|---|---|
+| `retryer(new Retryer.Default())` (the default) | `retryPolicy(RetryPolicy.builder().retryOnException(IOException.class).retryNonIdempotent(true).build())` |
+| `retryer(new Retryer.Default(period, maxPeriod, maxAttempts))` | `RetryPolicy.builder().maxAttempts(maxAttempts).backoff(Duration.ofMillis(period * 3 / 2), Duration.ofMillis(maxPeriod), 1.5)...` |
+| `retryer(Retryer.NEVER_RETRY)` | `retryPolicy(RetryPolicy.never())` |
+| An `ErrorDecoder` returning `RetryableException` for 429/503 | `retryOnStatus(429, 503)` |
+| `exceptionPropagationPolicy(UNWRAP)` | Unwrap `RetryableException` in a `MethodInterceptor` |
+| `Capability.enrich(Retryer)` | `Capability.enrich(RetryPolicy)` |
+
 #### Response Interceptor
 If you need to treat what would otherwise be an error as a success and return a result rather than throw an exception then you may use a `ResponseInterceptor`.
 

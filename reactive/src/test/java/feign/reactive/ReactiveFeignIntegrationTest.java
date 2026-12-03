@@ -42,6 +42,7 @@ import feign.RequestLine;
 import feign.RequestTemplate;
 import feign.Response;
 import feign.ResponseMapper;
+import feign.RetryPolicy;
 import feign.RetryableException;
 import feign.Retryer;
 import feign.codec.Decoder;
@@ -54,6 +55,7 @@ import io.reactivex.Flowable;
 import java.io.IOException;
 import java.lang.reflect.Type;
 import java.nio.charset.Charset;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -298,6 +300,24 @@ public class ReactiveFeignIntegrationTest {
             .target(TestReactorService.class, this.getServerUrl());
     StepVerifier.create(service.version()).expectNext("1.0").expectComplete().verify();
     verify(spy, times(1)).continueOrPropagate(any(RetryableException.class));
+  }
+
+  @Test
+  void retryPolicy() {
+    this.webServer.enqueue(new MockResponse().setResponseCode(503));
+    this.webServer.enqueue(new MockResponse().setBody("1.0"));
+
+    TestReactorService service =
+        ReactorFeign.builder()
+            .retryPolicy(
+                RetryPolicy.builder()
+                    .backoff(Duration.ZERO, Duration.ZERO, 1)
+                    .retryOnStatus(503)
+                    .build())
+            .decoder(new ReactorDecoder(new DefaultDecoder()))
+            .target(TestReactorService.class, this.getServerUrl());
+    StepVerifier.create(service.version()).expectNext("1.0").expectComplete().verify();
+    assertThat(this.webServer.getRequestCount()).isEqualTo(2);
   }
 
   @Test

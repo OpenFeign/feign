@@ -33,9 +33,8 @@ import java.util.function.Supplier;
  * session cookies or tokens) is explicit, as calls for the same session may be done across several
  * threads. <br>
  * <br>
- * {@link Retryer} is not supported in this model, as that is a blocking API. {@link
- * ExceptionPropagationPolicy} is made redundant as {@link RetryableException} is never thrown. <br>
- * Alternative approaches to retrying can be handled through {@link AsyncClient clients}. <br>
+ * A {@link RetryPolicy} retries failed attempts without blocking: the delay before the next attempt
+ * is scheduled, not slept. <br>
  * <br>
  * Target interface methods must return {@link CompletableFuture} with a non-wildcard type. As the
  * completion is done by the {@link AsyncClient}, it is important that any subsequent processing on
@@ -85,6 +84,7 @@ public final class AsyncFeign<C> {
    * @deprecated use {@link Feign.Builder#asyncClient(AsyncClient)}.
    */
   @Deprecated
+  @SuppressWarnings("deprecation")
   public static class AsyncBuilder<C> extends BaseBuilder<AsyncBuilder<C>, AsyncFeign<C>> {
 
     private AsyncContextSupplier<C> defaultContextSupplier = () -> null;

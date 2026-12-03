@@ -23,7 +23,11 @@ package feign;
  * are applied again to the same {@link RequestTemplate} instance. Values appended by an interceptor
  * are therefore carried over from the previous attempt; an interceptor that computes per-attempt
  * values should clear them first.
+ *
+ * @deprecated removed in Feign 14; use {@link RetryPolicy} with {@link
+ *     BaseBuilder#retryPolicy(RetryPolicy)}.
  */
+@Deprecated
 public interface Retryer extends Cloneable {
 
   /**
@@ -34,7 +38,8 @@ public interface Retryer extends Cloneable {
   Retryer clone();
 
   /**
-   * @deprecated use {@link DefaultRetryer} instead.
+   * @deprecated removed in Feign 14; use {@link RetryPolicy#defaults()} or {@link
+   *     RetryPolicy#builder()}.
    */
   @Deprecated
   class Default extends DefaultRetryer {
@@ -48,7 +53,12 @@ public interface Retryer extends Cloneable {
     }
   }
 
-  /** Implementation that never retries request. It propagates the RetryableException. */
+  /**
+   * Implementation that never retries request. It propagates the RetryableException.
+   *
+   * @deprecated removed in Feign 14; use {@link RetryPolicy#never()}.
+   */
+  @Deprecated
   Retryer NEVER_RETRY =
       new Retryer() {
 

@@ -46,6 +46,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+@SuppressWarnings("deprecation")
 public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Cloneable {
 
   protected List<RequestInterceptor> requestInterceptors = new ArrayList<>();
@@ -53,7 +54,14 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   protected List<MethodInterceptor> methodInterceptors = new ArrayList<>();
   protected Logger.Level logLevel = Logger.Level.NONE;
   protected Contract contract = new DefaultContract();
-  protected Retryer retryer = new DefaultRetryer();
+
+  /**
+   * @deprecated removed in Feign 14; use {@link #retryPolicy}.
+   */
+  @Deprecated protected Retryer retryer = new DefaultRetryer();
+
+  protected RetryPolicy retryPolicy;
+
   protected Logger logger = new NoOpLogger();
   protected Encoder encoder = new DefaultEncoder();
   protected Decoder decoder = new DefaultDecoder();
@@ -67,7 +75,12 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   protected boolean dismiss404;
   protected EmptyQueryValueStrategy emptyQueryValueStrategy = StandardEmptyQueryValueStrategy.BARE;
   protected boolean decodeErrorResponses;
-  protected ExceptionPropagationPolicy propagationPolicy = NONE;
+
+  /**
+   * @deprecated removed in Feign 14; unwrap exceptions in a {@link MethodInterceptor}.
+   */
+  @Deprecated protected ExceptionPropagationPolicy propagationPolicy = NONE;
+
   protected List<Capability> capabilities = new ArrayList<>();
 
   public BaseBuilder() {
@@ -107,8 +120,25 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
     return contract(MultiContract.of(contracts));
   }
 
+  /**
+   * @deprecated removed in Feign 14; use {@link #retryPolicy(RetryPolicy)}.
+   */
+  @Deprecated
   public B retryer(Retryer retryer) {
     this.retryer = retryer;
+    return thisB();
+  }
+
+  /**
+   * Sets the {@link RetryPolicy}, which decides which failed attempts are tried again. Once you set
+   * it, Feign ignores the {@link #retryer(Retryer) retryer} and the {@link
+   * #exceptionPropagationPolicy(ExceptionPropagationPolicy) exception propagation policy}. To stop
+   * all retries, use {@link RetryPolicy#never()}.
+   *
+   * @since 13.20
+   */
+  public B retryPolicy(RetryPolicy retryPolicy) {
+    this.retryPolicy = checkNotNull(retryPolicy, "retryPolicy");
     return thisB();
   }
 
@@ -313,8 +343,8 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
    *       not be handed an HTML error page from a proxy. A decoder that is not a {@code
    *       PredicatedDecoder} declares nothing, so this check cannot be made and is skipped;
    *   <li>the {@link #errorDecoder(ErrorDecoder) error decoder} did not classify the response as
-   *       {@link RetryableException retryable}. Retryable failures are thrown as before, so {@link
-   *       Retryer} keeps working;
+   *       {@link RetryableException retryable}. Retryable failures are thrown as before, so the
+   *       {@link Retryer} or {@link RetryPolicy} keeps working;
    *   <li>the body actually decodes. If it does not, the error decoder's exception is thrown, with
    *       the decode failure attached as {@linkplain Throwable#addSuppressed suppressed}.
    * </ul>
@@ -411,6 +441,11 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
     return thisB();
   }
 
+  /**
+   * @deprecated removed in Feign 14; unwrap exceptions in a {@link MethodInterceptor}. Ignored once
+   *     a {@link #retryPolicy(RetryPolicy) retry policy} is set.
+   */
+  @Deprecated
   public B exceptionPropagationPolicy(ExceptionPropagationPolicy propagationPolicy) {
     this.propagationPolicy = propagationPolicy;
     return thisB();
@@ -586,6 +621,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
     return new AsynchronousMethodHandler.Factory<>(
         client,
         retryer,
+        retryPolicy,
         requestInterceptors,
         methodInterceptors,
         responseHandler,

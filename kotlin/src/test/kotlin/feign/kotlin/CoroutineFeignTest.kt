@@ -21,6 +21,7 @@ import feign.Param
 import feign.QueryMapEncoder
 import feign.RequestInterceptor
 import feign.RequestLine
+import feign.RetryPolicy
 import feign.Response
 import feign.Util
 import feign.codec.Decoder
@@ -34,6 +35,7 @@ import org.assertj.core.api.Assertions.assertThat
 import org.junit.Test
 import java.io.IOException
 import java.lang.reflect.Type
+import java.time.Duration
 import java.util.concurrent.atomic.AtomicBoolean
 
 class CoroutineFeignTest {
@@ -129,6 +131,27 @@ class CoroutineFeignTest {
         // Assert
         assertThat(decoderInvokedFor404.get()).isTrue()
         assertThat(result).isEqualTo("")
+    }
+
+    @Test
+    fun `sut should retry according to the retry policy`(): Unit = runBlocking {
+        val server = MockWebServer()
+        server.enqueue(MockResponse().setResponseCode(503))
+        server.enqueue(MockResponse().setBody("Hello"))
+
+        val client = CoroutineFeign.builder<Void>()
+            .retryPolicy(
+                RetryPolicy.builder()
+                    .backoff(Duration.ZERO, Duration.ZERO, 1.0)
+                    .retryOnStatus(503)
+                    .build()
+            )
+            .target(TestInterfaceAsync::class.java, "http://localhost:" + server.port)
+
+        val result: String = client.findOrderThatReturningBasicType(orderId = 1)
+
+        assertThat(result).isEqualTo("Hello")
+        assertThat(server.requestCount).isEqualTo(2)
     }
 
     @Test

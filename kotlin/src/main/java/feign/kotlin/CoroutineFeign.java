@@ -212,6 +212,9 @@ public class CoroutineFeign<C> {
               .invocationHandlerFactory(invocationHandlerFactory)
               .defaultContextSupplier((AsyncContextSupplier<Object>) defaultContextSupplier)
               .methodInfoResolver(methodInfoResolver);
+      if (retryPolicy != null) {
+        asyncBuilder.retryPolicy(retryPolicy);
+      }
       if (dismiss404) {
         asyncBuilder.dismiss404();
       }

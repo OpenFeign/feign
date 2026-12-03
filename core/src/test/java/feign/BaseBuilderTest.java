@@ -36,8 +36,9 @@ class BaseBuilderTest {
         AsyncFeign.builder()
             .client(new AsyncClient.Pseudo<>(new DefaultClient(null, null)))
             .requestInterceptor(_ -> {})
-            .responseInterceptor((ic, c) -> c.next(ic)),
-        12);
+            .responseInterceptor((ic, c) -> c.next(ic))
+            .retryPolicy(RetryPolicy.never()),
+        13);
   }
 
   private void test(BaseBuilder<?, ?> builder, int expectedFieldsCount)
@@ -69,8 +70,9 @@ class BaseBuilderTest {
         Feign.builder()
             .asyncClient(new AsyncClient.Pseudo<>(new DefaultClient(null, null)))
             .requestInterceptor(_ -> {})
-            .responseInterceptor((ic, c) -> c.next(ic)),
-        11);
+            .responseInterceptor((ic, c) -> c.next(ic))
+            .retryPolicy(RetryPolicy.never()),
+        12);
   }
 
   @Test
