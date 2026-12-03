@@ -18,7 +18,6 @@ package feign;
 import static feign.Util.checkNotNull;
 
 import feign.interceptor.MethodInterceptor;
-import java.util.Collections;
 import java.util.List;
 
 public class MethodHandlerConfiguration {
@@ -33,9 +32,7 @@ public class MethodHandlerConfiguration {
 
   private final List<MethodInterceptor> methodInterceptors;
 
-  private final Logger logger;
-
-  private final Logger.Level logLevel;
+  private final ExchangeListener exchangeListener;
 
   private final RequestTemplate.Factory buildTemplateFromArgs;
 
@@ -61,12 +58,8 @@ public class MethodHandlerConfiguration {
     return methodInterceptors;
   }
 
-  public Logger getLogger() {
-    return logger;
-  }
-
-  public Logger.Level getLogLevel() {
-    return logLevel;
+  public ExchangeListener getExchangeListener() {
+    return exchangeListener;
   }
 
   public RequestTemplate.Factory getBuildTemplateFromArgs() {
@@ -82,30 +75,8 @@ public class MethodHandlerConfiguration {
       Target<?> target,
       RetryPolicy retryPolicy,
       List<RequestInterceptor> requestInterceptors,
-      Logger logger,
-      Logger.Level logLevel,
-      RequestTemplate.Factory buildTemplateFromArgs,
-      Request.Options options) {
-    this(
-        metadata,
-        target,
-        retryPolicy,
-        requestInterceptors,
-        Collections.emptyList(),
-        logger,
-        logLevel,
-        buildTemplateFromArgs,
-        options);
-  }
-
-  public MethodHandlerConfiguration(
-      MethodMetadata metadata,
-      Target<?> target,
-      RetryPolicy retryPolicy,
-      List<RequestInterceptor> requestInterceptors,
       List<MethodInterceptor> methodInterceptors,
-      Logger logger,
-      Logger.Level logLevel,
+      ExchangeListener exchangeListener,
       RequestTemplate.Factory buildTemplateFromArgs,
       Request.Options options) {
     this.target = checkNotNull(target, "target");
@@ -114,8 +85,7 @@ public class MethodHandlerConfiguration {
         List.copyOf(checkNotNull(requestInterceptors, "requestInterceptors for %s", target));
     this.methodInterceptors =
         List.copyOf(checkNotNull(methodInterceptors, "methodInterceptors for %s", target));
-    this.logger = checkNotNull(logger, "logger for %s", target);
-    this.logLevel = checkNotNull(logLevel, "logLevel for %s", target);
+    this.exchangeListener = checkNotNull(exchangeListener, "exchangeListener for %s", target);
     this.metadata = checkNotNull(metadata, "metadata for %s", target);
     this.buildTemplateFromArgs = checkNotNull(buildTemplateFromArgs, "metadata for %s", target);
     this.options = checkNotNull(options, "options for %s", target);

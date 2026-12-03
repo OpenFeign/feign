@@ -16,15 +16,23 @@
 package feign;
 
 import static feign.Util.UTF_8;
-import static feign.Util.decodeOrDefault;
-import static feign.Util.ensureClosed;
 import static feign.Util.valuesOrEmpty;
 import static java.util.Objects.nonNull;
 
+import java.io.ByteArrayOutputStream;
 import java.io.Closeable;
+import java.io.FilterInputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
+import java.io.OutputStream;
 import java.io.PrintWriter;
+import java.io.Reader;
 import java.io.StringWriter;
+import java.nio.ByteBuffer;
+import java.nio.CharBuffer;
+import java.nio.charset.Charset;
+import java.nio.charset.CharsetDecoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.logging.FileHandler;
@@ -39,11 +47,50 @@ import java.util.logging.SimpleFormatter;
  * captured before it is handed to the {@link Client}. Depending on the {@link Client}
  * implementation, what is actually sent over the wire may differ from what is logged here; see
  * {@link DefaultClient} for a concrete example.
+ *
+ * <p>Bodies are never buffered. At {@link Level#FULL} a repeatable body is logged up to {@link
+ * #setMaxBodyLogBytes(int) the body cap} straight away. A streamed response body is captured, up to
+ * the same cap, while the caller reads it and is logged once it reaches end of stream or is closed.
+ * A non-repeatable request body is reported by size only.
  */
 public abstract class Logger {
 
+  static final int DEFAULT_MAX_BODY_LOG_BYTES = 8192;
+
+  private volatile int maxBodyLogBytes = DEFAULT_MAX_BODY_LOG_BYTES;
+
   protected static String methodTag(String configKey) {
     return '[' + configKey.substring(0, configKey.indexOf('(')) + "] ";
+  }
+
+  /**
+   * Sets how many body bytes are logged per request or response at {@link Level#FULL}. Longer
+   * bodies are truncated on a character boundary. Defaults to 8192.
+   *
+   * @return this logger
+   */
+  public Logger setMaxBodyLogBytes(int maxBodyLogBytes) {
+    if (maxBodyLogBytes < 0) {
+      throw new IllegalArgumentException("maxBodyLogBytes must not be negative");
+    }
+    this.maxBodyLogBytes = maxBodyLogBytes;
+    return this;
+  }
+
+  /**
+   * Returns the {@link ExchangeListener} that logs at {@code level}. Feign calls it on every
+   * exchange; at {@link Level#NONE} it does nothing.
+   */
+  public ExchangeListener listenerAt(Level level) {
+    Util.checkNotNull(level, "level");
+    return level == Level.NONE
+        ? new ExchangeListener() {}
+        : new LevelFilteringExchangeListener(level);
+  }
+
+  /** Return {@code false} to skip logging, and body capture, while the backend is disabled. */
+  protected boolean isLoggable() {
+    return true;
   }
 
   /**
@@ -96,12 +143,12 @@ public abstract class Logger {
                   body -> {
                     if (logLevel.atLeast(Level.FULL)) {
                       log(configKey, ""); // CRLF
-                      log(configKey, "%s", body.toString());
+                      logRequestBody(configKey, request, body);
                     }
                     return body.contentLength();
                   })
               .orElse(0L);
-      log(configKey, "---> END HTTP (%s-byte body)", bodyLength);
+      log(configKey, "---> END HTTP (%s)", bodySize(bodyLength));
     }
   }
 
@@ -110,49 +157,57 @@ public abstract class Logger {
   }
 
   /**
-   * Logs the response and, when {@code logLevel} is at least {@link Level#HEADERS}, reads and
-   * rebuffers the response body into memory so the byte length (and body, at {@link Level#FULL})
-   * can be logged.
-   *
-   * <p>When rebuffering occurs (for any non-null body on a status other than 204 or 205), the
-   * original {@link Response.Body} stream is fully read and closed, and a new {@link Response}
-   * backed by the buffered {@code byte[]} is returned with the original headers intact. As a
-   * result, streaming or compressed bodies (such as a {@code GZIPInputStream} or {@code
-   * InflaterInputStream} wrapped by {@link DefaultClient}) are eagerly consumed and decompressed
-   * before reaching the {@link feign.codec.Decoder}, while response headers such as {@code
-   * Content-Encoding} remain unchanged. At {@link Level#NONE} and {@link Level#BASIC}, the response
-   * body is not read or rebuffered.
+   * @deprecated Feign no longer rebuffers the response body. Still invoked; it delegates to {@link
+   *     #logAndWrapResponse(String, Level, Response, long)}, so override that instead.
    */
+  @Deprecated
   protected Response logAndRebufferResponse(
       String configKey, Level logLevel, Response response, long elapsedTime) throws IOException {
+    return logAndWrapResponse(configKey, logLevel, response, elapsedTime);
+  }
+
+  /**
+   * Logs the response without reading its body into memory. At {@link Level#HEADERS} the body
+   * length is logged when known up front. At {@link Level#FULL} a repeatable body is logged at
+   * once, and a streamed body is wrapped so that it is logged while the caller reads it, once it
+   * reaches end of stream or is closed. Use the returned response in place of {@code response}.
+   */
+  protected Response logAndWrapResponse(
+      String configKey, Level logLevel, Response response, long elapsedMillis) throws IOException {
     String protocolVersion = resolveProtocolVersion(response.protocolVersion());
-    String reason =
-        response.reason() != null && logLevel.atLeast(Level.BASIC) ? " " + response.reason() : "";
+    String reason = response.reason() != null ? " " + response.reason() : "";
     int status = response.status();
-    log(configKey, "<--- %s %s%s (%sms)", protocolVersion, status, reason, elapsedTime);
-    if (logLevel.atLeast(Level.HEADERS)) {
-
-      logResponseHeaders(configKey, response);
-
-      int bodyLength = 0;
-      if (response.body() != null && !(status == 204 || status == 205)) {
-        // HTTP 204 No Content "...response MUST NOT include a message-body"
-        // HTTP 205 Reset Content "...response MUST NOT include an entity"
-        if (logLevel.atLeast(Level.FULL)) {
-          log(configKey, ""); // CRLF
-        }
-        byte[] bodyData = rebufferBody(response);
-        bodyLength = bodyData.length;
-        if (logLevel.atLeast(Level.FULL) && bodyLength > 0) {
-          log(configKey, "%s", decodeOrDefault(bodyData, UTF_8, "Binary data"));
-        }
-        log(configKey, "<--- END HTTP (%s-byte body)", bodyLength);
-        return response.toBuilder().body(bodyData).build();
-      } else {
-        log(configKey, "<--- END HTTP (%s-byte body)", bodyLength);
-      }
+    log(configKey, "<--- %s %s%s (%sms)", protocolVersion, status, reason, elapsedMillis);
+    if (!logLevel.atLeast(Level.HEADERS)) {
+      return response;
     }
-    return response;
+    logResponseHeaders(configKey, response);
+
+    Response.Body body = response.body();
+    if (body == null || status == 204 || status == 205) {
+      log(configKey, "<--- END HTTP (0-byte body)");
+      return response;
+    }
+    if (!logLevel.atLeast(Level.FULL)) {
+      Integer length = body.length();
+      log(configKey, "<--- END HTTP (%s)", bodySize(length == null ? -1 : length));
+      return response;
+    }
+    if (body.isRepeatable()) {
+      BodyCapture capture = new BodyCapture(maxBodyLogBytes);
+      try (InputStream in = body.asInputStream()) {
+        capture.captureUpToLimit(in);
+      }
+      Integer length = body.length();
+      logResponseBodyAndEnd(
+          configKey,
+          capture,
+          length != null ? length : capture.totalBytesSeen,
+          true,
+          response.charset());
+      return response;
+    }
+    return response.toBuilder().body(new LoggingBody(configKey, body, response.charset())).build();
   }
 
   private void logResponseHeaders(String configKey, Response response) {
@@ -165,10 +220,73 @@ public abstract class Logger {
     }
   }
 
-  private byte[] rebufferBody(Response response) throws IOException {
-    byte[] bodyData = Util.toByteArray(response.body().asInputStream());
-    ensureClosed(response.body());
-    return bodyData;
+  private void logRequestBody(String configKey, Request request, Request.Body body) {
+    if (!body.isRepeatable()) {
+      long length = body.contentLength();
+      log(configKey, "<streaming body, %s>", length < 0 ? "unknown length" : length + " bytes");
+      return;
+    }
+    BodyCapture capture = new BodyCapture(maxBodyLogBytes);
+    try {
+      body.writeTo(capture);
+    } catch (BodyCapture.BodyLogLimitReachedException e) {
+      capture.truncated = true;
+    } catch (IOException e) {
+      log(configKey, "<body not logged: %s>", e.getMessage());
+      return;
+    }
+    logCapturedBody(configKey, capture, getRequestCharsetOrUtf8(request));
+  }
+
+  private void logResponseBodyAndEnd(
+      String configKey,
+      BodyCapture capture,
+      long bodyByteCount,
+      boolean readToEndOfStream,
+      Charset charset) {
+    log(configKey, ""); // CRLF
+    logCapturedBody(configKey, capture, charset);
+    if (readToEndOfStream) {
+      log(configKey, "<--- END HTTP (%s-byte body)", bodyByteCount);
+    } else {
+      log(configKey, "<--- END HTTP (%s bytes read before close)", bodyByteCount);
+    }
+  }
+
+  private void logCapturedBody(String configKey, BodyCapture capture, Charset charset) {
+    byte[] capturedBytes = capture.bytes();
+    if (capturedBytes.length > 0) {
+      String text = decodePrefix(capturedBytes, charset, !capture.truncated);
+      log(configKey, "%s", text != null ? text : "Binary data");
+    }
+    if (capture.truncated) {
+      log(configKey, "<body truncated after %s bytes>", capturedBytes.length);
+    }
+  }
+
+  private static String decodePrefix(byte[] bytes, Charset charset, boolean endOfInput) {
+    CharsetDecoder decoder = charset.newDecoder();
+    CharBuffer out =
+        CharBuffer.allocate((int) Math.ceil(bytes.length * (double) decoder.maxCharsPerByte()));
+    if (decoder.decode(ByteBuffer.wrap(bytes), out, endOfInput).isError()) {
+      return null;
+    }
+    out.flip();
+    return out.toString();
+  }
+
+  private static String bodySize(long length) {
+    return length < 0 ? "unknown length" : length + "-byte body";
+  }
+
+  private static Charset getRequestCharsetOrUtf8(Request request) {
+    for (String contentType : valuesOrEmpty(request.headers(), Util.CONTENT_TYPE)) {
+      Charset charset = Util.charsetOfContentType(contentType);
+      if (charset != null) {
+        return charset;
+      }
+    }
+    return UTF_8;
   }
 
   protected IOException logIOException(
@@ -195,6 +313,212 @@ public abstract class Logger {
     return "UNKNOWN";
   }
 
+  private final class LevelFilteringExchangeListener implements ExchangeListener {
+
+    private final Level level;
+
+    LevelFilteringExchangeListener(Level level) {
+      this.level = level;
+    }
+
+    @Override
+    public void onRequest(String configKey, Request request) {
+      if (isLoggable()) {
+        logRequest(configKey, level, request);
+      }
+    }
+
+    @SuppressWarnings("deprecation")
+    @Override
+    public Response onResponse(String configKey, Response response, long elapsedTime)
+        throws IOException {
+      if (!isLoggable()) {
+        return response;
+      }
+      return logAndRebufferResponse(configKey, level, response, elapsedTime);
+    }
+
+    @Override
+    public void onRetry(String configKey) {
+      if (isLoggable()) {
+        logRetry(configKey, level);
+      }
+    }
+
+    @Override
+    public void onIOException(String configKey, IOException e, long elapsedTime) {
+      if (isLoggable()) {
+        logIOException(configKey, level, e, elapsedTime);
+      }
+    }
+  }
+
+  private static final class BodyCapture extends OutputStream {
+
+    private final int limit;
+    private final ByteArrayOutputStream capturedBytes = new ByteArrayOutputStream();
+    private long totalBytesSeen;
+    private boolean truncated;
+
+    BodyCapture(int limit) {
+      this.limit = limit;
+    }
+
+    void captureUpToLimit(InputStream in) throws IOException {
+      byte[] buffer = new byte[Math.max(Math.min(limit, 8192), 1)];
+      int bytesRead;
+      while (capturedBytes.size() < limit
+          && (bytesRead = in.read(buffer, 0, buffer.length)) != -1) {
+        appendWithinLimit(buffer, 0, bytesRead);
+      }
+      if (!truncated && in.read() != -1) {
+        truncated = true;
+      }
+    }
+
+    void appendWithinLimit(byte[] bytes, int offset, int length) {
+      totalBytesSeen += length;
+      int copied = Math.min(length, limit - capturedBytes.size());
+      capturedBytes.write(bytes, offset, copied);
+      if (copied < length) {
+        truncated = true;
+      }
+    }
+
+    @Override
+    public void write(int b) throws IOException {
+      write(new byte[] {(byte) b}, 0, 1);
+    }
+
+    @Override
+    public void write(byte[] b, int off, int len) throws IOException {
+      appendWithinLimit(b, off, len);
+      if (truncated) {
+        throw new BodyLogLimitReachedException();
+      }
+    }
+
+    byte[] bytes() {
+      return capturedBytes.toByteArray();
+    }
+
+    private static final class BodyLogLimitReachedException extends IOException {
+      BodyLogLimitReachedException() {
+        super("body log limit reached");
+      }
+
+      @Override
+      public synchronized Throwable fillInStackTrace() {
+        return this;
+      }
+    }
+  }
+
+  private final class LoggingBody implements Response.Body {
+
+    private final String configKey;
+    private final Response.Body delegate;
+    private final Charset charset;
+    private final BodyCapture capture = new BodyCapture(maxBodyLogBytes);
+    private InputStream stream;
+    private boolean logged;
+
+    LoggingBody(String configKey, Response.Body delegate, Charset charset) {
+      this.configKey = configKey;
+      this.delegate = delegate;
+      this.charset = charset;
+    }
+
+    @Override
+    public Integer length() {
+      return delegate.length();
+    }
+
+    @Override
+    public boolean isRepeatable() {
+      return false;
+    }
+
+    @Override
+    public synchronized InputStream asInputStream() throws IOException {
+      if (stream == null) {
+        stream = new TeeInputStream(delegate.asInputStream());
+      }
+      return stream;
+    }
+
+    @Override
+    public Reader asReader(Charset charset) throws IOException {
+      return new InputStreamReader(asInputStream(), charset);
+    }
+
+    @Override
+    public void close() throws IOException {
+      try {
+        delegate.close();
+      } finally {
+        logResponseBodyOnce(false);
+      }
+    }
+
+    synchronized void logResponseBodyOnce(boolean bodyFullyRead) {
+      if (!logged) {
+        logged = true;
+        logResponseBodyAndEnd(configKey, capture, capture.totalBytesSeen, bodyFullyRead, charset);
+      }
+    }
+
+    private final class TeeInputStream extends FilterInputStream {
+
+      TeeInputStream(InputStream in) {
+        super(in);
+      }
+
+      @Override
+      public int read() throws IOException {
+        int b = super.read();
+        if (b == -1) {
+          logResponseBodyOnce(true);
+        } else {
+          capture.appendWithinLimit(new byte[] {(byte) b}, 0, 1);
+        }
+        return b;
+      }
+
+      @Override
+      public int read(byte[] b, int off, int len) throws IOException {
+        int read = super.read(b, off, len);
+        if (read == -1) {
+          logResponseBodyOnce(true);
+        } else {
+          capture.appendWithinLimit(b, off, read);
+        }
+        return read;
+      }
+
+      @Override
+      public long skip(long n) throws IOException {
+        long skipped = super.skip(n);
+        capture.totalBytesSeen += skipped;
+        return skipped;
+      }
+
+      @Override
+      public boolean markSupported() {
+        return false;
+      }
+
+      @Override
+      public void close() throws IOException {
+        try {
+          super.close();
+        } finally {
+          logResponseBodyOnce(false);
+        }
+      }
+    }
+  }
+
   /** Controls the level of logging. */
   public enum Level {
     /** No logging. */
@@ -202,17 +526,14 @@ public abstract class Logger {
     /** Log only the request method and URL and the response status code and execution time. */
     BASIC,
     /**
-     * Log the basic information along with request and response headers.
-     *
-     * <p>Note: logging at this level reads and rebuffers the response body into memory in order to
-     * log its byte length (closing the original stream and re-wrapping it as a {@code byte[]}).
+     * Log the basic information along with request and response headers, and the body length when
+     * it is known up front.
      */
     HEADERS,
     /**
-     * Log the headers, body, and metadata for both requests and responses.
-     *
-     * <p>Note: logging at this level reads and rebuffers the response body into memory (closing the
-     * original stream and re-wrapping it as a {@code byte[]}).
+     * Log the headers, body, and metadata for both requests and responses. Bodies are capped by
+     * {@link Logger#setMaxBodyLogBytes(int)}; a streamed response body is logged once it is fully
+     * read or closed.
      */
     FULL;
 
@@ -271,16 +592,8 @@ public abstract class Logger {
     }
 
     @Override
-    protected void logRequest(String configKey, Level logLevel, Request request) {
-      if (logger.isLoggable(java.util.logging.Level.FINE)) {
-        super.logRequest(configKey, logLevel, request);
-      }
-    }
-
-    @Override
-    protected Response logAndRebufferResponse(
-        String configKey, Level logLevel, Response response, long elapsedTime) throws IOException {
-      return super.logAndRebufferResponse(configKey, logLevel, response, elapsedTime);
+    protected boolean isLoggable() {
+      return logger.isLoggable(java.util.logging.Level.FINE);
     }
 
     @Override

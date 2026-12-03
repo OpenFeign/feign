@@ -15,7 +15,6 @@
  */
 package feign;
 
-import feign.Logger.Level;
 import feign.codec.Decoder;
 import feign.codec.ErrorDecoder;
 import java.lang.reflect.Type;
@@ -30,8 +29,7 @@ class AsyncResponseHandler {
   private final ResponseHandler responseHandler;
 
   AsyncResponseHandler(
-      Level logLevel,
-      Logger logger,
+      ExchangeListener exchangeListener,
       Decoder decoder,
       ErrorDecoder errorDecoder,
       boolean dismiss404,
@@ -39,8 +37,7 @@ class AsyncResponseHandler {
       boolean decodeVoid,
       ResponseInterceptor.Chain executionChain) {
     this(
-        logLevel,
-        logger,
+        exchangeListener,
         decoder,
         errorDecoder,
         dismiss404,
@@ -51,8 +48,7 @@ class AsyncResponseHandler {
   }
 
   AsyncResponseHandler(
-      Level logLevel,
-      Logger logger,
+      ExchangeListener exchangeListener,
       Decoder decoder,
       ErrorDecoder errorDecoder,
       boolean dismiss404,
@@ -62,8 +58,7 @@ class AsyncResponseHandler {
       ResponseInterceptor.Chain executionChain) {
     this.responseHandler =
         new ResponseHandler(
-            logLevel,
-            logger,
+            exchangeListener,
             decoder,
             errorDecoder,
             dismiss404,

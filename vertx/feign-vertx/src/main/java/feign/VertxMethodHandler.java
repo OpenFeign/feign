@@ -49,8 +49,7 @@ final class VertxMethodHandler implements MethodHandler {
   private final VertxHttpClient client;
   private final RetryExecutor retryExecutor;
   private final List<RequestInterceptor> requestInterceptors;
-  private final Logger logger;
-  private final Logger.Level logLevel;
+  private final ExchangeListener exchangeListener;
   private final RequestTemplate.Factory buildTemplateFromArgs;
   private final Decoder decoder;
   private final ErrorDecoder errorDecoder;
@@ -62,8 +61,7 @@ final class VertxMethodHandler implements MethodHandler {
       final VertxHttpClient client,
       final RetryPolicy retryPolicy,
       final List<RequestInterceptor> requestInterceptors,
-      final Logger logger,
-      final Logger.Level logLevel,
+      final ExchangeListener exchangeListener,
       final MethodMetadata metadata,
       final RequestTemplate.Factory buildTemplateFromArgs,
       final Decoder decoder,
@@ -76,8 +74,7 @@ final class VertxMethodHandler implements MethodHandler {
         new RetryExecutor(
             retryPolicy,
             metadata,
-            logger,
-            logLevel,
+            exchangeListener,
             (delay, task) -> {
               long delayMillis = delay.toMillis();
               if (delayMillis == 0) {
@@ -87,8 +84,7 @@ final class VertxMethodHandler implements MethodHandler {
               }
             });
     this.requestInterceptors = requestInterceptors;
-    this.logger = logger;
-    this.logLevel = logLevel;
+    this.exchangeListener = exchangeListener;
     this.metadata = metadata;
     this.buildTemplateFromArgs = buildTemplateFromArgs;
     this.errorDecoder = errorDecoder;
@@ -116,7 +112,7 @@ final class VertxMethodHandler implements MethodHandler {
     final Request request = targetRequest(template);
     exchange.request = request;
 
-    logRequest(request);
+    exchangeListener.onRequest(metadata.configKey(), request);
 
     final Instant start = Instant.now();
 
@@ -129,12 +125,7 @@ final class VertxMethodHandler implements MethodHandler {
               boolean shouldClose = true;
 
               try {
-                // TODO: check why this buffering is needed
-                if (logLevel != Logger.Level.NONE) {
-                  response =
-                      logger.logAndRebufferResponse(
-                          metadata.configKey(), logLevel, response, elapsedTime);
-                }
+                response = exchangeListener.onResponse(metadata.configKey(), response, elapsedTime);
 
                 if (Response.class == metadata.returnType()) {
                   if (response.body() == null) {
@@ -165,7 +156,7 @@ final class VertxMethodHandler implements MethodHandler {
                   return Future.failedFuture(errorDecoder.decode(metadata.configKey(), response));
                 }
               } catch (final IOException ioException) {
-                logIoException(ioException, elapsedTime);
+                exchangeListener.onIOException(metadata.configKey(), ioException, elapsedTime);
                 return Future.failedFuture(errorReading(request, response, ioException));
               } catch (FeignException exception) {
                 return Future.failedFuture(exception);
@@ -180,7 +171,8 @@ final class VertxMethodHandler implements MethodHandler {
                 return Future.failedFuture(failure);
               } else if (failure.getCause() instanceof IOException) {
                 final long elapsedTime = Duration.between(start, Instant.now()).toMillis();
-                logIoException((IOException) failure.getCause(), elapsedTime);
+                exchangeListener.onIOException(
+                    metadata.configKey(), (IOException) failure.getCause(), elapsedTime);
                 return Future.failedFuture(failure.getCause());
               } else {
                 return Future.failedFuture(failure.getCause());
@@ -226,36 +218,12 @@ final class VertxMethodHandler implements MethodHandler {
     }
   }
 
-  /**
-   * Logs request.
-   *
-   * @param request HTTP request
-   */
-  private void logRequest(final Request request) {
-    if (logLevel != Logger.Level.NONE) {
-      logger.logRequest(metadata.configKey(), logLevel, request);
-    }
-  }
-
-  /**
-   * Logs IO exception.
-   *
-   * @param exception IO exception
-   * @param elapsedTime time spent to execute request
-   */
-  private void logIoException(final IOException exception, final long elapsedTime) {
-    if (logLevel != Logger.Level.NONE) {
-      logger.logIOException(metadata.configKey(), logLevel, exception, elapsedTime);
-    }
-  }
-
   static final class Factory {
     private final Vertx vertx;
     private final VertxHttpClient client;
     private final RetryPolicy retryPolicy;
     private final List<RequestInterceptor> requestInterceptors;
-    private final Logger logger;
-    private final Logger.Level logLevel;
+    private final ExchangeListener exchangeListener;
     private final boolean decode404;
 
     Factory(
@@ -263,15 +231,13 @@ final class VertxMethodHandler implements MethodHandler {
         final VertxHttpClient client,
         final RetryPolicy retryPolicy,
         final List<RequestInterceptor> requestInterceptors,
-        final Logger logger,
-        final Logger.Level logLevel,
+        final ExchangeListener exchangeListener,
         final boolean decode404) {
       this.vertx = vertx;
       this.client = client;
       this.retryPolicy = retryPolicy;
       this.requestInterceptors = requestInterceptors;
-      this.logger = logger;
-      this.logLevel = logLevel;
+      this.exchangeListener = exchangeListener;
       this.decode404 = decode404;
     }
 
@@ -287,8 +253,7 @@ final class VertxMethodHandler implements MethodHandler {
           client,
           retryPolicy,
           requestInterceptors,
-          logger,
-          logLevel,
+          exchangeListener,
           metadata,
           buildTemplateFromArgs,
           decoder,

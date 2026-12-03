@@ -210,10 +210,10 @@ public abstract class Feign {
 
     @Override
     public Feign internalBuild() {
+      final ExchangeListener exchangeListener = buildExchangeListener();
       final ResponseHandler responseHandler =
           new ResponseHandler(
-              logLevel,
-              logger,
+              exchangeListener,
               decoder,
               errorDecoder,
               dismiss404,
@@ -228,8 +228,7 @@ public abstract class Feign {
               requestInterceptors,
               methodInterceptors,
               responseHandler,
-              logger,
-              logLevel,
+              exchangeListener,
               new RequestTemplateFactoryResolver(encoder, queryMapEncoder, emptyQueryValueStrategy),
               options);
       return new ReflectiveFeign<>(

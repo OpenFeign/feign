@@ -17,10 +17,12 @@ package feign;
 
 import static feign.Util.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
 import feign.Logger.Level;
+import java.io.ByteArrayInputStream;
 import java.util.Collections;
 import org.junit.jupiter.api.Test;
 
@@ -33,7 +35,7 @@ class LoggerMethodsTest {
       };
 
   @Test
-  void responseIsClosedAfterRebuffer() throws Exception {
+  void loggingDoesNotCloseStreamingBodyUntilCallerDoes() throws Exception {
     Request request =
         Request.create(Request.HttpMethod.GET, "/api", Collections.emptyMap(), null, null);
     Response response =
@@ -42,16 +44,16 @@ class LoggerMethodsTest {
             .reason("OK")
             .request(request)
             .headers(Collections.emptyMap())
-            .body("some text", UTF_8)
+            .body(new ByteArrayInputStream("some text".getBytes(UTF_8)), null)
             .build();
     Response.Body spyBody = spy(response.body());
     response = response.toBuilder().body(spyBody).build();
 
-    Response rebufferedResponse =
-        logger.logAndRebufferResponse("someMethod()", Level.FULL, response, 100);
+    Response logged = logger.listenerAt(Level.FULL).onResponse("someMethod()", response, 100);
 
+    verify(spyBody, never()).close();
+    logged.close();
     verify(spyBody).close();
-    assertThat(rebufferedResponse.body()).isNotSameAs(spyBody);
   }
 
   @Test

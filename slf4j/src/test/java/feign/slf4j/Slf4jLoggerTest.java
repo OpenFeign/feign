@@ -15,6 +15,9 @@
  */
 package feign.slf4j;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
+import feign.ExchangeListener;
 import feign.Feign;
 import feign.Logger;
 import feign.Request;
@@ -22,10 +25,16 @@ import feign.Request.HttpMethod;
 import feign.RequestTemplate;
 import feign.Response;
 import feign.Util;
+import java.io.ByteArrayInputStream;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
+import org.slf4j.Marker;
+import org.slf4j.event.Level;
+import org.slf4j.helpers.LegacyAbstractLogger;
 import org.slf4j.simple.RecordingSimpleLogger;
 
 @SuppressWarnings("deprecation")
@@ -95,8 +104,8 @@ public class Slf4jLoggerTest {
 
     logger = new Slf4jLogger();
     logger.log(CONFIG_KEY, "A message with %d formatting %s.", 2, "tokens");
-    logger.logRequest(CONFIG_KEY, Logger.Level.BASIC, REQUEST);
-    logger.logAndRebufferResponse(CONFIG_KEY, Logger.Level.BASIC, RESPONSE, 273);
+    logger.listenerAt(Logger.Level.BASIC).onRequest(CONFIG_KEY, REQUEST);
+    logger.listenerAt(Logger.Level.BASIC).onResponse(CONFIG_KEY, RESPONSE, 273);
   }
 
   @Test
@@ -112,8 +121,8 @@ public class Slf4jLoggerTest {
 
     logger = new Slf4jLogger();
     logger.log(CONFIG_KEY, "A message with %d formatting %s.", 2, "tokens");
-    logger.logRequest(CONFIG_KEY, Logger.Level.BASIC, REQUEST);
-    logger.logAndRebufferResponse(CONFIG_KEY, Logger.Level.BASIC, RESPONSE, 273);
+    logger.listenerAt(Logger.Level.BASIC).onRequest(CONFIG_KEY, REQUEST);
+    logger.listenerAt(Logger.Level.BASIC).onResponse(CONFIG_KEY, RESPONSE, 273);
   }
 
   @Test
@@ -133,7 +142,7 @@ public class Slf4jLoggerTest {
 
     // when
     Response result =
-        logger.logAndRebufferResponse(CONFIG_KEY, Logger.Level.HEADERS, responseWithBody, 273);
+        logger.listenerAt(Logger.Level.HEADERS).onResponse(CONFIG_KEY, responseWithBody, 273);
 
     // then
     String body1 = Util.toString(result.body().asReader(Util.UTF_8));
@@ -158,7 +167,7 @@ public class Slf4jLoggerTest {
 
     // when
     Response result =
-        logger.logAndRebufferResponse(CONFIG_KEY, Logger.Level.FULL, responseWithBody, 100);
+        logger.listenerAt(Logger.Level.FULL).onResponse(CONFIG_KEY, responseWithBody, 100);
 
     // then
     byte[] bodyBytes = Util.toByteArray(result.body().asInputStream());
@@ -184,7 +193,7 @@ public class Slf4jLoggerTest {
 
     // when
     Response result =
-        logger.logAndRebufferResponse(CONFIG_KEY, Logger.Level.HEADERS, responseWithBody, 150);
+        logger.listenerAt(Logger.Level.HEADERS).onResponse(CONFIG_KEY, responseWithBody, 150);
 
     // then
     String read1 = Util.toString(result.body().asReader(Util.UTF_8));
@@ -193,5 +202,112 @@ public class Slf4jLoggerTest {
     assert read1.equals(originalBody) : "First read should match original body";
     assert read2.equals(originalBody) : "Second read should match original body";
     assert read3.equals(originalBody) : "Third read should match original body";
+  }
+
+  @Test
+  void doesNotLogWhenDebugDisabled() throws Exception {
+    RecordingLogger recording = new RecordingLogger(false);
+    logger = new Slf4jLogger(recording);
+    Response streamingResponse = createStreamingErrorResponse("{\"error\":\"test\"}");
+
+    ExchangeListener fullLevelListener = logger.listenerAt(Logger.Level.FULL);
+    fullLevelListener.onRequest(CONFIG_KEY, REQUEST);
+    Response result = fullLevelListener.onResponse(CONFIG_KEY, streamingResponse, 273);
+
+    assertThat(result).isSameAs(streamingResponse);
+    assertThat(recording.messages).isEmpty();
+  }
+
+  @Test
+  void logsRequestAndResponseLinesAtBasicLevel() throws Exception {
+    RecordingLogger recording = new RecordingLogger(true);
+    logger = new Slf4jLogger(recording);
+
+    ExchangeListener basicLevelListener = logger.listenerAt(Logger.Level.BASIC);
+    basicLevelListener.onRequest(CONFIG_KEY, REQUEST);
+    basicLevelListener.onResponse(CONFIG_KEY, RESPONSE, 273);
+
+    assertThat(recording.messages)
+        .containsExactly(
+            "[someMethod] ---> GET http://api.example.com HTTP/1.1",
+            "[someMethod] <--- HTTP/1.1 200 OK (273ms)");
+  }
+
+  @Test
+  void logsStreamingBodyAtFullWithoutBufferingIt() throws Exception {
+    RecordingLogger recording = new RecordingLogger(true);
+    logger = new Slf4jLogger(recording);
+
+    Response returnedResponse =
+        logger
+            .listenerAt(Logger.Level.FULL)
+            .onResponse(CONFIG_KEY, createStreamingErrorResponse("{\"message\":\"details\"}"), 100);
+
+    assertThat(returnedResponse.body().isRepeatable()).isFalse();
+    assertThat(recording.messages).containsExactly("[someMethod] <--- HTTP/1.1 500 Error (100ms)");
+    assertThat(Util.toString(returnedResponse.body().asReader(Util.UTF_8)))
+        .isEqualTo("{\"message\":\"details\"}");
+    assertThat(recording.messages)
+        .containsExactly(
+            "[someMethod] <--- HTTP/1.1 500 Error (100ms)",
+            "[someMethod] ",
+            "[someMethod] {\"message\":\"details\"}",
+            "[someMethod] <--- END HTTP (21-byte body)");
+  }
+
+  private static Response createStreamingErrorResponse(String body) {
+    return Response.builder()
+        .status(500)
+        .reason("Error")
+        .request(Request.create(HttpMethod.GET, "/api", Collections.emptyMap(), null, null))
+        .headers(Collections.<String, Collection<String>>emptyMap())
+        .body(new ByteArrayInputStream(body.getBytes(Util.UTF_8)), null)
+        .build();
+  }
+
+  private static final class RecordingLogger extends LegacyAbstractLogger {
+    private final boolean debug;
+    private final List<String> messages = new ArrayList<>();
+
+    RecordingLogger(boolean debug) {
+      this.debug = debug;
+      this.name = "recording";
+    }
+
+    @Override
+    public boolean isTraceEnabled() {
+      return false;
+    }
+
+    @Override
+    public boolean isDebugEnabled() {
+      return debug;
+    }
+
+    @Override
+    public boolean isInfoEnabled() {
+      return debug;
+    }
+
+    @Override
+    public boolean isWarnEnabled() {
+      return true;
+    }
+
+    @Override
+    public boolean isErrorEnabled() {
+      return true;
+    }
+
+    @Override
+    protected String getFullyQualifiedCallerName() {
+      return null;
+    }
+
+    @Override
+    protected void handleNormalizedLoggingCall(
+        Level level, Marker marker, String msg, Object[] arguments, Throwable throwable) {
+      messages.add(msg);
+    }
   }
 }

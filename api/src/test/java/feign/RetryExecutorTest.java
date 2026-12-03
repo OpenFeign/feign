@@ -46,8 +46,7 @@ class RetryExecutorTest {
           return retryDelay;
         },
         metadata,
-        new Logger.NoOpLogger(),
-        Logger.Level.NONE,
+        new ExchangeListener() {},
         (delay, task) ->
             CompletableFuture.delayedExecutor(delay.toNanos(), TimeUnit.NANOSECONDS).execute(task));
   }

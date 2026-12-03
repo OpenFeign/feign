@@ -46,6 +46,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   protected List<RequestInterceptor> requestInterceptors = new ArrayList<>();
   protected List<ResponseInterceptor> responseInterceptors = new ArrayList<>();
   protected List<MethodInterceptor> methodInterceptors = new ArrayList<>();
+  protected List<ExchangeListener> exchangeListeners = new ArrayList<>();
   protected Logger.Level logLevel = Logger.Level.NONE;
   protected Contract contract;
   protected RetryPolicy retryPolicy;
@@ -121,6 +122,21 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   public B logger(Logger logger) {
     this.logger = logger;
     return thisB();
+  }
+
+  /**
+   * Adds a listener notified of every request, response, retry and I/O failure, after the {@link
+   * #logger(Logger) logger}. Listeners are called in the order they were added.
+   */
+  public B exchangeListener(ExchangeListener exchangeListener) {
+    this.exchangeListeners.add(checkNotNull(exchangeListener, "exchangeListener"));
+    return thisB();
+  }
+
+  /** The {@link #logger(Logger) logger} at its {@link #logLevel level}, then the listeners. */
+  ExchangeListener buildExchangeListener() {
+    return CompositeExchangeListener.combineIntoSingleListener(
+        logger.listenerAt(logLevel), exchangeListeners);
   }
 
   public B encoder(Encoder encoder) {
@@ -543,6 +559,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
         // caller-owned lifecycle resources are not capability-enriched
         .filter(field -> !Objects.equals(field.getName(), "executorService"))
         .filter(field -> !Objects.equals(field.getName(), "emptyQueryValueStrategy"))
+        .filter(field -> !Objects.equals(field.getName(), "exchangeListeners"))
         // skip primitive types
         .filter(field -> !field.getType().isPrimitive())
         // skip enumerations

@@ -50,20 +50,17 @@ final class RetryExecutor {
 
   private final RetryPolicy policy;
   private final MethodMetadata metadata;
-  private final Logger logger;
-  private final Logger.Level logLevel;
+  private final ExchangeListener exchangeListener;
   private final BiConsumer<Duration, Runnable> scheduler;
 
   RetryExecutor(
       RetryPolicy policy,
       MethodMetadata metadata,
-      Logger logger,
-      Logger.Level logLevel,
+      ExchangeListener exchangeListener,
       BiConsumer<Duration, Runnable> scheduler) {
     this.policy = checkNotNull(policy, "retryPolicy");
     this.metadata = checkNotNull(metadata, "metadata");
-    this.logger = checkNotNull(logger, "logger");
-    this.logLevel = checkNotNull(logLevel, "logLevel");
+    this.exchangeListener = checkNotNull(exchangeListener, "exchangeListener");
     this.scheduler = checkNotNull(scheduler, "scheduler");
   }
 
@@ -71,8 +68,7 @@ final class RetryExecutor {
     return new RetryExecutor(
         configuration.getRetryPolicy(),
         configuration.getMetadata(),
-        configuration.getLogger(),
-        configuration.getLogLevel(),
+        configuration.getExchangeListener(),
         JDK_SCHEDULER);
   }
 
@@ -87,7 +83,7 @@ final class RetryExecutor {
         if (delay.isEmpty()) {
           throw finalFailure(failure, exchange);
         }
-        closeResponseAndLogRetry(exchange);
+        closeResponseAndNotifyRetry(exchange);
         try {
           sleep(delay.get());
         } catch (InterruptedException interrupted) {
@@ -166,7 +162,7 @@ final class RetryExecutor {
                 retriedFuture.completeExceptionally(finalFailure(failure, exchange));
                 return;
               }
-              closeResponseAndLogRetry(exchange);
+              closeResponseAndNotifyRetry(exchange);
               scheduler.accept(delay.get(), () -> runAttempt(attemptNumber + 1));
             } catch (Throwable unexpected) {
               retriedFuture.completeExceptionally(unexpected);
@@ -196,14 +192,12 @@ final class RetryExecutor {
         .map(value -> value.isNegative() ? Duration.ZERO : value);
   }
 
-  private void closeResponseAndLogRetry(Exchange exchange) {
+  private void closeResponseAndNotifyRetry(Exchange exchange) {
     Response response = exchange.response;
     if (response != null && response.body() != null) {
       ensureClosed(response.body());
     }
-    if (logLevel != Logger.Level.NONE) {
-      logger.logRetry(metadata.configKey(), logLevel);
-    }
+    exchangeListener.onRetry(metadata.configKey());
   }
 
   private static Throwable finalFailure(Throwable failure, Exchange exchange) {
