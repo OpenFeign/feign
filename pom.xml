@@ -1043,6 +1043,19 @@
               <exclude>feign.sax.SAXDecoder</exclude>
               <!-- java 8 baseline has a synthetic constructor that java 11 nestmates no longer emit -->
               <exclude>feign.mock.RequestHeaders</exclude>
+              <!-- 14.0: Retryer and ExceptionPropagationPolicy replaced by RetryPolicy -->
+              <exclude>feign.Retryer</exclude>
+              <exclude>feign.ExceptionPropagationPolicy</exclude>
+              <exclude>feign.MethodHandlerConfiguration</exclude>
+              <exclude>feign.BaseBuilder#retryer(feign.Retryer)</exclude>
+              <exclude>feign.BaseBuilder#exceptionPropagationPolicy(feign.ExceptionPropagationPolicy)</exclude>
+              <exclude>feign.Feign$Builder#retryer(feign.Retryer)</exclude>
+              <exclude>feign.Feign$Builder#exceptionPropagationPolicy(feign.ExceptionPropagationPolicy)</exclude>
+              <exclude>feign.Capability#enrich(feign.Retryer)</exclude>
+              <exclude>feign.FeignDefaults#retryer()</exclude>
+              <exclude>feign.FeignDefaults#retryPolicy()</exclude>
+              <exclude>feign.hystrix.HystrixFeign$Builder#retryer(feign.Retryer)</exclude>
+              <exclude>feign.VertxFeign$Builder#retryer(feign.Retryer)</exclude>
             </excludes>
             <accessModifier>public</accessModifier>
           </parameter>

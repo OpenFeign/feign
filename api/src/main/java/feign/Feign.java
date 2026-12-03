@@ -115,8 +115,8 @@ public abstract class Feign {
     }
 
     @Override
-    public Builder retryer(Retryer retryer) {
-      return super.retryer(retryer);
+    public Builder retryPolicy(RetryPolicy retryPolicy) {
+      return super.retryPolicy(retryPolicy);
     }
 
     @Override
@@ -196,11 +196,6 @@ public abstract class Feign {
     }
 
     @Override
-    public Builder exceptionPropagationPolicy(ExceptionPropagationPolicy propagationPolicy) {
-      return super.exceptionPropagationPolicy(propagationPolicy);
-    }
-
-    @Override
     public Builder addCapability(Capability capability) {
       return super.addCapability(capability);
     }
@@ -229,13 +224,12 @@ public abstract class Feign {
       MethodHandler.Factory<Object> methodHandlerFactory =
           new SynchronousMethodHandler.Factory(
               client,
-              retryer,
+              retryPolicy,
               requestInterceptors,
               methodInterceptors,
               responseHandler,
               logger,
               logLevel,
-              propagationPolicy,
               new RequestTemplateFactoryResolver(encoder, queryMapEncoder, emptyQueryValueStrategy),
               options);
       return new ReflectiveFeign<>(

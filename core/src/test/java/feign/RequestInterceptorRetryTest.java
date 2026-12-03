@@ -19,7 +19,6 @@ import static feign.assertj.MockWebServerAssertions.assertThat;
 import static org.assertj.core.data.MapEntry.entry;
 
 import feign.Request.HttpMethod;
-import feign.core.DefaultRetryer;
 import feign.core.codec.StringDecoder;
 import java.io.IOException;
 import java.util.Arrays;
@@ -33,9 +32,9 @@ import org.junit.jupiter.api.Test;
 
 /**
  * Characterization tests for the interceptor and retry interaction documented on {@link
- * RequestInterceptor} and {@link Retryer}: each retry attempt re-runs the interceptors on the same
- * request template, so appended values accumulate across attempts unless the interceptor clears
- * them first.
+ * RequestInterceptor} and {@link RetryPolicy}: each retry attempt re-runs the interceptors on the
+ * same request template, so appended values accumulate across attempts unless the interceptor
+ * clears them first.
  */
 class RequestInterceptorRetryTest {
 
@@ -62,7 +61,7 @@ class RequestInterceptorRetryTest {
   private Api api(RequestInterceptor interceptor) {
     return Feign.builder()
         .decoder(new StringDecoder())
-        .retryer(new DefaultRetryer(1, 1, 2))
+        .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
         .errorDecoder(
             (_, response) ->
                 new RetryableException(

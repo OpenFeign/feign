@@ -15,12 +15,11 @@
  */
 package feign;
 
-import static feign.ExceptionPropagationPolicy.UNWRAP;
-import static feign.FeignException.errorExecuting;
 import static feign.Util.checkNotNull;
 
 import feign.InvocationHandlerFactory.MethodHandler;
 import feign.Request.Options;
+import feign.RetryExecutor.Exchange;
 import feign.interceptor.Invocation;
 import feign.interceptor.MethodInterceptor;
 import java.io.IOException;
@@ -29,7 +28,6 @@ import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
-import java.util.function.BiConsumer;
 import java.util.stream.Stream;
 
 final class AsynchronousMethodHandler<C> implements MethodHandler {
@@ -39,6 +37,7 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
   private final AsyncResponseHandler asyncResponseHandler;
   private final MethodInfo methodInfo;
   private final MethodHandlerConfiguration methodHandlerConfiguration;
+  private final RetryExecutor retryExecutor;
 
   private AsynchronousMethodHandler(
       MethodHandlerConfiguration methodHandlerConfiguration,
@@ -52,6 +51,7 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
     this.requestContext = requestContext;
     this.asyncResponseHandler = asyncResponseHandler;
     this.methodInfo = methodInfo;
+    this.retryExecutor = RetryExecutor.forMethod(methodHandlerConfiguration);
   }
 
   @Override
@@ -67,13 +67,13 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
 
     MethodInterceptor.Chain endOfChain =
         inv -> {
-          Retryer retryer = this.methodHandlerConfiguration.getRetryer().clone();
+          CompletableFuture<Object> result =
+              retryExecutor.executeAsync(exchange -> executeAndDecode(inv, options, exchange));
+          if (methodInfo.isAsyncReturnType()) {
+            return result;
+          }
           try {
-            if (methodInfo.isAsyncReturnType()) {
-              return executeAndDecode(inv, options, retryer);
-            } else {
-              return executeAndDecode(inv, options, retryer).join();
-            }
+            return result.join();
           } catch (CompletionException e) {
             throw e.getCause();
           }
@@ -87,105 +87,10 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
   }
 
   private CompletableFuture<Object> executeAndDecode(
-      Invocation invocation, Options options, Retryer retryer) {
-    CancellableFuture<Object> resultFuture = new CancellableFuture<>();
-
-    executeAndDecode(invocation, options)
-        .whenComplete(
-            (response, throwable) -> {
-              if (throwable != null) {
-                if (!resultFuture.isDone() && shouldRetry(retryer, throwable, resultFuture)) {
-                  if (methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
-                    methodHandlerConfiguration
-                        .getLogger()
-                        .logRetry(
-                            methodHandlerConfiguration.getMetadata().configKey(),
-                            methodHandlerConfiguration.getLogLevel());
-                  }
-
-                  resultFuture.setInner(executeAndDecode(invocation, options, retryer));
-                }
-              } else {
-                resultFuture.complete(response);
-              }
-            });
-
-    return resultFuture;
-  }
-
-  private static class CancellableFuture<T> extends CompletableFuture<T> {
-    private volatile CompletableFuture<T> inner;
-
-    /**
-     * Registers {@code value} as the active inner future and pipes its result into this future.
-     *
-     * <p>Side-effect: if this future has already been cancelled before {@code setInner} is called,
-     * the cancellation is immediately forwarded to {@code value} so that the in-flight async work
-     * is also cancelled rather than completing silently.
-     */
-    public void setInner(CompletableFuture<T> value) {
-      inner = value;
-      value.whenComplete(pipeTo(this));
-      if (isCancelled()) {
-        value.cancel(true);
-      }
-    }
-
-    @Override
-    public boolean cancel(boolean mayInterruptIfRunning) {
-      final boolean result = super.cancel(mayInterruptIfRunning);
-      CompletableFuture<T> current = inner;
-      if (current != null) {
-        current.cancel(mayInterruptIfRunning);
-      }
-      return result;
-    }
-
-    private static <T> BiConsumer<? super T, ? super Throwable> pipeTo(
-        CompletableFuture<T> completableFuture) {
-      return (value, throwable) -> {
-        if (completableFuture.isDone()) {
-          return;
-        }
-
-        if (throwable != null) {
-          completableFuture.completeExceptionally(throwable);
-        } else {
-          completableFuture.complete(value);
-        }
-      };
-    }
-  }
-
-  private boolean shouldRetry(
-      Retryer retryer, Throwable throwable, CompletableFuture<Object> resultFuture) {
-    if (throwable instanceof CompletionException) {
-      throwable = throwable.getCause();
-    }
-
-    if (!(throwable instanceof RetryableException)) {
-      resultFuture.completeExceptionally(throwable);
-      return false;
-    }
-
-    RetryableException retryableException = (RetryableException) throwable;
-    try {
-      retryer.continueOrPropagate(retryableException);
-      return true;
-    } catch (RetryableException th) {
-      Throwable cause = th.getCause();
-      if (methodHandlerConfiguration.getPropagationPolicy() == UNWRAP && cause != null) {
-        resultFuture.completeExceptionally(cause);
-      } else {
-        resultFuture.completeExceptionally(th);
-      }
-      return false;
-    }
-  }
-
-  private CompletableFuture<Object> executeAndDecode(Invocation invocation, Options options) {
+      Invocation invocation, Options options, Exchange exchange) {
     RequestTemplate template = invocation.requestTemplate();
     Request request = targetRequest(template);
+    exchange.request = request;
 
     if (methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
       methodHandlerConfiguration
@@ -203,6 +108,7 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
             response -> {
               // TODO: remove in Feign 12
               Response withRequest = ensureRequestIsSet(response, request);
+              exchange.response = withRequest;
               invocation.response(withRequest);
               return withRequest;
             })
@@ -212,22 +118,17 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
                   throwable instanceof CompletionException
                       ? (CompletionException) throwable
                       : new CompletionException(throwable);
-              if (completionException.getCause() instanceof IOException) {
-                IOException ioException = (IOException) completionException.getCause();
-                if (methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
-                  methodHandlerConfiguration
-                      .getLogger()
-                      .logIOException(
-                          methodHandlerConfiguration.getMetadata().configKey(),
-                          methodHandlerConfiguration.getLogLevel(),
-                          ioException,
-                          elapsedTime(start));
-                }
-
-                throw errorExecuting(request, ioException);
-              } else {
-                throw completionException;
+              if (completionException.getCause() instanceof IOException
+                  && methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
+                methodHandlerConfiguration
+                    .getLogger()
+                    .logIOException(
+                        methodHandlerConfiguration.getMetadata().configKey(),
+                        methodHandlerConfiguration.getLogLevel(),
+                        (IOException) completionException.getCause(),
+                        elapsedTime(start));
               }
+              throw completionException;
             })
         .thenCompose(response -> handleResponse(response, elapsedTime(start)));
   }
@@ -267,38 +168,35 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
   static class Factory<C> implements MethodHandler.Factory<C> {
 
     private final AsyncClient<C> client;
-    private final Retryer retryer;
+    private final RetryPolicy retryPolicy;
     private final List<RequestInterceptor> requestInterceptors;
     private final List<MethodInterceptor> methodInterceptors;
     private final AsyncResponseHandler responseHandler;
     private final Logger logger;
     private final Logger.Level logLevel;
-    private final ExceptionPropagationPolicy propagationPolicy;
     private final MethodInfoResolver methodInfoResolver;
     private final RequestTemplateFactoryResolver requestTemplateFactoryResolver;
     private final Options options;
 
     Factory(
         AsyncClient<C> client,
-        Retryer retryer,
+        RetryPolicy retryPolicy,
         List<RequestInterceptor> requestInterceptors,
         List<MethodInterceptor> methodInterceptors,
         AsyncResponseHandler responseHandler,
         Logger logger,
         Logger.Level logLevel,
-        ExceptionPropagationPolicy propagationPolicy,
         MethodInfoResolver methodInfoResolver,
         RequestTemplateFactoryResolver requestTemplateFactoryResolver,
         Options options) {
       this.client = checkNotNull(client, "client");
-      this.retryer = checkNotNull(retryer, "retryer");
+      this.retryPolicy = checkNotNull(retryPolicy, "retryPolicy");
       this.requestInterceptors =
           List.copyOf(checkNotNull(requestInterceptors, "requestInterceptors"));
       this.methodInterceptors = List.copyOf(checkNotNull(methodInterceptors, "methodInterceptors"));
       this.responseHandler = responseHandler;
       this.logger = checkNotNull(logger, "logger");
       this.logLevel = checkNotNull(logLevel, "logLevel");
-      this.propagationPolicy = propagationPolicy;
       this.methodInfoResolver = methodInfoResolver;
       this.requestTemplateFactoryResolver =
           checkNotNull(requestTemplateFactoryResolver, "requestTemplateFactoryResolver");
@@ -314,14 +212,13 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
           new MethodHandlerConfiguration(
               metadata,
               target,
-              retryer,
+              retryPolicy,
               requestInterceptors,
               methodInterceptors,
               logger,
               logLevel,
               buildTemplateFromArgs,
-              options,
-              propagationPolicy);
+              options);
       return new AsynchronousMethodHandler<C>(
           methodHandlerConfiguration,
           client,

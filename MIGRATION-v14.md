@@ -563,3 +563,116 @@ Once Feign has parsed an interface, the setters on its `MethodMetadata` throw `I
 #### 4. Built clients no longer share the builder's interceptor lists
 
 `target(...)`/`build()` copies the request and method interceptors. Adding an interceptor to a builder after a client was built no longer affects that client.
+
+## Retry
+
+### Overview
+
+The `Retryer` was stateful and could be cloned. It is now replaced by `RetryPolicy`, which is stateless and thread-safe. Feign asks the policy after every failed attempt. An attempt fails if the client throws an `IOException` or if the response becomes an exception. The policy tells Feign how long to wait before trying again. If it returns nothing, the retries stop. `AsyncFeign` now schedules the wait time. It no longer sleeps on the thread that finished the failed attempt.
+
+### Breaking Changes
+
+#### 1. `Retryer` is replaced by `RetryPolicy`
+
+| 13.x | 14.x |
+| --- | --- |
+| `Retryer` | `RetryPolicy` (`Optional<Duration> findRetryDelay(RetryContext)`) |
+| `Retryer.NEVER_RETRY` | `RetryPolicy.never()` |
+| `new Retryer.Default()` / `new feign.core.DefaultRetryer()` | `RetryPolicy.newDefaultRetryPolicy()` |
+| `new DefaultRetryer(period, maxPeriod, maxAttempts)` | `RetryPolicy.builder().maxAttempts(maxAttempts).backoff(Duration.ofMillis((long) (period * 1.5)), Duration.ofMillis(maxPeriod), 1.5).retryOnException(IOException.class).retryNonIdempotent(true).build()` |
+| `builder.retryer(retryer)` | `builder.retryPolicy(policy)` |
+| `Capability.enrich(Retryer)` | `Capability.enrich(RetryPolicy)` |
+| `FeignDefaults.retryer()` | `FeignDefaults.retryPolicy()` |
+| `MethodHandlerConfiguration.getRetryer()` | `MethodHandlerConfiguration.getRetryPolicy()` |
+
+A policy keeps no state. It reads the attempt number, request, response, failure and elapsed time from the `RetryContext`. A `Retryer` that changed the request before the next attempt, for example to refresh a token, should do that in a `RequestInterceptor` instead. Interceptors run again for every attempt.
+
+**Before:**
+
+```java
+class MaxThree implements Retryer {
+  private int attempt = 1;
+
+  public void continueOrPropagate(RetryableException e) {
+    if (attempt++ >= 3) throw e;
+  }
+
+  public Retryer clone() {
+    return new MaxThree();
+  }
+}
+```
+
+**After:**
+
+```java
+RetryPolicy maxThree =
+    context -> context.attempt() < 3 ? Optional.of(Duration.ZERO) : Optional.empty();
+```
+
+#### 2. The default no longer re-sends non-idempotent requests after an I/O error
+
+In 13.x, every `IOException` was retried. This meant a `POST` that timed out while reading the response was sent again, and the server could process it twice.
+
+Now, `RetryPolicy.newDefaultRetryPolicy()` only retries an `IOException` if the method is idempotent (`GET`, `HEAD`, `PUT`, `DELETE`, `OPTIONS`, `TRACE`, RFC 9110 §9.2.2). A non-idempotent request is resent only with `retryNonIdempotent(true)`, even when the failure is a `ConnectException`: a client that follows redirects can fail to connect to the redirect target after the origin processed the request.
+
+`RetryableException`s, including those the default `ErrorDecoder` returns for responses with a `Retry-After` header, are still retried for every method. The number of attempts and the backoff are unchanged.
+
+To keep the 13.x behaviour:
+
+```java
+Feign.builder()
+    .retryPolicy(RetryPolicy.builder()
+        .retryOnException(IOException.class)
+        .retryNonIdempotent(true)
+        .build())
+```
+
+#### 3. `ExceptionPropagationPolicy` is removed
+
+`builder.exceptionPropagationPolicy(...)` and the `ExceptionPropagationPolicy` enum are removed. Feign throws the same exceptions as 13.x did with the default `NONE`:
+
+- If the client throws an `IOException`, Feign wraps it in a `RetryableException`. The `IOException` is the cause.
+- If the `ErrorDecoder` throws an exception (including a `RetryableException`), Feign throws it as it is.
+
+With `UNWRAP`, 13.x threw the cause of the last `RetryableException` instead. To keep that, unwrap it in a `MethodInterceptor`. Method interceptors run outside the retries:
+
+```java
+Feign.builder()
+    .methodInterceptor((invocation, chain) -> {
+      try {
+        return chain.next(invocation);
+      } catch (RetryableException e) {
+        Throwable cause = e.getCause();
+        if (cause instanceof RuntimeException || cause instanceof Error) {
+          throw cause;
+        }
+        for (Class<?> declared : invocation.method().getExceptionTypes()) {
+          if (declared.isInstance(cause)) {
+            throw cause;
+          }
+        }
+        throw e;
+      }
+    })
+```
+
+A `RetryPolicy` sees the `IOException` itself, not the wrapper. Use `retryOnException(IOException.class)`, not `retryOnException(RetryableException.class)`.
+
+#### 4. Requests with a non-repeatable body are not retried
+
+If `Request.Body.isRepeatable()` returns `false`, Feign throws the failure without asking the `RetryPolicy`. This applies to `Feign`, `AsyncFeign` and `VertxFeign`.
+
+By default, `isRepeatable()` is `false`. If you have a custom `Request.Body` (including a lambda) that can be written more than once, you must override `isRepeatable()` so the request keeps being retried.
+
+#### 5. Status-based retries no longer need an `ErrorDecoder`
+
+In 13.x, a response was retried only if the `ErrorDecoder` returned a `RetryableException`.
+
+A `RetryPolicy` also sees the response, so `retryOnStatus(429, 503)` retries those statuses with any `ErrorDecoder`. The policy reads `Retry-After` only from `RetryableException.retryAfter()`. A custom `ErrorDecoder` that wants the header honoured returns a `RetryableException` carrying `retryAfter`, or the policy adds a `retryIf` condition.
+
+When the retries run out, Feign throws the `ErrorDecoder`'s exception, for example `FeignException.ServiceUnavailable`. The default policy retries no status unless the default `ErrorDecoder` found a `Retry-After` header.
+
+#### 6. Asynchronous retries do not block
+
+`AsyncFeign` waits between attempts with `CompletableFuture.delayedExecutor`. `VertxFeign` uses a Vert.x timer. In 13.x, the code slept on the thread that finished the failed attempt, which was often an event loop. If you cancel the returned future during the wait, the retries stop and the next attempt does not start.

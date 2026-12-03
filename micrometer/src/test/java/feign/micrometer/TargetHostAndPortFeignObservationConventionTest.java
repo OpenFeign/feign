@@ -24,7 +24,7 @@ import feign.Request.HttpMethod;
 import feign.RequestLine;
 import feign.RequestTemplate;
 import feign.Response;
-import feign.Retryer;
+import feign.RetryPolicy;
 import feign.Target.EmptyTarget;
 import feign.Target.HardCodedTarget;
 import io.micrometer.common.KeyValues;
@@ -146,7 +146,7 @@ class TargetHostAndPortFeignObservationConventionTest {
     AbsoluteUrlClient feignClient =
         Feign.builder()
             .client(okClient())
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .addCapability(
                 new MicrometerObservationCapability(
                     observationRegistry, TargetHostAndPortFeignObservationConvention.INSTANCE))

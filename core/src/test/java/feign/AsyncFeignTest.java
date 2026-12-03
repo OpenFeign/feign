@@ -15,7 +15,6 @@
  */
 package feign;
 
-import static feign.ExceptionPropagationPolicy.UNWRAP;
 import static feign.Util.UTF_8;
 import static feign.assertj.MockWebServerAssertions.assertThat;
 import static org.assertj.core.api.Assertions.*;
@@ -32,7 +31,6 @@ import feign.codec.Decoder;
 import feign.codec.EncodeException;
 import feign.codec.Encoder;
 import feign.codec.ErrorDecoder;
-import feign.core.DefaultRetryer;
 import feign.core.codec.DefaultDecoder;
 import feign.core.codec.DefaultEncoder;
 import feign.core.codec.DefaultErrorDecoder;
@@ -43,6 +41,7 @@ import java.io.IOException;
 import java.lang.reflect.Type;
 import java.net.URI;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -57,6 +56,7 @@ import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -617,17 +617,21 @@ public class AsyncFeignTest {
   }
 
   @Test
-  void ensureRetryerClonesItself() throws Throwable {
+  void retryPolicyIsSharedAndAttemptsAreCountedPerInvocation() throws Throwable {
     server.enqueue(new MockResponse.Builder().code(503).body("foo 1").build());
     server.enqueue(new MockResponse.Builder().code(200).body("foo 2").build());
     server.enqueue(new MockResponse.Builder().code(503).body("foo 3").build());
     server.enqueue(new MockResponse.Builder().code(200).body("foo 4").build());
 
-    MockRetryer retryer = new MockRetryer();
+    List<Integer> attempts = new CopyOnWriteArrayList<>();
 
     TestInterfaceAsync api =
         AsyncFeign.builder()
-            .retryer(retryer)
+            .retryPolicy(
+                context -> {
+                  attempts.add(context.attempt());
+                  return Optional.of(Duration.ZERO);
+                })
             .errorDecoder(
                 (_, response) ->
                     new RetryableException(
@@ -639,12 +643,13 @@ public class AsyncFeignTest {
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     unwrap(api.post());
-    unwrap(api.post()); // if retryer instance was reused, this statement will throw an exception
+    unwrap(api.post());
     assertThat(server.getRequestCount()).isEqualTo(4);
+    assertThat(attempts).containsExactly(1, 1);
   }
 
   @Test
-  void throwsOriginalExceptionAfterFailedRetries() throws Throwable {
+  void throwsLastRetryableExceptionAfterFailedRetries() throws Throwable {
     server.enqueue(new MockResponse.Builder().code(503).body("foo 1").build());
     server.enqueue(new MockResponse.Builder().code(503).body("foo 2").build());
 
@@ -652,8 +657,7 @@ public class AsyncFeignTest {
 
     TestInterfaceAsync api =
         AsyncFeign.builder()
-            .exceptionPropagationPolicy(UNWRAP)
-            .retryer(new DefaultRetryer(1, 1, 2))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
             .errorDecoder(
                 (_, response) ->
                     new RetryableException(
@@ -666,10 +670,12 @@ public class AsyncFeignTest {
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     Throwable exception =
-        assertThatExceptionOfType(TestInterfaceException.class)
+        assertThatExceptionOfType(RetryableException.class)
             .isThrownBy(() -> unwrap(api.post()))
             .actual();
-    assertThat(exception.getMessage()).contains(message);
+    assertThat(exception.getCause()).isInstanceOf(TestInterfaceException.class);
+    assertThat(exception.getCause().getMessage()).contains(message);
+    assertThat(server.getRequestCount()).isEqualTo(2);
   }
 
   @Test
@@ -681,8 +687,7 @@ public class AsyncFeignTest {
 
     TestInterfaceAsync api =
         AsyncFeign.builder()
-            .exceptionPropagationPolicy(UNWRAP)
-            .retryer(new DefaultRetryer(1, 1, 2))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
             .errorDecoder(
                 (_, response) ->
                     new RetryableException(
@@ -908,7 +913,7 @@ public class AsyncFeignTest {
     final TestInterfaceAsync sut =
         AsyncFeign.<Void>builder()
             .client(clientMock)
-            .retryer(new DefaultRetryer(0, Long.MAX_VALUE, expectedTryCount * 2))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(expectedTryCount * 2))
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     // Act
@@ -921,25 +926,6 @@ public class AsyncFeignTest {
     assertThat(actualTryCount.get()).isEqualTo(expectedTryCount);
     assertThat(isCancelled.get()).isTrue();
     execs.shutdown();
-  }
-
-  private static class MockRetryer implements Retryer {
-
-    boolean tripped;
-
-    @Override
-    public void continueOrPropagate(RetryableException e) {
-      if (tripped) {
-        throw new RuntimeException("retryer instance should never be reused");
-      }
-      tripped = true;
-      return;
-    }
-
-    @Override
-    public Retryer clone() {
-      return new MockRetryer();
-    }
   }
 
   @Test

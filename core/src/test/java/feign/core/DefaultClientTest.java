@@ -26,6 +26,7 @@ import feign.Request;
 import feign.Request.HttpMethod;
 import feign.Request.Options;
 import feign.Response;
+import feign.RetryPolicy;
 import feign.RetryableException;
 import feign.Util;
 import feign.assertj.MockWebServerAssertions;
@@ -66,7 +67,13 @@ public class DefaultClientTest extends AbstractClientTest {
     server.enqueue(new MockResponse.Builder().build());
 
     TestInterface api =
-        newBuilder().target(TestInterface.class, "https://localhost:" + server.getPort());
+        newBuilder()
+            .retryPolicy(
+                RetryPolicy.builder()
+                    .retryOnException(IOException.class)
+                    .retryNonIdempotent(true)
+                    .build())
+            .target(TestInterface.class, "https://localhost:" + server.getPort());
 
     api.post("foo");
     assertThat(server.getRequestCount()).isEqualTo(2);
@@ -169,7 +176,13 @@ public class DefaultClientTest extends AbstractClientTest {
     server.enqueue(new MockResponse.Builder().build());
 
     TestInterface api =
-        newBuilder().target(TestInterface.class, "https://localhost:" + server.getPort());
+        newBuilder()
+            .retryPolicy(
+                RetryPolicy.builder()
+                    .retryOnException(IOException.class)
+                    .retryNonIdempotent(true)
+                    .build())
+            .target(TestInterface.class, "https://localhost:" + server.getPort());
 
     api.post("foo");
   }

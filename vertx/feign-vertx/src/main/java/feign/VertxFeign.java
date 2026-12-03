@@ -23,7 +23,6 @@ import feign.codec.Decoder;
 import feign.codec.Encoder;
 import feign.codec.ErrorDecoder;
 import feign.core.DefaultContract;
-import feign.core.DefaultRetryer;
 import feign.core.codec.DefaultDecoder;
 import feign.core.codec.DefaultEncoder;
 import feign.core.codec.DefaultErrorDecoder;
@@ -102,7 +101,7 @@ public final class VertxFeign extends Feign {
     private final List<RequestInterceptor> requestInterceptors = new ArrayList<>();
     private Logger.Level logLevel = Logger.Level.NONE;
     private Contract contract = new VertxDelegatingContract(new DefaultContract());
-    private Retryer retryer = new DefaultRetryer();
+    private RetryPolicy retryPolicy = RetryPolicy.newDefaultRetryPolicy();
     private Logger logger = new Logger.NoOpLogger();
     private Encoder encoder = new DefaultEncoder();
     private Decoder decoder = new DefaultDecoder();
@@ -168,14 +167,14 @@ public final class VertxFeign extends Feign {
     }
 
     /**
-     * Sets retryer.
+     * Sets the retry policy. Delays between attempts are scheduled on Vert.x timers.
      *
-     * @param retryer retryer
+     * @param retryPolicy retry policy
      * @return this builder
      */
     @Override
-    public Builder retryer(final Retryer retryer) {
-      this.retryer = checkNotNull(retryer, "Argument retryer must be not null");
+    public Builder retryPolicy(final RetryPolicy retryPolicy) {
+      this.retryPolicy = checkNotNull(retryPolicy, "Argument retryPolicy must be not null");
       return this;
     }
 
@@ -387,7 +386,7 @@ public final class VertxFeign extends Feign {
           new VertxHttpClient(vertx, webClient, timeout, requestPreProcessor);
       final VertxMethodHandler.Factory methodHandlerFactory =
           new VertxMethodHandler.Factory(
-              client, retryer, requestInterceptors, logger, logLevel, decode404);
+              vertx, client, retryPolicy, requestInterceptors, logger, logLevel, decode404);
       final ParseHandlersByName handlersByName =
           new ParseHandlersByName(
               contract,

@@ -189,7 +189,7 @@ public class CoroutineFeign<C> {
               .decoder(decoder)
               .errorDecoder(errorDecoder)
               .contract(new SseContract(contract, sseClient != null))
-              .retryer(retryer)
+              .retryPolicy(retryPolicy)
               .logger(logger)
               .encoder(encoder)
               .queryMapEncoder(queryMapEncoder)

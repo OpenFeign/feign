@@ -20,10 +20,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
 
 import feign.Client;
 import feign.FeignIgnore;
@@ -39,11 +37,9 @@ import feign.RequestLine;
 import feign.RequestTemplate;
 import feign.Response;
 import feign.ResponseMapper;
-import feign.RetryableException;
-import feign.Retryer;
+import feign.RetryPolicy;
 import feign.codec.Decoder;
 import feign.codec.ErrorDecoder;
-import feign.core.DefaultRetryer;
 import feign.core.codec.DefaultDecoder;
 import feign.jackson.JacksonDecoder;
 import feign.jackson.JacksonEncoder;
@@ -55,6 +51,7 @@ import java.nio.charset.Charset;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import javax.ws.rs.GET;
 import javax.ws.rs.Path;
 import mockwebserver3.MockResponse;
@@ -288,20 +285,23 @@ public class ReactiveFeignIntegrationTest {
   }
 
   @Test
-  void retryer() {
+  void retryPolicy() {
     this.webServer.enqueue(new MockResponse.Builder().body("Not Available").code(-1).build());
     this.webServer.enqueue(new MockResponse.Builder().body("1.0").build());
 
-    Retryer retryer = new DefaultRetryer();
-    Retryer spy = spy(retryer);
-    when(spy.clone()).thenReturn(spy);
+    RetryPolicy defaultRetryPolicy = RetryPolicy.newDefaultRetryPolicy();
+    AtomicInteger retryPolicyConsultations = new AtomicInteger();
     TestReactorService service =
         ReactorFeign.builder()
-            .retryer(spy)
+            .retryPolicy(
+                context -> {
+                  retryPolicyConsultations.incrementAndGet();
+                  return defaultRetryPolicy.findRetryDelay(context);
+                })
             .decoder(new ReactorDecoder(new DefaultDecoder()))
             .target(TestReactorService.class, this.getServerUrl());
     StepVerifier.create(service.version()).expectNext("1.0").expectComplete().verify();
-    verify(spy, times(1)).continueOrPropagate(any(RetryableException.class));
+    assertThat(retryPolicyConsultations).hasValue(1);
   }
 
   @Test

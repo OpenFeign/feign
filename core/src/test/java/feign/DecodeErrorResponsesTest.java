@@ -21,7 +21,6 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import com.google.gson.Gson;
 import feign.codec.Decoder;
 import feign.codec.PredicatedDecoder;
-import feign.core.DefaultRetryer;
 import feign.optionals.OptionalDecoder;
 import java.io.IOException;
 import java.lang.reflect.Type;
@@ -81,7 +80,7 @@ class DecodeErrorResponsesTest {
   private TestInterface api(Feign.Builder builder) {
     return builder
         .decoder(new JsonDecoder())
-        .retryer(Retryer.NEVER_RETRY)
+        .retryPolicy(RetryPolicy.never())
         .target(TestInterface.class, "http://localhost:" + server.getPort());
   }
 
@@ -132,7 +131,7 @@ class DecodeErrorResponsesTest {
     TestInterface api =
         builder()
             .decoder((response, type) -> null)
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     assertThatExceptionOfType(FeignException.InternalServerError.class).isThrownBy(api::delete);
@@ -144,7 +143,7 @@ class DecodeErrorResponsesTest {
 
     TestInterface api =
         builder()
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     assertThat(api.getString()).isEqualTo("token expired");
@@ -156,7 +155,7 @@ class DecodeErrorResponsesTest {
 
     TestInterface api =
         builder()
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     assertThatExceptionOfType(FeignException.Unauthorized.class).isThrownBy(api::getString);
@@ -168,7 +167,7 @@ class DecodeErrorResponsesTest {
 
     TestInterface api =
         builder()
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     assertThatExceptionOfType(FeignException.NotFound.class).isThrownBy(api::getString);
@@ -219,7 +218,7 @@ class DecodeErrorResponsesTest {
     TestInterface api =
         builder()
             .decoder((response, type) -> Util.toString(response.body().asReader(Util.UTF_8)))
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     assertThat(api.getString()).isEqualTo("<html>Bad Gateway</html>");
@@ -277,7 +276,7 @@ class DecodeErrorResponsesTest {
     StatusRecordingDecoder decoder = new StatusRecordingDecoder();
     builder()
         .decoder(decoder)
-        .retryer(Retryer.NEVER_RETRY)
+        .retryPolicy(RetryPolicy.never())
         .target(TestInterface.class, "http://localhost:" + server.getPort())
         .get();
 
@@ -341,7 +340,7 @@ class DecodeErrorResponsesTest {
     BaseResponse response =
         builder()
             .decoder(new JsonDecoder())
-            .retryer(new DefaultRetryer(1, 1, 2))
+            .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
             .target(TestInterface.class, "http://localhost:" + server.getPort())
             .get();
 
@@ -366,7 +365,7 @@ class DecodeErrorResponsesTest {
     TestInterface api =
         builder()
             .decoder(new OptionalDecoder(new JsonDecoder()))
-            .retryer(Retryer.NEVER_RETRY)
+            .retryPolicy(RetryPolicy.never())
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     assertThat(api.getOptional()).isPresent().get().extracting("message").isEqualTo("nope");

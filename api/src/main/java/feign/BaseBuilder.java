@@ -15,7 +15,6 @@
  */
 package feign;
 
-import static feign.ExceptionPropagationPolicy.NONE;
 import static feign.Util.checkNotNull;
 
 import feign.Feign.ResponseMappingDecoder;
@@ -49,7 +48,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   protected List<MethodInterceptor> methodInterceptors = new ArrayList<>();
   protected Logger.Level logLevel = Logger.Level.NONE;
   protected Contract contract;
-  protected Retryer retryer;
+  protected RetryPolicy retryPolicy;
   protected Logger logger;
   protected Encoder encoder;
   protected Decoder decoder;
@@ -62,14 +61,13 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   protected boolean dismiss404;
   protected EmptyQueryValueStrategy emptyQueryValueStrategy = StandardEmptyQueryValueStrategy.BARE;
   protected boolean decodeErrorResponses;
-  protected ExceptionPropagationPolicy propagationPolicy = NONE;
   protected List<Capability> capabilities = new ArrayList<>();
 
   public BaseBuilder() {
     super();
     FeignDefaults defaults = ServiceLoaderUtils.defaults();
     this.contract = defaults.contract();
-    this.retryer = defaults.retryer();
+    this.retryPolicy = defaults.retryPolicy();
     this.logger = defaults.logger();
     this.encoder = defaults.encoder();
     this.decoder = defaults.decoder();
@@ -111,8 +109,12 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
     return contract(MultiContract.of(contracts));
   }
 
-  public B retryer(Retryer retryer) {
-    this.retryer = retryer;
+  /**
+   * Sets the {@link RetryPolicy} deciding which failed attempts are retried, defaults to {@link
+   * RetryPolicy#newDefaultRetryPolicy()}. Use {@link RetryPolicy#never()} to disable retries.
+   */
+  public B retryPolicy(RetryPolicy retryPolicy) {
+    this.retryPolicy = checkNotNull(retryPolicy, "retryPolicy");
     return thisB();
   }
 
@@ -317,8 +319,8 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
    *       not be handed an HTML error page from a proxy. A decoder that is not a {@code
    *       PredicatedDecoder} declares nothing, so this check cannot be made and is skipped;
    *   <li>the {@link #errorDecoder(ErrorDecoder) error decoder} did not classify the response as
-   *       {@link RetryableException retryable}. Retryable failures are thrown as before, so {@link
-   *       Retryer} keeps working;
+   *       {@link RetryableException retryable}. Retryable failures are thrown as before, so the
+   *       {@link RetryPolicy} keeps working;
    *   <li>the body actually decodes. If it does not, the error decoder's exception is thrown, with
    *       the decode failure attached as {@linkplain Throwable#addSuppressed suppressed}.
    * </ul>
@@ -412,11 +414,6 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   /** Allows you to override how reflective dispatch works inside of Feign. */
   public B invocationHandlerFactory(InvocationHandlerFactory invocationHandlerFactory) {
     this.invocationHandlerFactory = invocationHandlerFactory;
-    return thisB();
-  }
-
-  public B exceptionPropagationPolicy(ExceptionPropagationPolicy propagationPolicy) {
-    this.propagationPolicy = propagationPolicy;
     return thisB();
   }
 

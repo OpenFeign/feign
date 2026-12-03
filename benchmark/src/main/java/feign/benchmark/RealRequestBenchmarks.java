@@ -19,7 +19,7 @@ import feign.Feign;
 import feign.Logger;
 import feign.Logger.Level;
 import feign.Response;
-import feign.core.DefaultRetryer;
+import feign.RetryPolicy;
 import io.netty.buffer.ByteBuf;
 import io.reactivex.netty.protocol.http.server.HttpServer;
 import java.io.IOException;
@@ -63,7 +63,7 @@ public class RealRequestBenchmarks {
             .client(new feign.okhttp.OkHttpClient(client))
             .logLevel(Level.NONE)
             .logger(new Logger.ErrorLogger())
-            .retryer(new DefaultRetryer())
+            .retryPolicy(RetryPolicy.newDefaultRetryPolicy())
             .target(FeignTestInterface.class, "http://localhost:" + SERVER_PORT);
     queryRequest =
         new Request.Builder()

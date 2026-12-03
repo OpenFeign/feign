@@ -554,24 +554,6 @@ public class FeignUnderAsyncTest {
     execs.shutdown();
   }
 
-  private static class MockRetryer implements Retryer {
-    boolean tripped;
-
-    @Override
-    public void continueOrPropagate(RetryableException e) {
-      if (tripped) {
-        throw new RuntimeException("retryer instance should never be reused");
-      }
-      tripped = true;
-      return;
-    }
-
-    @Override
-    public Retryer clone() {
-      return new MockRetryer();
-    }
-  }
-
   @Test
   void okIfDecodeRootCauseHasNoMessage() throws Exception {
     server.enqueue(new MockResponse.Builder().body("success!").build());
