@@ -175,7 +175,7 @@ final class RetryExecutor {
   Optional<Duration> findRetryDelay(
       int attemptNumber, long startNanos, Exchange exchange, Throwable failure) {
     Request request = exchange.request;
-    if (request == null) {
+    if (failure instanceof Error || request == null) {
       return Optional.empty();
     }
     Duration elapsed = Duration.ofNanos(System.nanoTime() - startNanos);

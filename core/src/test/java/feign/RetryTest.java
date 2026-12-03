@@ -31,6 +31,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -238,6 +239,67 @@ class RetryTest {
 
     assertThat(api.post("payload").get(5, TimeUnit.SECONDS)).isEqualTo("success!");
     assertThat(calls).hasValue(2);
+  }
+
+  @Test
+  void retryPolicyDoesNotRetryAnErrorFromASyncClient() {
+    Api api =
+        Feign.builder()
+            .client(
+                (request, options) -> {
+                  calls.incrementAndGet();
+                  throw new LinkageError("fatal");
+                })
+            .retryPolicy(retryingAnyFailureUpTo(3))
+            .target(Api.class, "http://localhost:0");
+
+    assertThatThrownBy(() -> api.post("payload"))
+        .isInstanceOf(LinkageError.class)
+        .hasMessage("fatal");
+    assertThat(calls).hasValue(1);
+  }
+
+  @Test
+  void retryPolicyDoesNotRetryAnErrorFromAnAsyncClientBehindASyncApi() {
+    Api api =
+        Feign.builder()
+            .asyncClient(failingWithError())
+            .retryPolicy(retryingAnyFailureUpTo(3))
+            .target(Api.class, "http://localhost:0");
+
+    assertThatThrownBy(() -> api.post("payload"))
+        .isInstanceOf(LinkageError.class)
+        .hasMessage("fatal");
+    assertThat(calls).hasValue(1);
+  }
+
+  @Test
+  void retryPolicyDoesNotRetryAnErrorFromAnAsyncClient() {
+    AsyncApi api =
+        AsyncFeign.<Void>builder()
+            .client(failingWithError())
+            .retryPolicy(retryingAnyFailureUpTo(3))
+            .target(AsyncApi.class, "http://localhost:0");
+
+    assertThat(api.post("payload"))
+        .failsWithin(Duration.ofSeconds(5))
+        .withThrowableOfType(ExecutionException.class)
+        .withCauseInstanceOf(LinkageError.class);
+    assertThat(calls).hasValue(1);
+  }
+
+  private static RetryPolicy retryingAnyFailureUpTo(int maxAttempts) {
+    return context ->
+        context.attempt() < maxAttempts ? Optional.of(Duration.ZERO) : Optional.empty();
+  }
+
+  private AsyncClient<Void> failingWithError() {
+    return (request, options, requestContext) -> {
+      calls.incrementAndGet();
+      CompletableFuture<Response> call = new CompletableFuture<>();
+      call.completeExceptionally(new LinkageError("fatal"));
+      return call;
+    };
   }
 
   @Test
