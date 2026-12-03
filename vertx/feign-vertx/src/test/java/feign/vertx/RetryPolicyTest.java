@@ -33,6 +33,7 @@ import io.vertx.core.Vertx;
 import io.vertx.ext.web.client.WebClient;
 import io.vertx.junit5.VertxTestContext;
 import java.time.Duration;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -100,6 +101,37 @@ class RetryPolicyTest extends AbstractFeignVertxTest {
                         () -> {
                           assertThat(failure).isInstanceOf(FeignException.ServiceUnavailable.class);
                           wireMock.verify(2, getRequestedFor(urlEqualTo("/icecream/flavors")));
+                          testContext.completeNow();
+                        })));
+  }
+
+  @Test
+  void doesNotRetryAnError(Vertx vertx, VertxTestContext testContext) {
+    wireMock.stubFor(
+        get(urlEqualTo("/icecream/flavors"))
+            .willReturn(
+                aResponse()
+                    .withStatus(200)
+                    .withHeader("Content-Type", "application/json")
+                    .withBody(FLAVORS_JSON)));
+
+    VertxFeign.builder()
+        .webClient(WebClient.create(vertx))
+        .decoder(
+            (response, type) -> {
+              throw new LinkageError("fatal");
+            })
+        .retryPolicy(
+            context -> context.attempt() < 3 ? Optional.of(Duration.ZERO) : Optional.empty())
+        .target(IcecreamServiceApi.class, wireMock.baseUrl())
+        .getAvailableFlavors()
+        .onComplete(
+            testContext.failing(
+                failure ->
+                    testContext.verify(
+                        () -> {
+                          assertThat(failure).isInstanceOf(LinkageError.class);
+                          wireMock.verify(1, getRequestedFor(urlEqualTo("/icecream/flavors")));
                           testContext.completeNow();
                         })));
   }
