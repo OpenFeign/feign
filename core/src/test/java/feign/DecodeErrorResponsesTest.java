@@ -21,12 +21,14 @@ import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 import com.google.gson.Gson;
 import feign.codec.Decoder;
 import feign.codec.PredicatedDecoder;
+import feign.core.DefaultClient;
 import feign.optionals.OptionalDecoder;
 import java.io.IOException;
 import java.lang.reflect.Type;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Executors;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import org.junit.jupiter.api.AfterEach;
@@ -35,6 +37,9 @@ import org.junit.jupiter.api.Test;
 
 /** Tests for {@link BaseBuilder#decodeErrorResponses()}. */
 class DecodeErrorResponsesTest {
+
+  private static final AsyncClient ASYNC_CLIENT =
+      new DefaultAsyncClient(new DefaultClient(null, null), Executors.newCachedThreadPool());
 
   private static final String ERROR_BODY =
       "{\"message\":\"nope\",\"httpStatusCode\":500,\"isFailed\":true,\"errorCode\":42}";
@@ -246,7 +251,8 @@ class DecodeErrorResponsesTest {
     server.enqueue(json(500, ERROR_BODY));
 
     AsyncTestInterface api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .decoder(new JsonDecoder())
             .decodeErrorResponses()
             .target(AsyncTestInterface.class, "http://localhost:" + server.getPort());
@@ -259,7 +265,8 @@ class DecodeErrorResponsesTest {
     server.enqueue(json(500, ERROR_BODY));
 
     AsyncTestInterface api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .decoder(new JsonDecoder())
             .target(AsyncTestInterface.class, "http://localhost:" + server.getPort());
 

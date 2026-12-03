@@ -37,7 +37,7 @@ provided by Spring.
 </dependency>
 ```
 
-## Usage with AsyncFeign
+## Usage with Feign.builder()
 
 ```java
 interface GitHub {
@@ -46,8 +46,8 @@ interface GitHub {
   CompletableFuture<List<Contributor>> contributors(@Param("owner") String owner, @Param("repo") String repo);
 }
 
-GitHub github = AsyncFeign.builder()
-    .client(new WebClientAsyncClient<>())
+GitHub github = Feign.builder()
+    .asyncClient(new WebClientAsyncClient())
     .decoder(new GsonDecoder())
     .target(GitHub.class, "https://api.github.com");
 ```
@@ -66,8 +66,8 @@ interface GitHubApi {
   suspend fun listRepositories(@Param("owner") owner: String): List<Repo>
 }
 
-val api = CoroutineFeign.builder<GitHubApi>()
-  .client(WebClientAsyncClient<Any>() as AsyncClient<GitHubApi>)
+val api = CoroutineFeign.builder()
+  .client(WebClientAsyncClient())
   .decoder(JacksonDecoder())
   .target(GitHubApi::class.java, "https://api.github.com")
 
@@ -90,8 +90,8 @@ interface AiApi {
 }
 
 val builder = WebClient.builder()
-val api = CoroutineFeign.builder<AiApi>()
-  .client(WebClientAsyncClient<Any>(builder) as AsyncClient<AiApi>) // buffered methods
+val api = CoroutineFeign.builder()
+  .client(WebClientAsyncClient(builder)) // buffered methods
   .sseClient(WebClientSseClient(builder))                          // @Sse methods
   .encoder(JacksonEncoder(objectMapper))
   .target(AiApi::class.java, "https://ai.example.com/v1")
@@ -120,8 +120,8 @@ class GitHubClientConfiguration {
   @Bean
   fun gitHubApi(builder: WebClient.Builder): GitHubApi {
     @Suppress("UNCHECKED_CAST")
-    return CoroutineFeign.builder<GitHubApi>()
-      .client(WebClientAsyncClient<Any>(builder) as AsyncClient<GitHubApi>)
+    return CoroutineFeign.builder()
+      .client(WebClientAsyncClient(builder))
       .decoder(JacksonDecoder())
       .target(GitHubApi::class.java, "https://api.github.com")
   }
@@ -144,8 +144,8 @@ WebClient webClient = WebClient.builder()
     .clientConnector(new ReactorClientHttpConnector(httpClient))
     .build();
 
-GitHub github = AsyncFeign.builder()
-    .client(new WebClientAsyncClient<>(webClient))
+GitHub github = Feign.builder()
+    .asyncClient(new WebClientAsyncClient(webClient))
     .target(GitHub.class, "https://api.github.com");
 ```
 

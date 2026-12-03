@@ -27,7 +27,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.github.tomakehurst.wiremock.junit5.WireMockRuntimeInfo;
 import com.github.tomakehurst.wiremock.junit5.WireMockTest;
-import feign.AsyncFeign;
 import feign.Feign;
 import feign.Param;
 import feign.Request;
@@ -147,8 +146,8 @@ class FeignHeaderInstrumentationTest {
   }
 
   private AsyncTestClient asyncClientInstrumentedWithObservations(String url) {
-    return AsyncFeign.builder()
-        .client(new feign.okhttp.OkHttpClient(new OkHttpClient()))
+    return Feign.builder()
+        .asyncClient(new feign.okhttp.OkHttpClient(new OkHttpClient()))
         .addCapability(new MicrometerObservationCapability(this.observationRegistry))
         .target(AsyncTestClient.class, url);
   }

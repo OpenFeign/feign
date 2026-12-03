@@ -25,6 +25,7 @@ import feign.interceptor.MethodInterceptor;
 import java.io.IOException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
+import java.util.concurrent.CompletableFuture;
 
 /**
  * Feign's purpose is to ease development against http apis that feign restfulness. <br>
@@ -97,6 +98,8 @@ public abstract class Feign {
   public static class Builder extends BaseBuilder<Builder, Feign> {
 
     private Client client = ServiceLoaderUtils.defaults().client();
+    private AsyncClient asyncClient;
+    private MethodInfoResolver methodInfoResolver = MethodInfo::new;
 
     @Override
     public Builder logLevel(Logger.Level logLevel) {
@@ -110,7 +113,21 @@ public abstract class Feign {
 
     public Builder client(Client client) {
       this.client = client;
+      return this;
+    }
 
+    /**
+     * Runs every method on this client; methods returning {@link CompletableFuture} don't block.
+     */
+    public Builder asyncClient(AsyncClient asyncClient) {
+      this.asyncClient = asyncClient;
+      return this;
+    }
+
+    /** Decides which methods return a future, for the {@link #asyncClient(AsyncClient)} path. */
+    @Experimental
+    public Builder methodInfoResolver(MethodInfoResolver methodInfoResolver) {
+      this.methodInfoResolver = methodInfoResolver;
       return this;
     }
 
@@ -221,18 +238,30 @@ public abstract class Feign {
               decodeVoid,
               decodeErrorResponses,
               responseInterceptorChain());
-      MethodHandler.Factory<Object> methodHandlerFactory =
-          new SynchronousMethodHandler.Factory(
-              client,
-              retryPolicy,
-              requestInterceptors,
-              methodInterceptors,
-              responseHandler,
-              exchangeListener,
-              new RequestTemplateFactoryResolver(encoder, queryMapEncoder, emptyQueryValueStrategy),
-              options);
-      return new ReflectiveFeign<>(
-          contract, methodHandlerFactory, invocationHandlerFactory, () -> null);
+      final RequestTemplateFactoryResolver requestTemplateFactoryResolver =
+          new RequestTemplateFactoryResolver(encoder, queryMapEncoder, emptyQueryValueStrategy);
+      final MethodHandler.Factory methodHandlerFactory =
+          asyncClient == null
+              ? new SynchronousMethodHandler.Factory(
+                  client,
+                  retryPolicy,
+                  requestInterceptors,
+                  methodInterceptors,
+                  responseHandler,
+                  exchangeListener,
+                  requestTemplateFactoryResolver,
+                  options)
+              : new AsynchronousMethodHandler.Factory(
+                  asyncClient,
+                  retryPolicy,
+                  requestInterceptors,
+                  methodInterceptors,
+                  responseHandler,
+                  exchangeListener,
+                  methodInfoResolver,
+                  requestTemplateFactoryResolver,
+                  options);
+      return new ReflectiveFeign(contract, methodHandlerFactory, invocationHandlerFactory);
     }
   }
 

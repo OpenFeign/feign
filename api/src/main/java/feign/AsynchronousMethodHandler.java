@@ -24,32 +24,28 @@ import feign.interceptor.Invocation;
 import feign.interceptor.MethodInterceptor;
 import java.io.IOException;
 import java.util.List;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
-final class AsynchronousMethodHandler<C> implements MethodHandler {
+final class AsynchronousMethodHandler implements MethodHandler {
 
-  private final AsyncClient<C> client;
-  private final C requestContext;
-  private final AsyncResponseHandler asyncResponseHandler;
+  private final AsyncClient client;
+  private final ResponseHandler responseHandler;
   private final MethodInfo methodInfo;
   private final MethodHandlerConfiguration methodHandlerConfiguration;
   private final RetryExecutor retryExecutor;
 
   private AsynchronousMethodHandler(
       MethodHandlerConfiguration methodHandlerConfiguration,
-      AsyncClient<C> client,
-      AsyncResponseHandler asyncResponseHandler,
-      C requestContext,
+      AsyncClient client,
+      ResponseHandler responseHandler,
       MethodInfo methodInfo) {
     this.methodHandlerConfiguration =
         checkNotNull(methodHandlerConfiguration, "methodHandlerConfiguration");
     this.client = checkNotNull(client, "client for %s", methodHandlerConfiguration.getTarget());
-    this.requestContext = requestContext;
-    this.asyncResponseHandler = asyncResponseHandler;
+    this.responseHandler = responseHandler;
     this.methodInfo = methodInfo;
     this.retryExecutor = RetryExecutor.forMethod(methodHandlerConfiguration);
   }
@@ -98,7 +94,7 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
 
     long start = System.nanoTime();
     return client
-        .execute(request, options, Optional.ofNullable(requestContext))
+        .executeAsync(request, options)
         .thenApply(
             response -> {
               // TODO: remove in Feign 12
@@ -132,9 +128,16 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
   }
 
   private CompletableFuture<Object> handleResponse(Response response, long elapsedTime) {
-    return asyncResponseHandler.handleResponse(
-        methodHandlerConfiguration.getMetadata().configKey(), response,
-        methodInfo.underlyingReturnType(), elapsedTime);
+    try {
+      return CompletableFuture.completedFuture(
+          responseHandler.handleResponse(
+              methodHandlerConfiguration.getMetadata().configKey(),
+              response,
+              methodInfo.underlyingReturnType(),
+              elapsedTime));
+    } catch (Exception e) {
+      return CompletableFuture.failedFuture(e);
+    }
   }
 
   private long elapsedTime(long start) {
@@ -159,24 +162,24 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
         .orElse(this.methodHandlerConfiguration.getOptions());
   }
 
-  static class Factory<C> implements MethodHandler.Factory<C> {
+  static class Factory implements MethodHandler.Factory {
 
-    private final AsyncClient<C> client;
+    private final AsyncClient client;
     private final RetryPolicy retryPolicy;
     private final List<RequestInterceptor> requestInterceptors;
     private final List<MethodInterceptor> methodInterceptors;
-    private final AsyncResponseHandler responseHandler;
+    private final ResponseHandler responseHandler;
     private final ExchangeListener exchangeListener;
     private final MethodInfoResolver methodInfoResolver;
     private final RequestTemplateFactoryResolver requestTemplateFactoryResolver;
     private final Options options;
 
     Factory(
-        AsyncClient<C> client,
+        AsyncClient client,
         RetryPolicy retryPolicy,
         List<RequestInterceptor> requestInterceptors,
         List<MethodInterceptor> methodInterceptors,
-        AsyncResponseHandler responseHandler,
+        ResponseHandler responseHandler,
         ExchangeListener exchangeListener,
         MethodInfoResolver methodInfoResolver,
         RequestTemplateFactoryResolver requestTemplateFactoryResolver,
@@ -186,16 +189,16 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
       this.requestInterceptors =
           List.copyOf(checkNotNull(requestInterceptors, "requestInterceptors"));
       this.methodInterceptors = List.copyOf(checkNotNull(methodInterceptors, "methodInterceptors"));
-      this.responseHandler = responseHandler;
+      this.responseHandler = checkNotNull(responseHandler, "responseHandler");
       this.exchangeListener = checkNotNull(exchangeListener, "exchangeListener");
-      this.methodInfoResolver = methodInfoResolver;
+      this.methodInfoResolver = checkNotNull(methodInfoResolver, "methodInfoResolver");
       this.requestTemplateFactoryResolver =
           checkNotNull(requestTemplateFactoryResolver, "requestTemplateFactoryResolver");
       this.options = checkNotNull(options, "options");
     }
 
     @Override
-    public MethodHandler create(Target<?> target, MethodMetadata metadata, C requestContext) {
+    public MethodHandler create(Target<?> target, MethodMetadata metadata) {
       final RequestTemplate.Factory buildTemplateFromArgs =
           requestTemplateFactoryResolver.resolve(target, metadata);
 
@@ -209,11 +212,10 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
               exchangeListener,
               buildTemplateFromArgs,
               options);
-      return new AsynchronousMethodHandler<C>(
+      return new AsynchronousMethodHandler(
           methodHandlerConfiguration,
           client,
           responseHandler,
-          requestContext,
           methodInfoResolver.resolve(target.type(), metadata.method()));
     }
   }

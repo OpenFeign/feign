@@ -17,7 +17,6 @@ package feign.micrometer;
 
 import static org.assertj.core.api.Assertions.*;
 
-import feign.AsyncFeign;
 import feign.Capability;
 import feign.Feign;
 import feign.FeignException;
@@ -74,8 +73,8 @@ public abstract class AbstractMetricsTestBase<MR, METRIC_ID, METRIC> {
   final void addAsyncMetricsCapability() {
     final CompletableSource source =
         customizeBuilder(
-                AsyncFeign.builder()
-                    .client(new MockClient().ok(HttpMethod.GET, "/get", "1234567890abcde"))
+                Feign.builder()
+                    .asyncClient(new MockClient().ok(HttpMethod.GET, "/get", "1234567890abcde"))
                     .addCapability(createMetricCapability()))
             .target(new MockTarget<>(CompletableSource.class));
 
@@ -350,10 +349,6 @@ public abstract class AbstractMetricsTestBase<MR, METRIC_ID, METRIC> {
   protected abstract long getMetricCounter(METRIC metric);
 
   protected Feign.Builder customizeBuilder(Feign.Builder builder) {
-    return builder;
-  }
-
-  protected <C> AsyncFeign.AsyncBuilder<C> customizeBuilder(AsyncFeign.AsyncBuilder<C> builder) {
     return builder;
   }
 }

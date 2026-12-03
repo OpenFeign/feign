@@ -62,8 +62,8 @@ class NonBlockingCoroutineFeignTest {
 
     val decodingThread = AtomicReference<Thread>()
     @Suppress("UNCHECKED_CAST")
-    val api = CoroutineFeign.builder<TestApi>()
-      .client(Http2Client() as AsyncClient<TestApi>)
+    val api = CoroutineFeign.builder()
+      .client(Http2Client())
       .decoder(
         object : Decoder {
           private val delegate: Decoder = DefaultDecoder()

@@ -77,7 +77,7 @@ public interface Capability {
     return client;
   }
 
-  default AsyncClient<Object> enrich(AsyncClient<Object> client) {
+  default AsyncClient enrich(AsyncClient client) {
     return client;
   }
 
@@ -131,14 +131,6 @@ public interface Capability {
 
   default QueryMapEncoder enrich(QueryMapEncoder queryMapEncoder) {
     return queryMapEncoder;
-  }
-
-  default AsyncResponseHandler enrich(AsyncResponseHandler asyncResponseHandler) {
-    return asyncResponseHandler;
-  }
-
-  default <C> AsyncContextSupplier<C> enrich(AsyncContextSupplier<C> asyncContextSupplier) {
-    return asyncContextSupplier;
   }
 
   default MethodInfoResolver enrich(MethodInfoResolver methodInfoResolver) {

@@ -22,7 +22,6 @@ import static org.assertj.core.data.MapEntry.entry;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
-import feign.AsyncFeign;
 import feign.Body;
 import feign.ChildPojo;
 import feign.DefaultAsyncClient;
@@ -81,7 +80,6 @@ import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import okio.Buffer;
 import org.apache.hc.client5.http.async.methods.SimpleHttpResponse;
-import org.apache.hc.client5.http.protocol.HttpClientContext;
 import org.apache.hc.core5.concurrent.FutureCallback;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.AfterEach;
@@ -603,7 +601,8 @@ public class AsyncApacheHttp5ClientTest {
     server.enqueue(new MockResponse.Builder().body("success!").build());
 
     final TestInterfaceAsync api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(new AsyncApacheHttp5Client())
             .decoder(
                 (_, _) -> {
                   throw new IOException("timeout");
@@ -628,7 +627,8 @@ public class AsyncApacheHttp5ClientTest {
     server.enqueue(new MockResponse.Builder().body("success!").build());
 
     final TestInterfaceAsync api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(new AsyncApacheHttp5Client())
             .decoder(
                 (_, _) -> {
                   throw new IOException("timeout");
@@ -690,8 +690,8 @@ public class AsyncApacheHttp5ClientTest {
         });
 
     final TestInterfaceAsync api =
-        AsyncFeign.<HttpClientContext>builder()
-            .client(client)
+        Feign.builder()
+            .asyncClient(client)
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     assertThat(unwrap(api.post())).isEqualTo("foo");
@@ -719,8 +719,8 @@ public class AsyncApacheHttp5ClientTest {
 
     // fake client as Client.Default follows redirects.
     final TestInterfaceAsync api =
-        AsyncFeign.<Void>builder()
-            .client(new DefaultAsyncClient<>((_, _) -> response, execs))
+        Feign.builder()
+            .asyncClient(new DefaultAsyncClient((_, _) -> response, execs))
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     assertThat(unwrap(api.response()).headers())
@@ -813,10 +813,14 @@ public class AsyncApacheHttp5ClientTest {
         new HardCodedTarget<>(TestInterfaceAsync.class, "http://localhost:8888");
     final Target<OtherTestInterfaceAsync> t3 =
         new HardCodedTarget<>(OtherTestInterfaceAsync.class, "http://localhost:8080");
-    final TestInterfaceAsync i1 = AsyncFeign.builder().target(t1);
-    final TestInterfaceAsync i2 = AsyncFeign.builder().target(t1);
-    final TestInterfaceAsync i3 = AsyncFeign.builder().target(t2);
-    final OtherTestInterfaceAsync i4 = AsyncFeign.builder().target(t3);
+    final TestInterfaceAsync i1 =
+        Feign.builder().asyncClient(new AsyncApacheHttp5Client()).target(t1);
+    final TestInterfaceAsync i2 =
+        Feign.builder().asyncClient(new AsyncApacheHttp5Client()).target(t1);
+    final TestInterfaceAsync i3 =
+        Feign.builder().asyncClient(new AsyncApacheHttp5Client()).target(t2);
+    final OtherTestInterfaceAsync i4 =
+        Feign.builder().asyncClient(new AsyncApacheHttp5Client()).target(t3);
 
     assertThat(i1).isEqualTo(i2).isNotEqualTo(i3).isNotEqualTo(i4);
 
@@ -842,7 +846,8 @@ public class AsyncApacheHttp5ClientTest {
     server.enqueue(new MockResponse.Builder().body(new Buffer().write(expectedResponse)).build());
 
     final OtherTestInterfaceAsync api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(new AsyncApacheHttp5Client())
             .target(OtherTestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     assertThat(unwrap(api.binaryResponseBody())).containsExactly(expectedResponse);
@@ -854,7 +859,8 @@ public class AsyncApacheHttp5ClientTest {
     server.enqueue(new MockResponse.Builder().build());
 
     final OtherTestInterfaceAsync api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(new AsyncApacheHttp5Client())
             .target(OtherTestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     final CompletableFuture<?> cf = api.binaryRequestBody(expectedRequest);
@@ -924,7 +930,8 @@ public class AsyncApacheHttp5ClientTest {
     server.enqueue(new MockResponse.Builder().body("response!").build());
 
     final TestInterfaceAsync api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(new AsyncApacheHttp5Client())
             .mapAndDecode(upperCaseResponseMapper(), new StringDecoder())
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
@@ -1226,9 +1233,9 @@ public class AsyncApacheHttp5ClientTest {
 
   static final class TestInterfaceAsyncBuilder {
 
-    private final AsyncFeign.AsyncBuilder<HttpClientContext> delegate =
-        AsyncFeign.<HttpClientContext>builder()
-            .client(new AsyncApacheHttp5Client())
+    private final Feign.Builder delegate =
+        Feign.builder()
+            .asyncClient(new AsyncApacheHttp5Client())
             .decoder(new DefaultDecoder())
             .encoder(
                 (object, _, template) -> {

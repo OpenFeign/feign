@@ -15,7 +15,6 @@
  */
 package feign.webflux
 
-import feign.AsyncClient
 import feign.RequestLine
 import feign.kotlin.CoroutineFeign
 import kotlinx.coroutines.async
@@ -65,8 +64,8 @@ class WebClientCoroutineSuspensionTest {
           }
 
         @Suppress("UNCHECKED_CAST")
-        val api = CoroutineFeign.builder<TestApi>()
-          .client(WebClientAsyncClient<Any>(builder) as AsyncClient<TestApi>)
+        val api = CoroutineFeign.builder()
+          .client(WebClientAsyncClient(builder))
           .target(TestApi::class.java, server.url("/").toString())
 
         val response = async(callerDispatcher) { api.get() }

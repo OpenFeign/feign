@@ -54,7 +54,7 @@ class SuspendDecoderTypeTest {
     fun `decoder should receive the suspend function return type, not Object`(): Unit = runBlocking {
         server.enqueue(MockResponse.Builder().body("""{"name":"ok"}""").build())
 
-        val api = CoroutineFeign.builder<Void>()
+        val api = CoroutineFeign.builder()
             .decoder { response, type ->
                 recordedTypes.add(type)
                 response.close()

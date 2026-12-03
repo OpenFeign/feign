@@ -1537,7 +1537,7 @@ A `RetryPolicy` keeps no state. It works from the `RetryContext`, which holds:
 * the failure,
 * the time elapsed since the first attempt.
 
-One instance serves every call at the same time, so it must be thread-safe. `AsyncFeign` schedules the delay instead of blocking a thread.
+One instance serves every call at the same time, so it must be thread-safe. Methods run on an `AsyncClient` schedule the delay instead of blocking a thread.
 
 When the policy stops, the last failure is thrown. An `IOException` is thrown wrapped in a `RetryableException`.
 
@@ -1705,17 +1705,21 @@ interface GitHub {
 
 ### Async execution via `CompletableFuture`
 
-Feign 10.8 introduces a new builder `AsyncFeign` that allow methods to return `CompletableFuture` instances.
+Methods may return `CompletableFuture` when `Feign.builder()` is given an `AsyncClient` through `asyncClient(...)`.
 
 ```java
 interface GitHub {
   @RequestLine("GET /repos/{owner}/{repo}/contributors")
   CompletableFuture<List<Contributor>> contributors(@Param("owner") String owner, @Param("repo") String repo);
+
+  @RequestLine("GET /repos/{owner}/{repo}")
+  Repository repository(@Param("owner") String owner, @Param("repo") String repo);
 }
 
 public class MyApp {
   public static void main(String... args) {
-    GitHub github = AsyncFeign.builder()
+    GitHub github = Feign.builder()
+                         .asyncClient(new AsyncApacheHttp5Client())
                          .decoder(new GsonDecoder())
                          .target(GitHub.class, "https://api.github.com");
 
@@ -1728,9 +1732,21 @@ public class MyApp {
 }
 ```
 
-Initial implementation include 2 async clients:
-- `AsyncClient.Default`
-- `AsyncApacheHttp5Client`
+The handler is picked per method from its return type:
+- Methods returning `CompletableFuture<T>` run on the async client. The response is decoded to `T`. The retry policy, interceptors, error decoder, logger, exchange listeners and capabilities apply as they do for blocking methods. Retries are scheduled, not slept. Failures complete the future exceptionally.
+- Other methods also run on the async client and wait for its result, even when a blocking `client(...)` is set.
+- Without `asyncClient(...)`, every method is blocking, and a `CompletableFuture` return type is handed to the `Decoder` as is.
+
+These classes implement `AsyncClient`:
+- `DefaultAsyncClient`: runs a blocking `Client` on an `ExecutorService` that you supply and shut down.
+- `AsyncClient.Pseudo`: runs a blocking `Client` on the calling thread.
+- `AsyncApacheHttp5Client` (`feign-hc5`), `Http2Client` (`feign-java11`), `OkHttpClient` (`feign-okhttp`) and `WebClientAsyncClient` (`feign-webflux`).
+
+`Http2Client` and `OkHttpClient` implement both `Client` and `AsyncClient`, so you can pass either one straight to `asyncClient(...)`.
+
+An `AsyncClient` keeps state shared across requests itself. For example, `AsyncApacheHttp5Client(httpClient, contextSupplier)` creates the `HttpClientContext` of each request, so a shared `CookieStore` keeps cookies across calls.
+
+Kotlin `suspend` functions are supported by `CoroutineFeign` in `feign-kotlin`, which builds on `Feign.builder().asyncClient(...)`. It plugs in through the experimental `Feign.Builder.methodInfoResolver(...)`, which decides which methods are asynchronous and the type their response is decoded into.
 
 ## Maven’s Bill of Material (BOM)
 

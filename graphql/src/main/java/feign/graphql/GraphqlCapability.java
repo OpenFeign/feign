@@ -19,6 +19,8 @@ import feign.Capability;
 import feign.Client;
 import feign.Contract;
 import feign.Experimental;
+import feign.Feign;
+import feign.MethodInfoResolver;
 import feign.RequestInterceptors;
 import feign.codec.Decoder;
 import feign.codec.Encoder;
@@ -122,6 +124,22 @@ public class GraphqlCapability implements Capability {
   @Override
   public Client enrich(Client client) {
     return new GraphqlSubscriptionClient(client, contract, jsonEncoder, jsonDecoder);
+  }
+
+  /** Subscriptions need the blocking {@link Client}'s WebSocket, so they reject an async client. */
+  @Override
+  public MethodInfoResolver enrich(MethodInfoResolver methodInfoResolver) {
+    return (targetType, method) -> {
+      var configKey = Feign.configKey(targetType, method);
+      var query = contract.queryMetadata().get(configKey);
+      if (query != null && query.subscription) {
+        throw new IllegalStateException(
+            configKey
+                + " is a GraphQL subscription, which needs the blocking client:"
+                + " remove asyncClient(...) from the builder");
+      }
+      return methodInfoResolver.resolve(targetType, method);
+    };
   }
 
   @Override

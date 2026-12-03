@@ -16,11 +16,10 @@
 package feign.kotlin;
 
 import feign.AsyncClient;
-import feign.AsyncContextSupplier;
-import feign.AsyncFeign;
 import feign.BaseBuilder;
 import feign.DefaultAsyncClient;
 import feign.Experimental;
+import feign.Feign;
 import feign.MethodInfoResolver;
 import feign.Target;
 import feign.Target.HardCodedTarget;
@@ -32,22 +31,14 @@ import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.function.Supplier;
 import kotlin.coroutines.Continuation;
 import kotlinx.coroutines.future.FutureKt;
 
+/** Builds Feign clients whose {@code suspend} functions run on an {@link AsyncClient}. */
 @Experimental
-public class CoroutineFeign<C> {
-  public static <C> CoroutineBuilder<C> builder() {
-    return new CoroutineBuilder<>();
-  }
-
-  /**
-   * @deprecated use {@link #builder()} instead.
-   */
-  @Deprecated()
-  public static <C> CoroutineBuilder<C> coBuilder() {
-    return builder();
+public class CoroutineFeign {
+  public static CoroutineBuilder builder() {
+    return new CoroutineBuilder();
   }
 
   private static class LazyInitializedExecutorService {
@@ -115,23 +106,15 @@ public class CoroutineFeign<C> {
     }
   }
 
-  public static class CoroutineBuilder<C>
-      extends BaseBuilder<CoroutineBuilder<C>, CoroutineFeign<C>> {
+  public static class CoroutineBuilder extends BaseBuilder<CoroutineBuilder, CoroutineFeign> {
 
-    private AsyncContextSupplier<C> defaultContextSupplier = () -> null;
-    private AsyncClient<C> client =
-        new DefaultAsyncClient<>(
+    private AsyncClient client =
+        new DefaultAsyncClient(
             new DefaultClient(null, null), LazyInitializedExecutorService.instance);
     private MethodInfoResolver methodInfoResolver = KotlinMethodInfo::createInstance;
     private SseClient sseClient;
 
-    @Deprecated
-    public CoroutineBuilder<C> defaultContextSupplier(Supplier<C> supplier) {
-      this.defaultContextSupplier = supplier::get;
-      return this;
-    }
-
-    public CoroutineBuilder<C> client(AsyncClient<C> client) {
+    public CoroutineBuilder client(AsyncClient client) {
       this.client = client;
       return this;
     }
@@ -141,24 +124,16 @@ public class CoroutineFeign<C> {
      * {@code WebClientSseClient}. The buffered {@link AsyncClient} set through {@link
      * #client(AsyncClient)} keeps handling all other methods unchanged.
      *
-     * <p>You must register one if your interface has {@code @Sse} methods. Unlike the buffered
-     * {@link AsyncClient}, an SSE client does not receive the request context from {@link
-     * #defaultContextSupplier(AsyncContextSupplier)}. If a request needs that context, resolve it
-     * in a {@link feign.RequestInterceptor} that does not depend on the calling thread, because
-     * interceptors run when the flow is collected.
+     * <p>You must register one if your interface has {@code @Sse} methods. Request interceptors run
+     * when the flow is collected, so they must not depend on the calling thread.
      */
     @Experimental
-    public CoroutineBuilder<C> sseClient(SseClient sseClient) {
+    public CoroutineBuilder sseClient(SseClient sseClient) {
       this.sseClient = Objects.requireNonNull(sseClient, "sseClient must not be null");
       return this;
     }
 
-    public CoroutineBuilder<C> defaultContextSupplier(AsyncContextSupplier<C> supplier) {
-      this.defaultContextSupplier = supplier;
-      return this;
-    }
-
-    public CoroutineBuilder<C> methodInfoResolver(MethodInfoResolver methodInfoResolver) {
+    public CoroutineBuilder methodInfoResolver(MethodInfoResolver methodInfoResolver) {
       this.methodInfoResolver = methodInfoResolver;
       return this;
     }
@@ -167,25 +142,16 @@ public class CoroutineFeign<C> {
       return target(new HardCodedTarget<>(apiType, url));
     }
 
-    public <T> T target(Class<T> apiType, String url, C context) {
-      return target(new HardCodedTarget<>(apiType, url), context);
-    }
-
     public <T> T target(Target<T> target) {
       return build().newInstance(target);
     }
 
-    public <T> T target(Target<T> target, C context) {
-      return build().newInstance(target, context);
-    }
-
     @Override
-    @SuppressWarnings("unchecked")
-    public CoroutineFeign<C> internalBuild() {
-      AsyncFeign.AsyncBuilder<Object> asyncBuilder =
-          AsyncFeign.builder()
+    public CoroutineFeign internalBuild() {
+      Feign.Builder feignBuilder =
+          Feign.builder()
               .logLevel(logLevel)
-              .client((AsyncClient<Object>) client)
+              .asyncClient(client)
               .decoder(decoder)
               .errorDecoder(errorDecoder)
               .contract(new SseContract(contract, sseClient != null))
@@ -194,37 +160,41 @@ public class CoroutineFeign<C> {
               .encoder(encoder)
               .queryMapEncoder(queryMapEncoder)
               .options(options)
+              .emptyQueryValueStrategy(emptyQueryValueStrategy)
               .requestInterceptors(requestInterceptors)
               .responseInterceptors(responseInterceptors)
               .methodInterceptors(methodInterceptors)
               .invocationHandlerFactory(invocationHandlerFactory)
-              .defaultContextSupplier((AsyncContextSupplier<Object>) defaultContextSupplier)
               .methodInfoResolver(methodInfoResolver);
+      exchangeListeners.forEach(feignBuilder::exchangeListener);
       if (dismiss404) {
-        asyncBuilder.dismiss404();
+        feignBuilder.dismiss404();
+      }
+      if (decodeVoid) {
+        feignBuilder.decodeVoid();
+      }
+      if (!closeAfterDecode) {
+        feignBuilder.doNotCloseAfterDecode();
+      }
+      if (decodeErrorResponses) {
+        feignBuilder.decodeErrorResponses();
       }
       if (sseClient != null) {
-        asyncBuilder.methodInterceptor(
+        feignBuilder.methodInterceptor(
             new SseMethodInterceptor(sseClient, options, errorDecoder, requestInterceptors));
       }
-      AsyncFeign<C> asyncFeign = (AsyncFeign<C>) asyncBuilder.build();
-      return new CoroutineFeign<>(asyncFeign);
+      return new CoroutineFeign(feignBuilder.build());
     }
   }
 
-  private final AsyncFeign<C> feign;
+  private final Feign feign;
 
-  protected CoroutineFeign(AsyncFeign<C> feign) {
+  protected CoroutineFeign(Feign feign) {
     this.feign = feign;
   }
 
   public <T> T newInstance(Target<T> target) {
     T instance = feign.newInstance(target);
-    return wrap(target.type(), instance);
-  }
-
-  public <T> T newInstance(Target<T> target, C context) {
-    T instance = feign.newInstance(target, context);
     return wrap(target.type(), instance);
   }
 

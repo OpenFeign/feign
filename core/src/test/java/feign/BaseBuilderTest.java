@@ -31,7 +31,10 @@ class BaseBuilderTest {
   @Test
   void checkEnrichTouchesAllAsyncBuilderFields() throws Exception {
     test(
-        AsyncFeign.builder().requestInterceptor(_ -> {}).responseInterceptor((ic, c) -> c.next(ic)),
+        Feign.builder()
+            .asyncClient(Mockito.mock(AsyncClient.class))
+            .requestInterceptor(_ -> {})
+            .responseInterceptor((ic, c) -> c.next(ic)),
         12);
   }
 
@@ -55,12 +58,6 @@ class BaseBuilderTest {
           .isTrue();
       assertThat(enriched).isNotSameAs(builder);
     }
-  }
-
-  @Test
-  void checkEnrichTouchesAllBuilderFields() throws Exception {
-    test(
-        Feign.builder().requestInterceptor(_ -> {}).responseInterceptor((ic, c) -> c.next(ic)), 10);
   }
 
   @Test

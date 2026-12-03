@@ -453,6 +453,9 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
                 field.setAccessible(true);
                 try {
                   final Object originalValue = field.get(clone);
+                  if (originalValue == null) {
+                    return;
+                  }
                   final Object enriched;
                   if (originalValue instanceof List) {
                     Type ownerType =

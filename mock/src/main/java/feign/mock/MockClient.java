@@ -25,7 +25,7 @@ import java.net.HttpURLConnection;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 
-public class MockClient implements Client, AsyncClient<Object> {
+public class MockClient implements Client, AsyncClient {
 
   static class RequestResponse {
 
@@ -86,8 +86,7 @@ public class MockClient implements Client, AsyncClient<Object> {
   }
 
   @Override
-  public CompletableFuture<Response> execute(
-      Request request, Request.Options options, Optional<Object> requestContext) {
+  public CompletableFuture<Response> executeAsync(Request request, Request.Options options) {
     RequestKey requestKey = RequestKey.create(request, !matchEncodedUrls);
     Response.Builder responseBuilder;
     if (sequential) {

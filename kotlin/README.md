@@ -4,11 +4,13 @@ Kotlin support for Feign, including coroutine (suspend function) clients.
 
 ## CoroutineFeign
 
-`CoroutineFeign` builds clients whose `suspend` functions are executed asynchronously:
+`CoroutineFeign` builds clients whose `suspend` functions are executed asynchronously. It
+configures `Feign.builder().asyncClient(...)` and resolves `suspend` functions as asynchronous
+methods:
 
 ```kotlin
 val api = CoroutineFeign.builder()
-  .client(AsyncClient.Default(Client.Default(null, null), Executors.newCachedThreadPool()))
+  .client(DefaultAsyncClient(DefaultClient(null, null), Executors.newCachedThreadPool()))
   .target(GitHubApi::class.java, "https://api.github.com")
 
 val repositories = api.listRepositories("openfeign") // suspend fun
@@ -45,8 +47,8 @@ completes its `CompletableFuture` without an extra thread, e.g.
 (`WebClientAsyncClient`, Spring `WebClient` on Reactor Netty):
 
 ```kotlin
-val api = CoroutineFeign.builder<GitHubApi>()
-  .client(Http2Client() as AsyncClient<GitHubApi>) // or AsyncApacheHttp5Client()
+val api = CoroutineFeign.builder()
+  .client(Http2Client()) // or AsyncApacheHttp5Client()
   .decoder(JacksonDecoder())
   .target(GitHubApi::class.java, "https://api.github.com")
 ```
@@ -78,8 +80,8 @@ interface AiApi {
     suspend fun chatStream(body: ChatRequest): Flow<SseEvent>
 }
 
-val api = CoroutineFeign.builder<AiApi>()
-    .client(WebClientAsyncClient<Any>())          // buffered methods, unchanged
+val api = CoroutineFeign.builder()
+    .client(WebClientAsyncClient())               // buffered methods, unchanged
     .sseClient(WebClientSseClient())              // @Sse methods stream through this client
     .encoder(JacksonEncoder(objectMapper))        // native body encoding, reused for @Sse methods
     .target(AiApi::class.java, "https://ai.example.com/v1")

@@ -16,13 +16,12 @@
 package feign;
 
 import feign.Request.Options;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Future;
 
 @Experimental
-public class DefaultAsyncClient<C> implements AsyncClient<C> {
+public class DefaultAsyncClient implements AsyncClient {
 
   private final Client client;
   private final ExecutorService executorService;
@@ -33,24 +32,23 @@ public class DefaultAsyncClient<C> implements AsyncClient<C> {
   }
 
   @Override
-  public CompletableFuture<Response> execute(
-      Request request, Options options, Optional<C> requestContext) {
-    final CompletableFuture<Response> result = new CompletableFuture<>();
-    final Future<?> future =
+  public CompletableFuture<Response> executeAsync(Request request, Options options) {
+    final CompletableFuture<Response> responseFuture = new CompletableFuture<>();
+    final Future<?> submittedExecution =
         executorService.submit(
             () -> {
               try {
-                result.complete(client.execute(request, options));
+                responseFuture.complete(client.execute(request, options));
               } catch (final Throwable throwable) {
-                result.completeExceptionally(throwable);
+                responseFuture.completeExceptionally(throwable);
               }
             });
-    result.whenComplete(
+    responseFuture.whenComplete(
         (response, throwable) -> {
-          if (result.isCancelled()) {
-            future.cancel(true);
+          if (responseFuture.isCancelled()) {
+            submittedExecution.cancel(true);
           }
         });
-    return result;
+    return responseFuture;
   }
 }

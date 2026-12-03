@@ -122,7 +122,7 @@ final class SynchronousMethodHandler implements MethodHandler {
         .orElse(methodHandlerConfiguration.getOptions());
   }
 
-  static class Factory implements MethodHandler.Factory<Object> {
+  static class Factory implements MethodHandler.Factory {
 
     private final Client client;
     private final RetryPolicy retryPolicy;
@@ -155,7 +155,7 @@ final class SynchronousMethodHandler implements MethodHandler {
     }
 
     @Override
-    public MethodHandler create(Target<?> target, MethodMetadata md, Object requestContext) {
+    public MethodHandler create(Target<?> target, MethodMetadata md) {
       final RequestTemplate.Factory buildTemplateFromArgs =
           requestTemplateFactoryResolver.resolve(target, md);
       MethodHandlerConfiguration methodHandlerConfiguration =

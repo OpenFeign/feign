@@ -15,7 +15,6 @@
  */
 package feign.micrometer;
 
-import feign.AsyncFeign;
 import feign.Feign;
 import io.micrometer.core.instrument.observation.DefaultMeterObservationHandler;
 import io.micrometer.observation.ObservationRegistry;
@@ -34,12 +33,6 @@ class MicrometerObservationRegistryCapabilityTest extends MicrometerCapabilityTe
 
   @Override
   protected Feign.Builder customizeBuilder(Feign.Builder builder) {
-    return super.customizeBuilder(builder)
-        .addCapability(new MicrometerObservationCapability(this.observationRegistry));
-  }
-
-  @Override
-  protected <C> AsyncFeign.AsyncBuilder<C> customizeBuilder(AsyncFeign.AsyncBuilder<C> builder) {
     return super.customizeBuilder(builder)
         .addCapability(new MicrometerObservationCapability(this.observationRegistry));
   }

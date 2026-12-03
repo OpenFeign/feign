@@ -69,8 +69,8 @@ public class MicrometerObservationCapability implements Capability {
   }
 
   @Override
-  public AsyncClient<Object> enrich(AsyncClient<Object> client) {
-    return (request, options, context) -> {
+  public AsyncClient enrich(AsyncClient client) {
+    return (request, options) -> {
       FeignContext feignContext = new FeignContext(request);
 
       Observation observation =
@@ -84,7 +84,7 @@ public class MicrometerObservationCapability implements Capability {
 
       try (Observation.Scope scope = observation.openScope()) {
         return client
-            .execute(feignContext.getCarrier(), options, context)
+            .executeAsync(feignContext.getCarrier(), options)
             .whenComplete(
                 (response, ex) -> {
                   feignContext.setResponse(response);

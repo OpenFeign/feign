@@ -27,7 +27,6 @@ import feign.Util;
 import java.io.IOException;
 import java.net.http.HttpClient;
 import java.util.Collections;
-import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 import mockwebserver3.MockResponse;
@@ -63,7 +62,7 @@ class Http2ClientZeroTimeoutTest {
       @Override
       Response execute(Http2Client client, Request request, Options options) throws Exception {
         // bounded, so a broken client fails the test instead of hanging it
-        return client.execute(request, options, Optional.empty()).get(10, TimeUnit.SECONDS);
+        return client.executeAsync(request, options).get(10, TimeUnit.SECONDS);
       }
     };
 

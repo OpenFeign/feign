@@ -21,7 +21,6 @@ import static org.assertj.core.data.MapEntry.entry;
 
 import com.google.gson.Gson;
 import com.google.gson.reflect.TypeToken;
-import feign.AsyncFeign;
 import feign.Body;
 import feign.ChildPojo;
 import feign.DefaultAsyncClient;
@@ -597,8 +596,8 @@ public class Http2ClientAsyncTest {
 
     // fake client as Client.Default follows redirects.
     final TestInterfaceAsync api =
-        AsyncFeign.<Void>builder()
-            .client(new DefaultAsyncClient<>((_, _) -> response, execs))
+        Feign.builder()
+            .asyncClient(new DefaultAsyncClient((_, _) -> response, execs))
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     assertThat(unwrap(api.response()).headers().get("Location")).contains("http://bar.com");
@@ -805,7 +804,8 @@ public class Http2ClientAsyncTest {
     server.enqueue(new MockResponse.Builder().body("response!").build());
 
     final TestInterfaceAsync api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(new Http2Client())
             .mapAndDecode(upperCaseResponseMapper(), new StringDecoder())
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
@@ -1046,9 +1046,9 @@ public class Http2ClientAsyncTest {
 
   static final class TestInterfaceAsyncBuilder {
 
-    private final AsyncFeign.AsyncBuilder<Object> delegate =
-        AsyncFeign.builder()
-            .client(new Http2Client())
+    private final Feign.Builder delegate =
+        Feign.builder()
+            .asyncClient(new Http2Client())
             .decoder(new DefaultDecoder())
             .encoder(
                 (object, _, template) -> {

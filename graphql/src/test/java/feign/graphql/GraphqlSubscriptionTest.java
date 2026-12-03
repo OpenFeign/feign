@@ -20,7 +20,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import feign.AsyncClient;
 import feign.Feign;
+import feign.core.DefaultClient;
 import feign.jackson.JacksonCodec;
 import java.net.SocketTimeoutException;
 import java.time.Duration;
@@ -119,6 +121,39 @@ class GraphqlSubscriptionTest {
     return Feign.builder()
         .addCapability(new GraphqlCapability(new JacksonCodec(mapper)))
         .target(StockApi.class, server.url("/graphql").toString());
+  }
+
+  interface QueryApi {
+    @GraphqlQuery(
+        "query lastPrice($symbol: String!) { lastPrice(symbol: $symbol) { symbol price } }")
+    CompletableFuture<Price> lastPrice(String symbol);
+  }
+
+  @Test
+  void subscriptionsFailAtBuildTimeWithAnAsyncClient() {
+    var builder =
+        Feign.builder()
+            .asyncClient(new AsyncClient.Pseudo(new DefaultClient(null, null)))
+            .addCapability(new GraphqlCapability(new JacksonCodec(mapper)));
+
+    assertThatThrownBy(() -> builder.target(StockApi.class, server.url("/graphql").toString()))
+        .isInstanceOf(IllegalStateException.class)
+        .hasMessageContaining("is a GraphQL subscription");
+  }
+
+  @Test
+  void queriesRunOnAnAsyncClient() throws Exception {
+    server.enqueue(
+        new MockResponse.Builder()
+            .body("{\"data\":{\"lastPrice\":{\"symbol\":\"ACME\",\"price\":1.5}}}")
+            .build());
+    var api =
+        Feign.builder()
+            .asyncClient(new AsyncClient.Pseudo(new DefaultClient(null, null)))
+            .addCapability(new GraphqlCapability(new JacksonCodec(mapper)))
+            .target(QueryApi.class, server.url("/graphql").toString());
+
+    assertThat(api.lastPrice("ACME").get(5, TimeUnit.SECONDS).price).isEqualTo(1.5);
   }
 
   /** {@code {id}} is replaced with the id the client actually subscribed with. */

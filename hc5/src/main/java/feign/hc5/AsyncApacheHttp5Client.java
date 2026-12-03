@@ -31,10 +31,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.Executors;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import org.apache.hc.client5.http.async.methods.SimpleHttpResponse;
 import org.apache.hc.client5.http.async.methods.SimpleResponseConsumer;
@@ -69,7 +69,7 @@ import org.apache.hc.core5.util.Timeout;
  */
 /*
  */
-public final class AsyncApacheHttp5Client implements AsyncClient<HttpClientContext>, AutoCloseable {
+public final class AsyncApacheHttp5Client implements AsyncClient, AutoCloseable {
 
   private static final String ACCEPT_HEADER_NAME = "Accept";
 
@@ -90,6 +90,8 @@ public final class AsyncApacheHttp5Client implements AsyncClient<HttpClientConte
 
   private final Executor executor;
 
+  private final Supplier<HttpClientContext> contextSupplier;
+
   private volatile UnaryOperator<FutureCallback<SimpleHttpResponse>> futureCallbackFactory;
 
   public AsyncApacheHttp5Client() {
@@ -101,8 +103,27 @@ public final class AsyncApacheHttp5Client implements AsyncClient<HttpClientConte
   }
 
   public AsyncApacheHttp5Client(CloseableHttpAsyncClient client, Executor executor) {
+    this(client, executor, HttpClientContext::new);
+  }
+
+  /**
+   * @param contextSupplier called once per request. Return a new {@link HttpClientContext} each
+   *     time, since the client writes per-request settings into it. To keep cookies across
+   *     requests, put a shared {@code CookieStore} into each new context.
+   */
+  public AsyncApacheHttp5Client(
+      CloseableHttpAsyncClient client, Supplier<HttpClientContext> contextSupplier) {
+    this(client, DEFAULT_EXECUTOR, contextSupplier);
+  }
+
+  public AsyncApacheHttp5Client(
+      CloseableHttpAsyncClient client,
+      Executor executor,
+      Supplier<HttpClientContext> contextSupplier) {
     this.client = Objects.requireNonNull(client, "client must not be null");
     this.executor = Objects.requireNonNull(executor, "executor must not be null");
+    this.contextSupplier =
+        Objects.requireNonNull(contextSupplier, "contextSupplier must not be null");
   }
 
   private static CloseableHttpAsyncClient createStartedClient() {
@@ -161,8 +182,7 @@ public final class AsyncApacheHttp5Client implements AsyncClient<HttpClientConte
   }
 
   @Override
-  public CompletableFuture<Response> execute(
-      Request request, Options options, Optional<HttpClientContext> requestContext) {
+  public CompletableFuture<Response> executeAsync(Request request, Options options) {
     ClassicHttpRequest httpUriRequest;
     try {
       httpUriRequest = toClassicHttpRequest(request, options);
@@ -183,7 +203,7 @@ public final class AsyncApacheHttp5Client implements AsyncClient<HttpClientConte
     client.execute(
         requestProducer,
         SimpleResponseConsumer.create(),
-        configureTimeoutsAndRedirection(options, requestContext.orElseGet(HttpClientContext::new)),
+        configureTimeoutsAndRedirection(options, contextSupplier.get()),
         callback);
 
     executor.execute(

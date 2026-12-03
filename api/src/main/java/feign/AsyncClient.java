@@ -16,12 +16,15 @@
 package feign;
 
 import feign.Request.Options;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
-/** Submits HTTP {@link Request requests} asynchronously, with an optional context. */
+/**
+ * Submits HTTP {@link Request requests} asynchronously. Use it with {@link
+ * Feign.Builder#asyncClient(AsyncClient)}. State shared across requests, such as cookies, belongs
+ * to the client implementation.
+ */
 @Experimental
-public interface AsyncClient<C> {
+public interface AsyncClient {
 
   /**
    * Executes the request asynchronously. Calling {@link CompletableFuture#cancel(boolean)} on the
@@ -29,21 +32,14 @@ public interface AsyncClient<C> {
    *
    * @param request safe to replay
    * @param options options to apply to this request
-   * @param requestContext - the optional context, for example for storing session cookies. The
-   *     client should update this appropriately based on the received response before completing
-   *     the result.
    * @return a {@link CompletableFuture} to be completed with the response, or completed
    *     exceptionally otherwise, for example with an {@link java.io.IOException} on a network error
    *     connecting to {@link Request#url()}.
    */
-  CompletableFuture<Response> execute(Request request, Options options, Optional<C> requestContext);
+  CompletableFuture<Response> executeAsync(Request request, Options options);
 
-  /**
-   * A synchronous implementation of {@link AsyncClient}
-   *
-   * @param <C> - unused context; synchronous clients handle context internally
-   */
-  class Pseudo<C> implements AsyncClient<C> {
+  /** Runs a blocking {@link Client} on the calling thread. */
+  class Pseudo implements AsyncClient {
 
     private final Client client;
 
@@ -52,16 +48,15 @@ public interface AsyncClient<C> {
     }
 
     @Override
-    public CompletableFuture<Response> execute(
-        Request request, Options options, Optional<C> requestContext) {
-      final CompletableFuture<Response> result = new CompletableFuture<>();
+    public CompletableFuture<Response> executeAsync(Request request, Options options) {
+      final CompletableFuture<Response> responseFuture = new CompletableFuture<>();
       try {
-        result.complete(client.execute(request, options));
+        responseFuture.complete(client.execute(request, options));
       } catch (final Exception e) {
-        result.completeExceptionally(e);
+        responseFuture.completeExceptionally(e);
       }
 
-      return result;
+      return responseFuture;
     }
   }
 }

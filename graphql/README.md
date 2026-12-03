@@ -111,6 +111,10 @@ Queries, mutations and subscriptions can live on the same interface: only subscr
 to a WebSocket, everything else goes over the regular Feign client — including whichever one you
 configured with `.client(...)` — with its own timeouts, retry policy and interceptors unchanged.
 
+Subscriptions need the blocking client. An interface with subscription methods cannot be built with
+`asyncClient(...)`: `target(...)` throws `IllegalStateException` naming the method. Queries and
+mutations work with an async client.
+
 The return type decides how many events you get and whether the call blocks:
 
 | Return type | Events | Behaviour |

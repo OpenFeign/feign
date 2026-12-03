@@ -207,8 +207,8 @@ class EmptyQueryValueTest {
 
   @Test
   void asyncParamKeepsEqualsWhenEnabled() {
-    AsyncFeign.builder()
-        .client(new AsyncClient.Pseudo<>(client))
+    Feign.builder()
+        .asyncClient(new AsyncClient.Pseudo(client))
         .emptyQueryValueStrategy(KEEP)
         .target(AsyncApi.class, "http://localhost")
         .param("")

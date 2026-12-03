@@ -23,15 +23,14 @@ import feign.Request.Options;
 import feign.Response;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 
 /** Wrap feign {@link Client} with metrics. */
-public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient<Object> {
+public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient {
 
-  private final AsyncClient<Object> client;
+  private final AsyncClient client;
 
-  public MeteredAsyncClient(AsyncClient<Object> client, MeterRegistry meterRegistry) {
+  public MeteredAsyncClient(AsyncClient client, MeterRegistry meterRegistry) {
     this(
         client,
         meterRegistry,
@@ -40,7 +39,7 @@ public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient
   }
 
   public MeteredAsyncClient(
-      AsyncClient<Object> client,
+      AsyncClient client,
       MeterRegistry meterRegistry,
       MetricName metricName,
       MetricTagResolver metricTagResolver) {
@@ -49,11 +48,10 @@ public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient
   }
 
   @Override
-  public CompletableFuture<Response> execute(
-      Request request, Options options, Optional<Object> requestContext) {
+  public CompletableFuture<Response> executeAsync(Request request, Options options) {
     final Timer.Sample sample = Timer.start(meterRegistry);
     return client
-        .execute(request, options, requestContext)
+        .executeAsync(request, options)
         .whenComplete(
             (response, th) -> {
               Timer timer;

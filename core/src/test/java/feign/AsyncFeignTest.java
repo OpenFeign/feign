@@ -31,6 +31,7 @@ import feign.codec.Decoder;
 import feign.codec.EncodeException;
 import feign.codec.Encoder;
 import feign.codec.ErrorDecoder;
+import feign.core.DefaultClient;
 import feign.core.codec.DefaultDecoder;
 import feign.core.codec.DefaultEncoder;
 import feign.core.codec.DefaultErrorDecoder;
@@ -74,6 +75,9 @@ import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 
 public class AsyncFeignTest {
+
+  private static final AsyncClient ASYNC_CLIENT =
+      new DefaultAsyncClient(new DefaultClient(null, null), Executors.newCachedThreadPool());
 
   private static final Long NON_RETRYABLE = null;
   public final MockWebServer server = new MockWebServer();
@@ -575,7 +579,8 @@ public class AsyncFeignTest {
     server.enqueue(new MockResponse.Builder().body("success!").build());
 
     TestInterfaceAsync api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .decoder(
                 (_, _) -> {
                   throw new IOException("timeout");
@@ -600,7 +605,8 @@ public class AsyncFeignTest {
     server.enqueue(new MockResponse.Builder().body("success!").build());
 
     TestInterfaceAsync api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .decoder(
                 (_, _) -> {
                   throw new IOException("timeout");
@@ -626,7 +632,8 @@ public class AsyncFeignTest {
     List<Integer> attempts = new CopyOnWriteArrayList<>();
 
     TestInterfaceAsync api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .retryPolicy(
                 context -> {
                   attempts.add(context.attempt());
@@ -656,7 +663,8 @@ public class AsyncFeignTest {
     final String message = "the innerest";
 
     TestInterfaceAsync api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
             .errorDecoder(
                 (_, response) ->
@@ -686,7 +694,8 @@ public class AsyncFeignTest {
     String message = "play it again sam!";
 
     TestInterfaceAsync api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
             .errorDecoder(
                 (_, response) ->
@@ -723,8 +732,8 @@ public class AsyncFeignTest {
 
     // fake client as Client.Default follows redirects.
     TestInterfaceAsync api =
-        AsyncFeign.<Void>builder()
-            .client(new DefaultAsyncClient<>((_, _) -> response, execs))
+        Feign.builder()
+            .asyncClient(new DefaultAsyncClient((_, _) -> response, execs))
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     assertThat(unwrap(api.response()).headers())
@@ -759,15 +768,15 @@ public class AsyncFeignTest {
     final AssertionError failure = new AssertionError("client failed");
     final ExecutorService execs = Executors.newSingleThreadExecutor();
     try {
-      final AsyncClient<Void> client =
-          new DefaultAsyncClient<Void>(
+      final AsyncClient client =
+          new DefaultAsyncClient(
               (request, options) -> {
                 throw failure;
               },
               execs);
 
       final CompletableFuture<Response> future =
-          client.execute(unusedRequest(), new Request.Options(), Optional.empty());
+          client.executeAsync(unusedRequest(), new Request.Options());
 
       final ExecutionException thrown =
           assertThrows(ExecutionException.class, () -> future.get(1, TimeUnit.SECONDS));
@@ -777,18 +786,16 @@ public class AsyncFeignTest {
     }
   }
 
-  /**
-   * Same expectation through the public {@link AsyncFeign} proxy and {@link TestInterfaceAsync}.
-   */
+  /** Same expectation through the {@link Feign} proxy and {@link TestInterfaceAsync}. */
   @Test
   void asyncFeignCompletesExceptionallyOnNonExceptionThrowable() throws Exception {
     final AssertionError failure = new AssertionError("client failed");
     final ExecutorService execs = Executors.newSingleThreadExecutor();
     try {
       final TestInterfaceAsync api =
-          AsyncFeign.<Void>builder()
-              .client(
-                  new DefaultAsyncClient<Void>(
+          Feign.builder()
+              .asyncClient(
+                  new DefaultAsyncClient(
                       (request, options) -> {
                         throw failure;
                       },
@@ -809,15 +816,15 @@ public class AsyncFeignTest {
     final IllegalStateException failure = new IllegalStateException("client failed");
     final ExecutorService execs = Executors.newSingleThreadExecutor();
     try {
-      final AsyncClient<Void> client =
-          new DefaultAsyncClient<Void>(
+      final AsyncClient client =
+          new DefaultAsyncClient(
               (request, options) -> {
                 throw failure;
               },
               execs);
 
       final CompletableFuture<Response> future =
-          client.execute(unusedRequest(), new Request.Options(), Optional.empty());
+          client.executeAsync(unusedRequest(), new Request.Options());
 
       final ExecutionException thrown =
           assertThrows(ExecutionException.class, () -> future.get(1, TimeUnit.SECONDS));
@@ -833,15 +840,15 @@ public class AsyncFeignTest {
     final IOException failure = new IOException("client failed");
     final ExecutorService execs = Executors.newSingleThreadExecutor();
     try {
-      final AsyncClient<Void> client =
-          new DefaultAsyncClient<Void>(
+      final AsyncClient client =
+          new DefaultAsyncClient(
               (request, options) -> {
                 throw failure;
               },
               execs);
 
       final CompletableFuture<Response> future =
-          client.execute(unusedRequest(), new Request.Options(), Optional.empty());
+          client.executeAsync(unusedRequest(), new Request.Options());
 
       final ExecutionException thrown =
           assertThrows(ExecutionException.class, () -> future.get(1, TimeUnit.SECONDS));
@@ -864,11 +871,10 @@ public class AsyncFeignTest {
             .build();
     final ExecutorService execs = Executors.newSingleThreadExecutor();
     try {
-      final AsyncClient<Void> client =
-          new DefaultAsyncClient<Void>((request, options) -> response, execs);
+      final AsyncClient client = new DefaultAsyncClient((request, options) -> response, execs);
 
       final CompletableFuture<Response> future =
-          client.execute(unusedRequest(), new Request.Options(), Optional.empty());
+          client.executeAsync(unusedRequest(), new Request.Options());
 
       assertThat(future.get(1, TimeUnit.SECONDS)).isSameAs(response);
     } finally {
@@ -887,8 +893,8 @@ public class AsyncFeignTest {
 
     final int RUNNING_TIME_MILLIS = 100;
     final ExecutorService execs = Executors.newSingleThreadExecutor();
-    final AsyncClient<Void> clientMock =
-        (_, _, _) ->
+    final AsyncClient clientMock =
+        (_, _) ->
             CompletableFuture.supplyAsync(
                 () -> {
                   final int tryCount = actualTryCount.addAndGet(1);
@@ -911,8 +917,8 @@ public class AsyncFeignTest {
                 },
                 execs);
     final TestInterfaceAsync sut =
-        AsyncFeign.<Void>builder()
-            .client(clientMock)
+        Feign.builder()
+            .asyncClient(clientMock)
             .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(expectedTryCount * 2))
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
@@ -1007,10 +1013,10 @@ public class AsyncFeignTest {
         new HardCodedTarget<>(TestInterfaceAsync.class, "http://localhost:8888");
     Target<OtherTestInterfaceAsync> t3 =
         new HardCodedTarget<>(OtherTestInterfaceAsync.class, "http://localhost:8080");
-    TestInterfaceAsync i1 = AsyncFeign.builder().target(t1);
-    TestInterfaceAsync i2 = AsyncFeign.builder().target(t1);
-    TestInterfaceAsync i3 = AsyncFeign.builder().target(t2);
-    OtherTestInterfaceAsync i4 = AsyncFeign.builder().target(t3);
+    TestInterfaceAsync i1 = Feign.builder().asyncClient(ASYNC_CLIENT).target(t1);
+    TestInterfaceAsync i2 = Feign.builder().asyncClient(ASYNC_CLIENT).target(t1);
+    TestInterfaceAsync i3 = Feign.builder().asyncClient(ASYNC_CLIENT).target(t2);
+    OtherTestInterfaceAsync i4 = Feign.builder().asyncClient(ASYNC_CLIENT).target(t3);
 
     assertThat(i1).isEqualTo(i2).isNotEqualTo(i3).isNotEqualTo(i4);
 
@@ -1036,7 +1042,8 @@ public class AsyncFeignTest {
     server.enqueue(new MockResponse.Builder().body(new Buffer().write(expectedResponse)).build());
 
     OtherTestInterfaceAsync api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .target(OtherTestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     assertThat(unwrap(api.binaryResponseBody())).containsExactly(expectedResponse);
@@ -1048,7 +1055,8 @@ public class AsyncFeignTest {
     server.enqueue(new MockResponse.Builder().build());
 
     OtherTestInterfaceAsync api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .target(OtherTestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     CompletableFuture<?> cf = api.binaryRequestBody(expectedRequest);
@@ -1118,7 +1126,8 @@ public class AsyncFeignTest {
     server.enqueue(new MockResponse.Builder().body("response!").build());
 
     TestInterfaceAsync api =
-        AsyncFeign.builder()
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .mapAndDecode(upperCaseResponseMapper(), new StringDecoder())
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
@@ -1359,8 +1368,9 @@ public class AsyncFeignTest {
 
   static final class TestInterfaceAsyncBuilder {
 
-    private final AsyncFeign.AsyncBuilder<Void> delegate =
-        AsyncFeign.<Void>builder()
+    private final Feign.Builder delegate =
+        Feign.builder()
+            .asyncClient(ASYNC_CLIENT)
             .decoder(new DefaultDecoder())
             .encoder(
                 (object, _, template) -> {
@@ -1412,31 +1422,49 @@ public class AsyncFeignTest {
 
   @Test
   void nonInterface() {
-    assertThatThrownBy(() -> AsyncFeign.builder().target(NonInterface.class, "http://localhost"))
+    assertThatThrownBy(
+            () ->
+                Feign.builder()
+                    .asyncClient(ASYNC_CLIENT)
+                    .target(NonInterface.class, "http://localhost"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void extendedCFReturnType() {
-    assertThatThrownBy(() -> AsyncFeign.builder().target(ExtendedCFApi.class, "http://localhost"))
+    assertThatThrownBy(
+            () ->
+                Feign.builder()
+                    .asyncClient(ASYNC_CLIENT)
+                    .target(ExtendedCFApi.class, "http://localhost"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void lowerWildReturnType() {
-    assertThatThrownBy(() -> AsyncFeign.builder().target(LowerWildApi.class, "http://localhost"))
+    assertThatThrownBy(
+            () ->
+                Feign.builder()
+                    .asyncClient(ASYNC_CLIENT)
+                    .target(LowerWildApi.class, "http://localhost"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void upperWildReturnType() {
-    assertThatThrownBy(() -> AsyncFeign.builder().target(UpperWildApi.class, "http://localhost"))
+    assertThatThrownBy(
+            () ->
+                Feign.builder()
+                    .asyncClient(ASYNC_CLIENT)
+                    .target(UpperWildApi.class, "http://localhost"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void rWildReturnType() {
-    assertThatThrownBy(() -> AsyncFeign.builder().target(WildApi.class, "http://localhost"))
+    assertThatThrownBy(
+            () ->
+                Feign.builder().asyncClient(ASYNC_CLIENT).target(WildApi.class, "http://localhost"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 

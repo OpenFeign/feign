@@ -18,7 +18,6 @@ package feign.mock;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import feign.AsyncFeign;
 import feign.Feign;
 import feign.FeignException;
 import feign.Param;
@@ -109,11 +108,11 @@ class MockClientEncodedUrlTest {
   }
 
   @Test
-  void matchesRequestUrlsAsSentWithAsyncFeign() throws Exception {
+  void matchesRequestUrlsAsSentWithAsyncClient() throws Exception {
     MockClient mockClient =
         new MockClient().matchEncodedUrls().ok(HttpMethod.GET, "/files/a%2Fb", "encoded");
     AsyncFiles files =
-        AsyncFeign.<Object>builder().client(mockClient).target(new MockTarget<>(AsyncFiles.class));
+        Feign.builder().asyncClient(mockClient).target(new MockTarget<>(AsyncFiles.class));
 
     assertThat(files.file("a/b").get()).isEqualTo("encoded");
     mockClient.verifyOne(HttpMethod.GET, "/files/a%2Fb");

@@ -17,7 +17,7 @@ package feign.webflux;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import feign.AsyncFeign;
+import feign.Feign;
 import feign.FeignException;
 import feign.Request;
 import feign.Request.HttpMethod;
@@ -32,7 +32,6 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
@@ -52,13 +51,13 @@ class WebClientAsyncClientTest {
   }
 
   private MockWebServer server;
-  private WebClientAsyncClient<Object> client;
+  private WebClientAsyncClient client;
 
   @BeforeEach
   void setUp() throws Exception {
     server = new MockWebServer();
     server.start();
-    client = new WebClientAsyncClient<>();
+    client = new WebClientAsyncClient();
   }
 
   @AfterEach
@@ -78,10 +77,8 @@ class WebClientAsyncClientTest {
     headers.put("X-Request-Header", Collections.singletonList("request-value"));
 
     CompletableFuture<Response> future =
-        client.execute(
-            request(HttpMethod.GET, "/path?query=1", headers, null),
-            new Request.Options(),
-            Optional.empty());
+        client.executeAsync(
+            request(HttpMethod.GET, "/path?query=1", headers, null), new Request.Options());
 
     Response response = future.get(5, TimeUnit.SECONDS);
 
@@ -107,10 +104,7 @@ class WebClientAsyncClientTest {
 
     Response response =
         client
-            .execute(
-                request(HttpMethod.POST, "/orders", headers, body),
-                new Request.Options(),
-                Optional.empty())
+            .executeAsync(request(HttpMethod.POST, "/orders", headers, body), new Request.Options())
             .get(5, TimeUnit.SECONDS);
 
     assertThat(response.status()).isEqualTo(200);
@@ -129,8 +123,7 @@ class WebClientAsyncClientTest {
 
     Response response =
         client
-            .execute(
-                request(HttpMethod.GET, "/", null, null), new Request.Options(), Optional.empty())
+            .executeAsync(request(HttpMethod.GET, "/", null, null), new Request.Options())
             .get(5, TimeUnit.SECONDS);
 
     assertThat(response.status()).isEqualTo(500);
@@ -145,8 +138,7 @@ class WebClientAsyncClientTest {
     Request request = request(HttpMethod.GET, unreachable.url("/").toString(), null, null);
     unreachable.close();
 
-    CompletableFuture<Response> future =
-        client.execute(request, new Request.Options(), Optional.empty());
+    CompletableFuture<Response> future = client.executeAsync(request, new Request.Options());
 
     Throwable failure = failureOf(future);
     assertThat(failure).isNotNull();
@@ -163,7 +155,7 @@ class WebClientAsyncClientTest {
         new Request.Options(1000, TimeUnit.MILLISECONDS, 10, TimeUnit.MILLISECONDS, true);
 
     CompletableFuture<Response> future =
-        client.execute(request(HttpMethod.GET, "/", null, null), options, Optional.empty());
+        client.executeAsync(request(HttpMethod.GET, "/", null, null), options);
 
     Throwable failure = failureOf(future);
     assertThat(failure).isNotNull();
@@ -178,8 +170,8 @@ class WebClientAsyncClientTest {
 
     AtomicReference<Thread> decodingThread = new AtomicReference<>();
     TestApi api =
-        AsyncFeign.<TestApi>builder()
-            .client(new WebClientAsyncClient<>())
+        Feign.builder()
+            .asyncClient(new WebClientAsyncClient())
             .decoder(
                 (response, type) -> {
                   decodingThread.set(Thread.currentThread());
@@ -200,8 +192,8 @@ class WebClientAsyncClientTest {
     server.enqueue(new MockResponse.Builder().code(500).body("boom").build());
 
     TestApi api =
-        AsyncFeign.<TestApi>builder()
-            .client(new WebClientAsyncClient<>())
+        Feign.builder()
+            .asyncClient(new WebClientAsyncClient())
             .target(TestApi.class, server.url("/").toString());
 
     FeignException exception = findInChain(failureOf(api.get()), FeignException.class);
