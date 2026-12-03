@@ -29,7 +29,6 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
@@ -278,18 +277,7 @@ public final class QueryTemplate {
    */
   private static boolean hasCollectionExpression(Template template, Map<String, ?> variables) {
     for (TemplateChunk chunk : template.getTemplateChunks()) {
-      if (!(chunk instanceof Expression)) {
-        continue;
-      }
-
-      Object value = variables.get(((Expression) chunk).getName());
-      if (value instanceof Optional<?>) {
-        value = ((Optional<?>) value).orElse(null);
-      }
-
-      if (value instanceof Iterable<?>
-          || value instanceof Map<?, ?>
-          || (value != null && value.getClass().isArray())) {
+      if (chunk instanceof Expression && ((Expression) chunk).expandsCollection(variables)) {
         return true;
       }
     }

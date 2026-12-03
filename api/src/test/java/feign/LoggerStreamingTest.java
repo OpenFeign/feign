@@ -17,6 +17,7 @@ package feign;
 
 import static feign.Util.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import feign.Logger.Level;
 import feign.Request.HttpMethod;
@@ -254,6 +255,28 @@ class LoggerStreamingTest {
             "0123456789abcde",
             "<body truncated after 16 bytes>",
             "---> END HTTP (19-byte body)");
+  }
+
+  @Test
+  void truncatesBeforeFourByteUtf8Sequence() {
+    String body = "0123456789abcd\uD83D\uDE00";
+
+    logger.listenerAt(Level.FULL).onRequest(CONFIG_KEY, createPostRequest(Request.Body.of(body)));
+
+    assertThat(recordingLogger.messages)
+        .containsExactly(
+            "---> POST /api HTTP/1.1",
+            "",
+            "0123456789abcd",
+            "<body truncated after 16 bytes>",
+            "---> END HTTP (18-byte body)");
+  }
+
+  @Test
+  void negativeMaxBodyLogBytesRejected() {
+    assertThatThrownBy(() -> new RecordingLogger().setMaxBodyLogBytes(-1))
+        .isInstanceOf(IllegalArgumentException.class)
+        .hasMessage("maxBodyLogBytes must not be negative");
   }
 
   @Test

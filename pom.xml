@@ -211,7 +211,7 @@
     <maven.version>3.10.2</maven.version>
     <go-offline-maven-plugin.version>1.2.8</go-offline-maven-plugin.version>
     <sortpom-maven-plugin.version>4.0.0</sortpom-maven-plugin.version>
-    <flatten-maven-plugin.version>1.10.0</flatten-maven-plugin.version>
+    <flatten-maven-plugin.version>1.10.1</flatten-maven-plugin.version>
     <rewrite-maven-plugin.version>6.46.1</rewrite-maven-plugin.version>
     <rewrite-testing-frameworks.version>3.44.0</rewrite-testing-frameworks.version>
     <rewrite-migrate-java.version>3.42.1</rewrite-migrate-java.version>

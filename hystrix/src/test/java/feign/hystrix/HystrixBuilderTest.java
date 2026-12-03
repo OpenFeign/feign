@@ -25,10 +25,12 @@ import feign.FeignException;
 import feign.Headers;
 import feign.Param;
 import feign.RequestLine;
+import feign.RetryPolicy;
 import feign.Target;
 import feign.Target.HardCodedTarget;
 import feign.gson.GsonDecoder;
 import java.io.IOException;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -588,6 +590,28 @@ public class HystrixBuilderTest {
     final String string = api.get();
 
     assertThat(string).isEqualTo("fallback");
+  }
+
+  @Test
+  void retryPolicySucceedsOnRetryWithoutFallback() {
+    server.enqueue(new MockResponse.Builder().code(503).build());
+    server.enqueue(new MockResponse.Builder().body("\"foo\"").build());
+
+    final TestInterface api =
+        HystrixFeign.builder()
+            .decoder(new GsonDecoder())
+            .retryPolicy(
+                RetryPolicy.builder()
+                    .backoff(Duration.ZERO, Duration.ZERO, 1)
+                    .retryOnStatus(503)
+                    .build())
+            .target(
+                TestInterface.class,
+                "http://localhost:" + server.getPort(),
+                new FallbackTestInterface());
+
+    assertThat(api.get()).isEqualTo("foo");
+    assertThat(server.getRequestCount()).isEqualTo(2);
   }
 
   @Test

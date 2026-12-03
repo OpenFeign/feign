@@ -48,6 +48,7 @@ import io.reactivex.Flowable;
 import java.io.IOException;
 import java.lang.reflect.Type;
 import java.nio.charset.Charset;
+import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
@@ -302,6 +303,24 @@ public class ReactiveFeignIntegrationTest {
             .target(TestReactorService.class, this.getServerUrl());
     StepVerifier.create(service.version()).expectNext("1.0").expectComplete().verify();
     assertThat(retryPolicyConsultations).hasValue(1);
+  }
+
+  @Test
+  void retryPolicyRetriesConfiguredStatus() {
+    this.webServer.enqueue(new MockResponse.Builder().code(503).build());
+    this.webServer.enqueue(new MockResponse.Builder().body("1.0").build());
+
+    TestReactorService service =
+        ReactorFeign.builder()
+            .retryPolicy(
+                RetryPolicy.builder()
+                    .backoff(Duration.ZERO, Duration.ZERO, 1)
+                    .retryOnStatus(503)
+                    .build())
+            .decoder(new ReactorDecoder(new DefaultDecoder()))
+            .target(TestReactorService.class, this.getServerUrl());
+    StepVerifier.create(service.version()).expectNext("1.0").expectComplete().verify();
+    assertThat(this.webServer.getRequestCount()).isEqualTo(2);
   }
 
   @Test

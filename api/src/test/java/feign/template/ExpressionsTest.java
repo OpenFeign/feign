@@ -21,6 +21,7 @@ import static org.assertj.core.api.Assertions.assertThatObject;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 
+import feign.template.Expressions.SimpleExpression;
 import java.time.Duration;
 import java.util.Collections;
 import org.junit.jupiter.api.AfterEach;
@@ -67,7 +68,7 @@ class ExpressionsTest {
 
   @Test
   void simpleExpression() {
-    Expression expression = Expressions.create("{foo}");
+    SimpleExpression expression = (SimpleExpression) Expressions.create("{foo}");
     assertThat(expression).isNotNull();
     String expanded = expression.expand(Collections.singletonMap("foo", "bar"), false);
     assertThat(expanded).isEqualToIgnoringCase("foo=bar");

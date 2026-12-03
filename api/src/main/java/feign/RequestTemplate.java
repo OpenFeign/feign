@@ -20,6 +20,7 @@ import static feign.Util.checkNotNull;
 
 import feign.Request.HttpMethod;
 import feign.template.BodyTemplate;
+import feign.template.Expressions;
 import feign.template.HeaderTemplate;
 import feign.template.QueryTemplate;
 import feign.template.UriTemplate;
@@ -54,6 +55,8 @@ import java.util.stream.Collectors;
 public final class RequestTemplate implements Serializable {
 
   private static final Pattern QUERY_STRING_PATTERN = Pattern.compile("(?<!\\{)\\?");
+  private static final Pattern RFC6570_QUERY_SEPARATOR = Pattern.compile("(?<!\\{)&");
+  private static final Pattern RFC6570_FRAGMENT_DELIMITER = Pattern.compile("(?<!\\{)#");
   private final Map<String, QueryTemplate> queries = new LinkedHashMap<>();
   private final Map<String, HeaderTemplate> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
   private String target;
@@ -241,8 +244,16 @@ public final class RequestTemplate implements Serializable {
     }
 
     /* add the uri to result */
-    resolved.uri(uri.toString());
-    resolved.fragment = this.fragment;
+    String resolvedUri = uri.toString();
+    String uriTemplateText = this.uriTemplate.toString();
+    if (resolvedUri.startsWith(";")
+        && (uriTemplateText.startsWith("{+") || uriTemplateText.startsWith("{#"))) {
+      resolvedUri = "/" + resolvedUri;
+    }
+    resolved.uri(resolvedUri);
+    if (this.fragment != null) {
+      resolved.fragment = this.fragment;
+    }
 
     /* headers */
     if (!this.headers.isEmpty()) {
@@ -496,7 +507,7 @@ public final class RequestTemplate implements Serializable {
       uri = "/" + uri;
     }
 
-    int fragmentIndex = uri.indexOf('#');
+    int fragmentIndex = findFragmentStartIndex(uri);
     if (fragmentIndex > -1) {
       /* an incoming fragment, even an empty one, replaces any existing fragment */
       fragment = uri.substring(fragmentIndex);
@@ -1086,7 +1097,10 @@ public final class RequestTemplate implements Serializable {
   private void extractQueryTemplates(String queryString, boolean append) {
     /* split the query string up into name value pairs */
     Map<String, List<String>> queryParameters =
-        Arrays.stream(queryString.split("&"))
+        Arrays.stream(
+                isRfc6570Enabled()
+                    ? RFC6570_QUERY_SEPARATOR.split(queryString)
+                    : queryString.split("&"))
             .map(this::splitQueryParameter)
             .collect(
                 Collectors.groupingBy(
@@ -1100,6 +1114,18 @@ public final class RequestTemplate implements Serializable {
       this.queries.clear();
     }
     queryParameters.forEach(this::query);
+  }
+
+  private static boolean isRfc6570Enabled() {
+    return Boolean.getBoolean(Expressions.RFC6570_PROPERTY);
+  }
+
+  private static int findFragmentStartIndex(String uri) {
+    if (!isRfc6570Enabled()) {
+      return uri.indexOf('#');
+    }
+    Matcher matcher = RFC6570_FRAGMENT_DELIMITER.matcher(uri);
+    return matcher.find() ? matcher.start() : -1;
   }
 
   private SimpleImmutableEntry<String, String> splitQueryParameter(String pair) {
