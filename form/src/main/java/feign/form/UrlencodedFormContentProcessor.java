@@ -91,9 +91,10 @@ public class UrlencodedFormContentProcessor implements ContentProcessor {
     if (value == null) {
       return encodedKey;
     } else if (value.getClass().isArray() || value instanceof Collection) {
+      // CollectionFormat.join encodes the field name itself, so pass the raw key
       return createKeyValuePair(
           collectionFormat,
-          encodedKey,
+          entry.getKey(),
           StreamSupport.stream(elementsOf(value).spliterator(), false),
           charset);
     }

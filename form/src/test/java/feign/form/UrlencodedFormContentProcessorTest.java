@@ -21,9 +21,11 @@ import feign.CollectionFormat;
 import feign.Feign;
 import feign.Headers;
 import feign.RequestLine;
+import feign.RequestTemplate;
 import feign.form.utils.UndertowServer;
 import feign.jackson.JacksonEncoder;
 import io.undertow.server.HttpServerExchange;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -148,6 +150,27 @@ class UrlencodedFormContentProcessorTest {
   @Test
   void emptyPrimitiveArrayValueAddsNoTagsField() {
     assertEncodedBody("from=%2B987654321&to=%2B123456789&", new int[0], Client::map);
+  }
+
+  @Test
+  void collectionValueEncodesFieldNameOnce() {
+    assertProcessedBody(
+        "tag%20list=one&tag%20list=two", "tag list", Arrays.asList("one", "two"), null);
+    assertProcessedBody("a%2Bb=one&a%2Bb=two", "a+b", new String[] {"one", "two"}, null);
+    assertProcessedBody(
+        "tag%20list=one%2Ctwo", "tag list", Arrays.asList("one", "two"), CollectionFormat.CSV);
+  }
+
+  private void assertProcessedBody(
+      String expectedBody, String key, Object value, CollectionFormat collectionFormat) {
+    var template = new RequestTemplate();
+    if (collectionFormat != null) {
+      template.collectionFormat(collectionFormat);
+    }
+    var data = new LinkedHashMap<String, Object>();
+    data.put(key, value);
+    new UrlencodedFormContentProcessor().process(template, StandardCharsets.UTF_8, data);
+    assertThat(template.body()).asString(StandardCharsets.UTF_8).isEqualTo(expectedBody);
   }
 
   private void assertEncodedBody(
