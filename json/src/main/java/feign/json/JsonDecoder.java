@@ -29,6 +29,7 @@ import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.WildcardType;
 import java.util.Arrays;
+import java.util.List;
 import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -130,19 +131,29 @@ public class JsonDecoder implements Decoder, PredicatedDecoder, feign.codec.Json
 
   @Override
   public Object convert(Object object, Type type) throws IOException {
-    if (type instanceof Class) {
-      Class<?> cls = (Class<?>) type;
-      if (cls == JSONObject.class && object instanceof Map) {
+    if (object instanceof Map) {
+      if (isMap(type)) {
+        return object;
+      }
+      if (isSubtypeOf(type, JSONObject.class)) {
         return new JSONObject((Map<?, ?>) object);
       }
-      if (cls == String.class) {
-        return object.toString();
+      if (String.class.equals(type)) {
+        return new JSONObject((Map<?, ?>) object).toString();
       }
     }
-    if (object instanceof Map) {
-      return new JSONObject((Map<?, ?>) object);
+    if (object instanceof List) {
+      if (isSubtypeOf(type, JSONArray.class)) {
+        return new JSONArray((List<?>) object);
+      }
+      if (String.class.equals(type)) {
+        return new JSONArray((List<?>) object).toString();
+      }
     }
-    throw new IOException(type.getTypeName() + " is not a type supported by this decoder.");
+    if (object instanceof String && String.class.equals(type)) {
+      return object;
+    }
+    throw new IOException(format("%s is not a type supported by this decoder.", type));
   }
 
   @Override

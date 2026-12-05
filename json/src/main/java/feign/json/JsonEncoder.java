@@ -23,6 +23,7 @@ import feign.codec.EncodeException;
 import feign.codec.Encoder;
 import feign.codec.PredicatedEncoder;
 import java.lang.reflect.Type;
+import java.util.Map;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -53,7 +54,7 @@ import org.json.JSONObject;
  *   github.create("openfeign", "feign", contributor);
  * </pre>
  */
-public class JsonEncoder implements Encoder, PredicatedEncoder {
+public class JsonEncoder implements Encoder, PredicatedEncoder, feign.codec.JsonEncoder {
 
   @Override
   public void encode(Object object, Type bodyType, RequestTemplate template)
@@ -61,6 +62,8 @@ public class JsonEncoder implements Encoder, PredicatedEncoder {
     if (object == null) return;
     if (object instanceof JSONArray || object instanceof JSONObject) {
       template.body(object.toString());
+    } else if (object instanceof Map) {
+      template.body(new JSONObject((Map<?, ?>) object).toString());
     } else {
       throw new EncodeException(format("%s is not a type supported by this encoder.", bodyType));
     }

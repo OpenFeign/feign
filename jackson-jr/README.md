@@ -41,3 +41,12 @@ GitHub github = Feign.builder()
                      .decoder(new JacksonJrDecoder(extensions))
                      .target(GitHub.class, "https://api.github.com");
 ```
+
+`JacksonJrCodec` bundles the encoder and decoder for interfaces that take a
+single codec, such as `GraphqlCapability`:
+
+```java
+UserApi api = Feign.builder()
+                   .addCapability(new GraphqlCapability(new JacksonJrCodec()))
+                   .target(UserApi.class, "https://api.example.com/graphql");
+```

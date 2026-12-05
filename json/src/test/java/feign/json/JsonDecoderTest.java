@@ -346,6 +346,53 @@ class JsonDecoderTest {
         () -> new JsonDecoder().decode(response, genericType("stringIntegerMap")));
   }
 
+  @Test
+  void convertsToJSONObject() throws IOException {
+    assertThat(jsonObject.similar(new JsonDecoder().convert(jsonObject.toMap(), JSONObject.class)))
+        .isTrue();
+  }
+
+  @Test
+  void convertsToMap() throws IOException {
+    assertThat(new JsonDecoder().convert(jsonObject.toMap(), Map.class))
+        .isEqualTo(jsonObject.toMap());
+  }
+
+  @Test
+  void convertsToParameterizedMap() throws Exception {
+    assertThat(new JsonDecoder().convert(jsonObject.toMap(), genericType("stringObjectMap")))
+        .isEqualTo(jsonObject.toMap());
+  }
+
+  @Test
+  void convertsToJSONString() throws IOException {
+    Object converted = new JsonDecoder().convert(jsonObject.toMap(), String.class);
+    assertThat(converted).isInstanceOf(String.class);
+    assertThat(jsonObject.similar(new JSONObject((String) converted))).isTrue();
+  }
+
+  @Test
+  void convertsListToJSONArray() throws IOException {
+    JSONArray expected = new JSONArray();
+    expected.put(jsonObject);
+    List<Map<String, Object>> list = List.of(jsonObject.toMap());
+    assertThat(expected.similar(new JsonDecoder().convert(list, JSONArray.class))).isTrue();
+  }
+
+  @Test
+  void convertsStringToItself() throws IOException {
+    assertThat(new JsonDecoder().convert("qwerty", String.class)).isEqualTo("qwerty");
+  }
+
+  @Test
+  void unsupportedConvertTypeThrowsIOException() throws IOException {
+    Exception exception =
+        assertThrows(
+            IOException.class, () -> new JsonDecoder().convert(jsonObject.toMap(), Clock.class));
+    assertThat(exception.getMessage())
+        .isEqualTo("class java.time.Clock is not a type supported by this decoder.");
+  }
+
   private static Map<String, Object> stringObjectMap;
   private static Map<String, ?> wildcardMap;
   private static Map<String, Integer> stringIntegerMap;
