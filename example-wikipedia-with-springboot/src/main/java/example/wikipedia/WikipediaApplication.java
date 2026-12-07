@@ -31,7 +31,6 @@ public class WikipediaApplication {
 
   public static void main(String[] args) {
     SpringApplication.run(WikipediaApplication.class, args).start();
-    ;
   }
 
   @Autowired private Wikipedia wikipedia;

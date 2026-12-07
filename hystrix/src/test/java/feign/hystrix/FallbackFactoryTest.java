@@ -43,12 +43,11 @@ public class FallbackFactoryTest {
     server.enqueue(new MockResponse().setResponseCode(404));
 
     TestInterface api =
-        target(
-            cause ->
-                () -> {
-                  assertThat(cause).isInstanceOf(FeignException.class);
-                  return ((FeignException) cause).status() == 500 ? "foo" : "bar";
-                });
+        target(cause ->
+            () -> {
+              assertThat(cause).isInstanceOf(FeignException.class);
+              return ((FeignException) cause).status() == 500 ? "foo" : "bar";
+            });
 
     assertThat(api.invoke()).isEqualTo("foo");
     assertThat(api.invoke()).isEqualTo("bar");

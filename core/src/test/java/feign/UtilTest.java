@@ -145,30 +145,28 @@ class UtilTest {
   @Test
   void checkArgumentInputFalseNotNullNullOutputIllegalArgumentException() {
     assertThatExceptionOfType(IllegalArgumentException.class)
-        .isThrownBy(
-            () -> {
-              // Arrange
-              final boolean expression = false;
-              final String errorMessageTemplate = "";
-              final Object[] errorMessageArgs = null;
-              Util.checkArgument(expression, errorMessageTemplate, errorMessageArgs);
-              // Method is not expected to return due to exception thrown
-            });
+        .isThrownBy(() -> {
+          // Arrange
+          final boolean expression = false;
+          final String errorMessageTemplate = "";
+          final Object[] errorMessageArgs = null;
+          Util.checkArgument(expression, errorMessageTemplate, errorMessageArgs);
+          // Method is not expected to return due to exception thrown
+        });
     // Method is not expected to return due to exception thrown
   }
 
   @Test
   void checkNotNullInputNullNotNullNullOutputNullPointerException() {
     assertThatExceptionOfType(NullPointerException.class)
-        .isThrownBy(
-            () -> {
-              // Arrange
-              final Object reference = null;
-              final String errorMessageTemplate = "";
-              final Object[] errorMessageArgs = null;
-              Util.checkNotNull(reference, errorMessageTemplate, errorMessageArgs);
-              // Method is not expected to return due to exception thrown
-            });
+        .isThrownBy(() -> {
+          // Arrange
+          final Object reference = null;
+          final String errorMessageTemplate = "";
+          final Object[] errorMessageArgs = null;
+          Util.checkNotNull(reference, errorMessageTemplate, errorMessageArgs);
+          // Method is not expected to return due to exception thrown
+        });
     // Method is not expected to return due to exception thrown
   }
 
@@ -187,15 +185,14 @@ class UtilTest {
   @Test
   void checkStateInputFalseNotNullNullOutputIllegalStateException() {
     assertThatExceptionOfType(IllegalStateException.class)
-        .isThrownBy(
-            () -> {
-              // Arrange
-              final boolean expression = false;
-              final String errorMessageTemplate = "";
-              final Object[] errorMessageArgs = null;
-              Util.checkState(expression, errorMessageTemplate, errorMessageArgs);
-              // Method is not expected to return due to exception thrown
-            });
+        .isThrownBy(() -> {
+          // Arrange
+          final boolean expression = false;
+          final String errorMessageTemplate = "";
+          final Object[] errorMessageArgs = null;
+          Util.checkState(expression, errorMessageTemplate, errorMessageArgs);
+          // Method is not expected to return due to exception thrown
+        });
     // Method is not expected to return due to exception thrown
   }
 

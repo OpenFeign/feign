@@ -83,7 +83,7 @@ class AsyncResponseHandler {
   /**
    * @deprecated use {@link #handleResponse(String, Response, Type, long)} instead.
    */
-  @Deprecated()
+  @Deprecated
   void handleResponse(
       CompletableFuture<Object> resultFuture,
       String configKey,

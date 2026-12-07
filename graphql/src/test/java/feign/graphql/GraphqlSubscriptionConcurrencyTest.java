@@ -215,13 +215,11 @@ class GraphqlSubscriptionConcurrencyTest {
       var barrier = new CyclicBarrier(tasks.size());
       var futures =
           tasks.stream()
-              .map(
-                  task ->
-                      pool.submit(
-                          () -> {
-                            barrier.await(30, TimeUnit.SECONDS);
-                            return task.call();
-                          }))
+              .map(task ->
+                  pool.submit(() -> {
+                    barrier.await(30, TimeUnit.SECONDS);
+                    return task.call();
+                  }))
               .toList();
       var results = new java.util.ArrayList<T>();
       for (var future : futures) {
@@ -239,13 +237,12 @@ class GraphqlSubscriptionConcurrencyTest {
 
     List<Callable<List<Price>>> tasks =
         IntStream.range(0, SUBSCRIPTIONS)
-            .<Callable<List<Price>>>mapToObj(
-                index ->
-                    () -> {
-                      try (var prices = api.onPrice("SYM" + index)) {
-                        return prices.toList();
-                      }
-                    })
+            .<Callable<List<Price>>>mapToObj(index ->
+                () -> {
+                  try (var prices = api.onPrice("SYM" + index)) {
+                    return prices.toList();
+                  }
+                })
             .toList();
 
     var results = runAllAtOnce(tasks);
@@ -273,37 +270,36 @@ class GraphqlSubscriptionConcurrencyTest {
 
     List<Callable<Integer>> tasks =
         IntStream.range(0, SUBSCRIPTIONS)
-            .<Callable<Integer>>mapToObj(
-                index ->
-                    () -> {
-                      var delivered = new AtomicInteger();
-                      var done = new CountDownLatch(1);
-                      api.publishPrice("SYM" + index)
-                          .subscribe(
-                              new Flow.Subscriber<Price>() {
-                                @Override
-                                public void onSubscribe(Flow.Subscription subscription) {
-                                  subscription.request(Long.MAX_VALUE);
-                                }
+            .<Callable<Integer>>mapToObj(index ->
+                () -> {
+                  var delivered = new AtomicInteger();
+                  var done = new CountDownLatch(1);
+                  api.publishPrice("SYM" + index)
+                      .subscribe(
+                          new Flow.Subscriber<Price>() {
+                            @Override
+                            public void onSubscribe(Flow.Subscription subscription) {
+                              subscription.request(Long.MAX_VALUE);
+                            }
 
-                                @Override
-                                public void onNext(Price item) {
-                                  delivered.incrementAndGet();
-                                }
+                            @Override
+                            public void onNext(Price item) {
+                              delivered.incrementAndGet();
+                            }
 
-                                @Override
-                                public void onError(Throwable throwable) {
-                                  done.countDown();
-                                }
+                            @Override
+                            public void onError(Throwable throwable) {
+                              done.countDown();
+                            }
 
-                                @Override
-                                public void onComplete() {
-                                  done.countDown();
-                                }
-                              });
-                      assertThat(done.await(60, TimeUnit.SECONDS)).isTrue();
-                      return delivered.get();
-                    })
+                            @Override
+                            public void onComplete() {
+                              done.countDown();
+                            }
+                          });
+                  assertThat(done.await(60, TimeUnit.SECONDS)).isTrue();
+                  return delivered.get();
+                })
             .toList();
 
     assertThat(runAllAtOnce(tasks)).containsOnly(EVENTS_EACH);
@@ -372,14 +368,13 @@ class GraphqlSubscriptionConcurrencyTest {
 
     List<Callable<Integer>> tasks =
         IntStream.range(0, SUBSCRIPTIONS)
-            .<Callable<Integer>>mapToObj(
-                index ->
-                    () -> {
-                      // Take a couple of events and walk away while the server is still pushing.
-                      try (var prices = api.onPrice("SYM" + index)) {
-                        return prices.limit(2).toList().size();
-                      }
-                    })
+            .<Callable<Integer>>mapToObj(index ->
+                () -> {
+                  // Take a couple of events and walk away while the server is still pushing.
+                  try (var prices = api.onPrice("SYM" + index)) {
+                    return prices.limit(2).toList().size();
+                  }
+                })
             .toList();
 
     assertThat(runAllAtOnce(tasks)).containsOnly(2);

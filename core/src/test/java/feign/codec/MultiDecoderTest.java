@@ -244,7 +244,8 @@ class MultiDecoderTest {
               - SelfDeclaringJsonDecoder
               - RecordingDecoder when Content-Type is XML
             Register a decoder that accepts it, or add a catch-all\
-             (DecoderPredicate.any()) last.""");
+             (DecoderPredicate.any()) last.\
+            """);
   }
 
   @Test
@@ -344,7 +345,8 @@ class MultiDecoderTest {
               - SelfDeclaringJsonDecoder
               - MultiDecoder:
                 - SelfDeclaringJsonDecoder
-                - RecordingDecoder when Content-Type is XML""");
+                - RecordingDecoder when Content-Type is XML\
+            """);
   }
 
   @Test

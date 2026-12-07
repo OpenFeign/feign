@@ -456,7 +456,7 @@ class SpringContractTest {
     void checkWithNonRequiredRequestBody(@RequestBody(required = false) UserObject obj);
 
     @RequestMapping(value = "/withRequiredRequestBody", method = RequestMethod.POST)
-    void checkWithRequiredRequestBody(@RequestBody() UserObject obj);
+    void checkWithRequiredRequestBody(@RequestBody UserObject obj);
 
     @RequestMapping(value = "/part/{id}", method = RequestMethod.POST)
     void checkRequestPart(

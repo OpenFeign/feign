@@ -109,26 +109,25 @@ final class VertxMethodHandler implements MethodHandler {
       final Context vertxContext) {
     final Exchange exchange = new Exchange();
     return executeAndDecode(template, exchange)
-        .recover(
-            failure -> {
-              final Optional<Duration> delay =
-                  retryExecutor.findRetryDelay(attemptNumber, startNanos, exchange, failure);
-              if (!delay.isPresent()) {
-                return Future.failedFuture(RetryExecutor.finalFailure(failure, exchange));
-              }
-              retryExecutor.closeResponseAndLogRetry(exchange);
-              final Promise<Object> nextAttemptPromise = Promise.promise();
-              final Runnable scheduleNextAttempt =
-                  () ->
-                      executeWithRetry(template, attemptNumber + 1, startNanos, vertxContext)
-                          .onComplete(nextAttemptPromise::handle);
-              RetryExecutor.runOnCommonPoolAfter(
-                  delay.get(),
-                  vertxContext == null
-                      ? scheduleNextAttempt
-                      : () -> vertxContext.runOnContext(v -> scheduleNextAttempt.run()));
-              return nextAttemptPromise.future();
-            });
+        .recover(failure -> {
+          final Optional<Duration> delay =
+              retryExecutor.findRetryDelay(attemptNumber, startNanos, exchange, failure);
+          if (!delay.isPresent()) {
+            return Future.failedFuture(RetryExecutor.finalFailure(failure, exchange));
+          }
+          retryExecutor.closeResponseAndLogRetry(exchange);
+          final Promise<Object> nextAttemptPromise = Promise.promise();
+          final Runnable scheduleNextAttempt =
+              () ->
+                  executeWithRetry(template, attemptNumber + 1, startNanos, vertxContext)
+                      .onComplete(nextAttemptPromise::handle);
+          RetryExecutor.runOnCommonPoolAfter(
+              delay.get(),
+              vertxContext == null
+                  ? scheduleNextAttempt
+                  : () -> vertxContext.runOnContext(v -> scheduleNextAttempt.run()));
+          return nextAttemptPromise.future();
+        });
   }
 
   private Future<Object> executeAndDecodeForRetryer(final RequestTemplate template) {

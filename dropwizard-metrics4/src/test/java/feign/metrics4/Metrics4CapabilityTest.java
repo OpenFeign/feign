@@ -66,22 +66,21 @@ public class Metrics4CapabilityTest
         tags.length % 2 == 0, "tags must contain key-value pairs %s", Arrays.toString(tags));
 
     return getFeignMetrics().entrySet().stream()
-        .filter(
-            entry -> {
-              String name = entry.getKey();
-              if (!name.contains(suffix)) {
-                return false;
-              }
+        .filter(entry -> {
+          String name = entry.getKey();
+          if (!name.contains(suffix)) {
+            return false;
+          }
 
-              for (int i = 0; i < tags.length; i += 2) {
-                // metrics 4 doesn't support tags, for that reason we don't include tag name
-                if (!name.contains(tags[i + 1])) {
-                  return false;
-                }
-              }
+          for (int i = 0; i < tags.length; i += 2) {
+            // metrics 4 doesn't support tags, for that reason we don't include tag name
+            if (!name.contains(tags[i + 1])) {
+              return false;
+            }
+          }
 
-              return true;
-            })
+          return true;
+        })
         .findAny()
         .map(Entry::getValue)
         .orElse(null);

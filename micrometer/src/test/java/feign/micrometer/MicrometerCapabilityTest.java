@@ -74,23 +74,22 @@ public class MicrometerCapabilityTest
         tags.length % 2 == 0, "tags must contain key-value pairs %s", Arrays.toString(tags));
 
     return getFeignMetrics().entrySet().stream()
-        .filter(
-            entry -> {
-              Id name = entry.getKey();
-              if (!name.getName().endsWith(suffix)) {
+        .filter(entry -> {
+          Id name = entry.getKey();
+          if (!name.getName().endsWith(suffix)) {
+            return false;
+          }
+
+          for (int i = 0; i < tags.length; i += 2) {
+            if (name.getTag(tags[i]) != null) {
+              if (!name.getTag(tags[i]).equals(tags[i + 1])) {
                 return false;
               }
+            }
+          }
 
-              for (int i = 0; i < tags.length; i += 2) {
-                if (name.getTag(tags[i]) != null) {
-                  if (!name.getTag(tags[i]).equals(tags[i + 1])) {
-                    return false;
-                  }
-                }
-              }
-
-              return true;
-            })
+          return true;
+        })
         .findAny()
         .map(Entry::getValue)
         .orElse(null);

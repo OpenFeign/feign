@@ -652,20 +652,19 @@ public class FeignTest {
 
     TestInterface api =
         Feign.builder()
-            .client(
-                (request, options) -> {
-                  if (attempts[0]++ == 0) {
-                    throw new SocketTimeoutException("Read timed out");
-                  }
+            .client((request, options) -> {
+              if (attempts[0]++ == 0) {
+                throw new SocketTimeoutException("Read timed out");
+              }
 
-                  return Response.builder()
-                      .status(200)
-                      .reason("OK")
-                      .request(request)
-                      .headers(Collections.emptyMap())
-                      .body("success!", Util.UTF_8)
-                      .build();
-                })
+              return Response.builder()
+                  .status(200)
+                  .reason("OK")
+                  .request(request)
+                  .headers(Collections.emptyMap())
+                  .body("success!", Util.UTF_8)
+                  .build();
+            })
             .decoder(new StringDecoder())
             .retryer(new DefaultRetryer(1, 1, 2))
             .target(TestInterface.class, "http://localhost");
@@ -680,10 +679,9 @@ public class FeignTest {
 
     TestInterface api =
         new TestInterfaceBuilder()
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target("http://localhost:" + server.getPort());
 
     Throwable exception = assertThrows(FeignException.class, () -> api.post());
@@ -696,10 +694,9 @@ public class FeignTest {
 
     TestInterface api =
         Feign.builder()
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     try {
@@ -718,10 +715,9 @@ public class FeignTest {
 
     TestInterface api =
         Feign.builder()
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     try {
@@ -739,10 +735,9 @@ public class FeignTest {
         Feign.builder()
             .exceptionPropagationPolicy(UNWRAP)
             .retryer(new DefaultRetryer(1, 1, 1))
-            .client(
-                (_, _) -> {
-                  throw new ProtocolException("missing Location header for redirect");
-                })
+            .client((_, _) -> {
+              throw new ProtocolException("missing Location header for redirect");
+            })
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     RetryableException exception = assertThrows(RetryableException.class, () -> api.post());
@@ -757,10 +752,9 @@ public class FeignTest {
         Feign.builder()
             .exceptionPropagationPolicy(UNWRAP)
             .retryer(new DefaultRetryer(1, 1, 1))
-            .client(
-                (_, _) -> {
-                  throw new ProtocolException("missing Location header for redirect");
-                })
+            .client((_, _) -> {
+              throw new ProtocolException("missing Location header for redirect");
+            })
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     ProtocolException exception =
@@ -775,10 +769,9 @@ public class FeignTest {
         Feign.builder()
             .exceptionPropagationPolicy(UNWRAP)
             .retryer(new DefaultRetryer(1, 1, 1))
-            .client(
-                (_, _) -> {
-                  throw new ProtocolException("missing Location header for redirect");
-                })
+            .client((_, _) -> {
+              throw new ProtocolException("missing Location header for redirect");
+            })
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     IOException exception = assertThrows(IOException.class, () -> api.postThrowsIOException());
@@ -799,14 +792,13 @@ public class FeignTest {
     TestInterface api =
         Feign.builder()
             .retryer(retryer)
-            .errorDecoder(
-                (_, response) ->
-                    new RetryableException(
-                        response.status(),
-                        "play it again sam!",
-                        HttpMethod.POST,
-                        NON_RETRYABLE,
-                        response.request()))
+            .errorDecoder((_, response) ->
+                new RetryableException(
+                    response.status(),
+                    "play it again sam!",
+                    HttpMethod.POST,
+                    NON_RETRYABLE,
+                    response.request()))
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     api.post();
@@ -825,15 +817,14 @@ public class FeignTest {
         Feign.builder()
             .exceptionPropagationPolicy(UNWRAP)
             .retryer(new DefaultRetryer(1, 1, 2))
-            .errorDecoder(
-                (_, response) ->
-                    new RetryableException(
-                        response.status(),
-                        "play it again sam!",
-                        HttpMethod.POST,
-                        new TestInterfaceException(message),
-                        NON_RETRYABLE,
-                        response.request()))
+            .errorDecoder((_, response) ->
+                new RetryableException(
+                    response.status(),
+                    "play it again sam!",
+                    HttpMethod.POST,
+                    new TestInterfaceException(message),
+                    NON_RETRYABLE,
+                    response.request()))
             .target(TestInterface.class, "http://localhost:" + server.getPort());
     TestInterfaceException exception = assertThrows(TestInterfaceException.class, () -> api.post());
     assertThat(exception.getMessage()).contains(message);
@@ -850,14 +841,9 @@ public class FeignTest {
         Feign.builder()
             .exceptionPropagationPolicy(UNWRAP)
             .retryer(new DefaultRetryer(1, 1, 2))
-            .errorDecoder(
-                (_, response) ->
-                    new RetryableException(
-                        response.status(),
-                        message,
-                        HttpMethod.POST,
-                        NON_RETRYABLE,
-                        response.request()))
+            .errorDecoder((_, response) ->
+                new RetryableException(
+                    response.status(), message, HttpMethod.POST, NON_RETRYABLE, response.request()))
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     RetryableException exception = assertThrows(RetryableException.class, () -> api.post());
@@ -916,10 +902,9 @@ public class FeignTest {
 
     TestInterface api =
         new TestInterfaceBuilder()
-            .decoder(
-                (_, _) -> {
-                  throw new RuntimeException();
-                })
+            .decoder((_, _) -> {
+              throw new RuntimeException();
+            })
             .target("http://localhost:" + server.getPort());
 
     assertThrows(DecodeException.class, () -> api.post());
@@ -932,11 +917,10 @@ public class FeignTest {
     TestInterface api =
         new TestInterfaceBuilder()
             .dismiss404()
-            .decoder(
-                (response, _) -> {
-                  assertEquals(404, response.status());
-                  throw new NoSuchElementException();
-                })
+            .decoder((response, _) -> {
+              assertEquals(404, response.status());
+              throw new NoSuchElementException();
+            })
             .target("http://localhost:" + server.getPort());
     DecodeException exception = assertThrows(DecodeException.class, () -> api.post());
     assertThat(exception).hasCauseInstanceOf(NoSuchElementException.class);
@@ -945,17 +929,16 @@ public class FeignTest {
   @Test
   void decodingDoesNotSwallow404ErrorsInDismiss404Mode() throws Exception {
     assertThatExceptionOfType(IllegalArgumentException.class)
-        .isThrownBy(
-            () -> {
-              server.enqueue(new MockResponse().setResponseCode(404));
+        .isThrownBy(() -> {
+          server.enqueue(new MockResponse().setResponseCode(404));
 
-              TestInterface api =
-                  new TestInterfaceBuilder()
-                      .dismiss404()
-                      .errorDecoder(new IllegalArgumentExceptionOn404())
-                      .target("http://localhost:" + server.getPort());
-              api.queryMap(Collections.<String, Object>emptyMap());
-            });
+          TestInterface api =
+              new TestInterfaceBuilder()
+                  .dismiss404()
+                  .errorDecoder(new IllegalArgumentExceptionOn404())
+                  .target("http://localhost:" + server.getPort());
+          api.queryMap(Collections.<String, Object>emptyMap());
+        });
   }
 
   @Test
@@ -965,10 +948,9 @@ public class FeignTest {
 
     TestInterface api =
         new TestInterfaceBuilder()
-            .encoder(
-                (_, _, _) -> {
-                  throw cause;
-                })
+            .encoder((_, _, _) -> {
+              throw cause;
+            })
             .target("http://localhost:" + server.getPort());
 
     EncodeException exception =
@@ -1305,11 +1287,10 @@ public class FeignTest {
     AtomicReference<Long> elapsedTimeRef = new AtomicReference<>();
     TestInterface api =
         new TestInterfaceBuilder()
-            .responseInterceptor(
-                (invocationContext, chain) -> {
-                  elapsedTimeRef.set(invocationContext.elapsedTime());
-                  return chain.next(invocationContext);
-                })
+            .responseInterceptor((invocationContext, chain) -> {
+              elapsedTimeRef.set(invocationContext.elapsedTime());
+              return chain.next(invocationContext);
+            })
             .target("http://localhost:" + server.getPort());
 
     assertThat(api.post()).isEqualTo("foo");
@@ -1615,14 +1596,13 @@ public class FeignTest {
     private final Feign.Builder delegate =
         new Feign.Builder()
             .decoder(new DefaultDecoder())
-            .encoder(
-                (object, _, template) -> {
-                  if (object instanceof Map) {
-                    template.body(new Gson().toJson(object));
-                  } else {
-                    template.body(object.toString());
-                  }
-                });
+            .encoder((object, _, template) -> {
+              if (object instanceof Map) {
+                template.body(new Gson().toJson(object));
+              } else {
+                template.body(object.toString());
+              }
+            });
 
     TestInterfaceBuilder requestInterceptor(RequestInterceptor requestInterceptor) {
       delegate.requestInterceptor(requestInterceptor);

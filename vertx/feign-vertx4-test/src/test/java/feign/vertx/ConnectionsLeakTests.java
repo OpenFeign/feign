@@ -57,13 +57,12 @@ class ConnectionsLeakTests {
   @BeforeEach
   void initServer(Vertx vertx) {
     httpServer = vertx.createHttpServer(serverOptions);
-    httpServer.requestHandler(
-        request -> {
-          if (request.connection() != null) {
-            this.connections.add(request.connection());
-          }
-          request.response().end("Hello world");
-        });
+    httpServer.requestHandler(request -> {
+      if (request.connection() != null) {
+        this.connections.add(request.connection());
+      }
+      request.response().end("Hello world");
+    });
     httpServer.listen();
   }
 
@@ -125,16 +124,14 @@ class ConnectionsLeakTests {
         IntStream.range(0, nbRequests).mapToObj(_ -> client.hello()).collect(toList());
 
     CompositeFuture.all(futures)
-        .onComplete(
-            _ ->
-                testContext.verify(
-                    () -> {
-                      try {
-                        assertThat(this.connections).hasSize(poolSize);
-                        testContext.completeNow();
-                      } catch (Throwable assertionFailure) {
-                        testContext.failNow(assertionFailure);
-                      }
-                    }));
+        .onComplete(_ ->
+            testContext.verify(() -> {
+              try {
+                assertThat(this.connections).hasSize(poolSize);
+                testContext.completeNow();
+              } catch (Throwable assertionFailure) {
+                testContext.failNow(assertionFailure);
+              }
+            }));
   }
 }

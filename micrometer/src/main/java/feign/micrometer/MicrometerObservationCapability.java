@@ -85,14 +85,13 @@ public class MicrometerObservationCapability implements Capability {
       try (Observation.Scope scope = observation.openScope()) {
         return client
             .execute(feignContext.getCarrier(), options, context)
-            .whenComplete(
-                (response, ex) -> {
-                  feignContext.setResponse(response);
-                  if (ex != null) {
-                    observation.error(unwrap(ex));
-                  }
-                  observation.stop();
-                });
+            .whenComplete((response, ex) -> {
+              feignContext.setResponse(response);
+              if (ex != null) {
+                observation.error(unwrap(ex));
+              }
+              observation.stop();
+            });
       } catch (Throwable ex) {
         observation.error(ex);
         observation.stop();

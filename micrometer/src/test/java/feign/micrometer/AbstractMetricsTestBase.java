@@ -92,25 +92,22 @@ public abstract class AbstractMetricsTestBase<MR, METRIC_ID, METRIC> {
     assertThat(metrics).hasSize(7);
     metrics
         .keySet()
-        .forEach(
-            metricId ->
-                assertThat(doesMetricIdIncludeClient(metricId))
-                    .as("Expect all metric names to include client name:" + metricId)
-                    .isTrue());
+        .forEach(metricId ->
+            assertThat(doesMetricIdIncludeClient(metricId))
+                .as("Expect all metric names to include client name:" + metricId)
+                .isTrue());
     metrics
         .keySet()
-        .forEach(
-            metricId ->
-                assertThat(doesMetricIncludeVerb(metricId, "get"))
-                    .as("Expect all metric names to include method name:" + metricId)
-                    .isTrue());
+        .forEach(metricId ->
+            assertThat(doesMetricIncludeVerb(metricId, "get"))
+                .as("Expect all metric names to include method name:" + metricId)
+                .isTrue());
     metrics
         .keySet()
-        .forEach(
-            metricId ->
-                assertThat(doesMetricIncludeHost(metricId))
-                    .as("Expect all metric names to include host name:" + metricId)
-                    .isTrue());
+        .forEach(metricId ->
+            assertThat(doesMetricIncludeHost(metricId))
+                .as("Expect all metric names to include host name:" + metricId)
+                .isTrue());
 
     final Map<METRIC_ID, METRIC> clientMetrics;
     if (asyncClient) {
@@ -158,11 +155,10 @@ public abstract class AbstractMetricsTestBase<MR, METRIC_ID, METRIC> {
     final SimpleSource source =
         customizeBuilder(
                 Feign.builder()
-                    .client(
-                        (request, _) -> {
-                          notFound.set(new FeignException.NotFound("test", request, null, null));
-                          throw notFound.get();
-                        })
+                    .client((request, _) -> {
+                      notFound.set(new FeignException.NotFound("test", request, null, null));
+                      throw notFound.get();
+                    })
                     .addCapability(createMetricCapability()))
             .target(new MockTarget<>(MicrometerCapabilityTest.SimpleSource.class));
 
@@ -195,12 +191,11 @@ public abstract class AbstractMetricsTestBase<MR, METRIC_ID, METRIC> {
         customizeBuilder(
                 Feign.builder()
                     .client(new MockClient().ok(HttpMethod.GET, "/get", "1234567890abcde"))
-                    .decoder(
-                        (response, _) -> {
-                          notFound.set(
-                              new FeignException.NotFound("test", response.request(), null, null));
-                          throw notFound.get();
-                        })
+                    .decoder((response, _) -> {
+                      notFound.set(
+                          new FeignException.NotFound("test", response.request(), null, null));
+                      throw notFound.get();
+                    })
                     .addCapability(createMetricCapability()))
             .target(new MockTarget<>(MicrometerCapabilityTest.SimpleSource.class));
 
@@ -214,10 +209,9 @@ public abstract class AbstractMetricsTestBase<MR, METRIC_ID, METRIC> {
     final SimpleSource source =
         customizeBuilder(
                 Feign.builder()
-                    .client(
-                        (_, _) -> {
-                          throw new RuntimeException("Test error");
-                        })
+                    .client((_, _) -> {
+                      throw new RuntimeException("Test error");
+                    })
                     .addCapability(createMetricCapability()))
             .target(new MockTarget<>(MicrometerCapabilityTest.SimpleSource.class));
 
@@ -254,11 +248,10 @@ public abstract class AbstractMetricsTestBase<MR, METRIC_ID, METRIC> {
 
     clientMetrics
         .keySet()
-        .forEach(
-            metricId ->
-                assertThat(doesMetricIncludeUri(metricId, "/get"))
-                    .as("Expect all Client metric names to include uri:" + metricId)
-                    .isTrue());
+        .forEach(metricId ->
+            assertThat(doesMetricIncludeUri(metricId, "/get"))
+                .as("Expect all Client metric names to include uri:" + metricId)
+                .isTrue());
   }
 
   public interface SourceWithPathExpressions {
@@ -285,14 +278,13 @@ public abstract class AbstractMetricsTestBase<MR, METRIC_ID, METRIC> {
 
     clientMetrics
         .keySet()
-        .forEach(
-            metricId ->
-                assertThat(doesMetricIncludeUri(metricId, "/get/{id}"))
-                    .as(
-                        "Expect all Client metric names to include uri as aggregated path"
-                            + " expression:"
-                            + metricId)
-                    .isTrue());
+        .forEach(metricId ->
+            assertThat(doesMetricIncludeUri(metricId, "/get/{id}"))
+                .as(
+                    "Expect all Client metric names to include uri as aggregated path"
+                        + " expression:"
+                        + metricId)
+                .isTrue());
   }
 
   @Test
@@ -303,12 +295,11 @@ public abstract class AbstractMetricsTestBase<MR, METRIC_ID, METRIC> {
         customizeBuilder(
                 Feign.builder()
                     .client(new MockClient().ok(HttpMethod.GET, "/get/123", "1234567890abcde"))
-                    .decoder(
-                        (response, _) -> {
-                          notFound.set(
-                              new FeignException.NotFound("test", response.request(), null, null));
-                          throw notFound.get();
-                        })
+                    .decoder((response, _) -> {
+                      notFound.set(
+                          new FeignException.NotFound("test", response.request(), null, null));
+                      throw notFound.get();
+                    })
                     .addCapability(createMetricCapability()))
             .target(new MockTarget<>(MicrometerCapabilityTest.SourceWithPathExpressions.class));
 
@@ -323,14 +314,13 @@ public abstract class AbstractMetricsTestBase<MR, METRIC_ID, METRIC> {
 
     decoderMetrics
         .keySet()
-        .forEach(
-            metricId ->
-                assertThat(doesMetricIncludeUri(metricId, "/get/{id}"))
-                    .as(
-                        "Expect all Decoder metric names to include uri as aggregated path"
-                            + " expression:"
-                            + metricId)
-                    .isTrue());
+        .forEach(metricId ->
+            assertThat(doesMetricIncludeUri(metricId, "/get/{id}"))
+                .as(
+                    "Expect all Decoder metric names to include uri as aggregated path"
+                        + " expression:"
+                        + metricId)
+                .isTrue());
   }
 
   protected abstract boolean isClientMetric(METRIC_ID metricId);

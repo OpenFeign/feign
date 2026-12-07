@@ -564,13 +564,11 @@ public class Util {
   }
 
   private static boolean matchesMediaType(Stream<String> contentTypes, String mediaType) {
-    return contentTypes.anyMatch(
-        contentType -> {
-          String trimmed = contentType.trim();
-          return trimmed.regionMatches(true, 0, mediaType, 0, mediaType.length())
-              && (trimmed.length() == mediaType.length()
-                  || trimmed.charAt(mediaType.length()) == ';');
-        });
+    return contentTypes.anyMatch(contentType -> {
+      String trimmed = contentType.trim();
+      return trimmed.regionMatches(true, 0, mediaType, 0, mediaType.length())
+          && (trimmed.length() == mediaType.length() || trimmed.charAt(mediaType.length()) == ';');
+    });
   }
 
   private static Stream<String> contentTypes(RequestTemplate template) {

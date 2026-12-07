@@ -56,12 +56,11 @@ class AsyncRetryTest {
     CountDownLatch retryDecisionStarted = new CountDownLatch(1);
     CountDownLatch outerCancelled = new CountDownLatch(1);
     Api api =
-        createApiWithRetryPolicy(
-            context -> {
-              retryDecisionStarted.countDown();
-              awaitUninterruptibly(outerCancelled);
-              return Optional.of(Duration.ZERO);
-            });
+        createApiWithRetryPolicy(context -> {
+          retryDecisionStarted.countDown();
+          awaitUninterruptibly(outerCancelled);
+          return Optional.of(Duration.ZERO);
+        });
 
     CompletableFuture<String> cancelledGetFuture = api.get();
     Thread firstCallFailure =
@@ -125,14 +124,12 @@ class AsyncRetryTest {
     int[] clientCallCount = {0};
     Api api =
         AsyncFeign.<Void>builder()
-            .client(
-                (request, options, requestContext) -> {
-                  clientCallCount[0]++;
-                  return CompletableFuture.failedFuture(new IOException("refused"));
-                })
-            .retryPolicy(
-                context ->
-                    context.attempt() < attempts ? Optional.of(Duration.ZERO) : Optional.empty())
+            .client((request, options, requestContext) -> {
+              clientCallCount[0]++;
+              return CompletableFuture.failedFuture(new IOException("refused"));
+            })
+            .retryPolicy(context ->
+                context.attempt() < attempts ? Optional.of(Duration.ZERO) : Optional.empty())
             .target(Api.class, "http://localhost:0");
 
     assertThat(api.get())

@@ -141,34 +141,33 @@ final class RetryExecutor {
         Exchange exchange, CompletableFuture<Object> inFlight) {
       retriedFuture.forwardCancellationTo(inFlight);
       int attemptNumber = this.attemptNumber;
-      inFlight.whenComplete(
-          (value, error) -> {
-            if (error == null) {
-              retriedFuture.complete(value);
-              return;
-            }
-            try {
-              Throwable failure = stripCompletionWrappers(error);
-              Optional<Duration> delay =
-                  retriedFuture.isDone()
-                      ? Optional.empty()
-                      : findRetryDelay(attemptNumber, startNanos, exchange, failure);
-              if (!delay.isPresent()) {
-                closeResponse(exchange);
-                retriedFuture.completeExceptionally(finalFailure(failure, exchange));
-                return;
-              }
-              closeResponseAndLogRetry(exchange);
-              this.attemptNumber = attemptNumber + 1;
-              if (delay.get().isZero()) {
-                requestNextAttempt();
-              } else {
-                runOnCommonPoolAfter(delay.get(), this::requestNextAttempt);
-              }
-            } catch (Throwable unexpected) {
-              retriedFuture.completeExceptionally(unexpected);
-            }
-          });
+      inFlight.whenComplete((value, error) -> {
+        if (error == null) {
+          retriedFuture.complete(value);
+          return;
+        }
+        try {
+          Throwable failure = stripCompletionWrappers(error);
+          Optional<Duration> delay =
+              retriedFuture.isDone()
+                  ? Optional.empty()
+                  : findRetryDelay(attemptNumber, startNanos, exchange, failure);
+          if (!delay.isPresent()) {
+            closeResponse(exchange);
+            retriedFuture.completeExceptionally(finalFailure(failure, exchange));
+            return;
+          }
+          closeResponseAndLogRetry(exchange);
+          this.attemptNumber = attemptNumber + 1;
+          if (delay.get().isZero()) {
+            requestNextAttempt();
+          } else {
+            runOnCommonPoolAfter(delay.get(), this::requestNextAttempt);
+          }
+        } catch (Throwable unexpected) {
+          retriedFuture.completeExceptionally(unexpected);
+        }
+      });
     }
   }
 
@@ -194,12 +193,11 @@ final class RetryExecutor {
 
   private static final class Scheduler {
     static final ScheduledExecutorService INSTANCE =
-        Executors.newSingleThreadScheduledExecutor(
-            runnable -> {
-              Thread thread = new Thread(runnable, "feign-retry-scheduler");
-              thread.setDaemon(true);
-              return thread;
-            });
+        Executors.newSingleThreadScheduledExecutor(runnable -> {
+          Thread thread = new Thread(runnable, "feign-retry-scheduler");
+          thread.setDaemon(true);
+          return thread;
+        });
   }
 
   void closeResponseAndLogRetry(Exchange exchange) {
