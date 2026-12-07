@@ -45,7 +45,7 @@ public class CoroutineFeign<C> {
   /**
    * @deprecated use {@link #builder()} instead.
    */
-  @Deprecated()
+  @Deprecated
   public static <C> CoroutineBuilder<C> coBuilder() {
     return builder();
   }
@@ -53,12 +53,11 @@ public class CoroutineFeign<C> {
   private static class LazyInitializedExecutorService {
 
     private static final ExecutorService instance =
-        Executors.newCachedThreadPool(
-            r -> {
-              final Thread result = new Thread(r);
-              result.setDaemon(true);
-              return result;
-            });
+        Executors.newCachedThreadPool(r -> {
+          final Thread result = new Thread(r);
+          result.setDaemon(true);
+          return result;
+        });
   }
 
   private static class CoroutineFeignInvocationHandler<T> implements InvocationHandler {

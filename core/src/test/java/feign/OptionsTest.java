@@ -110,15 +110,14 @@ class OptionsTest {
 
     AtomicReference<Exception> exceptionAtomicReference = new AtomicReference<>();
     Thread thread =
-        new Thread(
-            () -> {
-              try {
-                options.setMethodOptions("get", new Request.Options(1000, 1000));
-                api.get();
-              } catch (Exception exception) {
-                exceptionAtomicReference.set(exception);
-              }
-            });
+        new Thread(() -> {
+          try {
+            options.setMethodOptions("get", new Request.Options(1000, 1000));
+            api.get();
+          } catch (Exception exception) {
+            exceptionAtomicReference.set(exception);
+          }
+        });
     thread.start();
     thread.join();
 
@@ -137,12 +136,11 @@ class OptionsTest {
 
     CountDownLatch countDownLatch = new CountDownLatch(1);
     Thread thread =
-        new Thread(
-            () -> {
-              options.setMethodOptions("get", new Request.Options(1000, 3000));
-              api.get();
-              countDownLatch.countDown();
-            });
+        new Thread(() -> {
+          options.setMethodOptions("get", new Request.Options(1000, 3000));
+          api.get();
+          countDownLatch.countDown();
+        });
     thread.start();
     thread.join();
   }

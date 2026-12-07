@@ -69,28 +69,26 @@ class RawContractTest extends AbstractFeignVertxTest {
     Future<Response> flavorsFuture = client.getAvailableFlavors();
 
     /* Then */
-    flavorsFuture.onComplete(
-        res ->
-            testContext.verify(
-                () -> {
-                  if (res.succeeded()) {
-                    Response response = res.result();
-                    try {
-                      String content =
-                          new BufferedReader(new InputStreamReader(response.body().asInputStream()))
-                              .lines()
-                              .collect(Collectors.joining("\n"));
+    flavorsFuture.onComplete(res ->
+        testContext.verify(() -> {
+          if (res.succeeded()) {
+            Response response = res.result();
+            try {
+              String content =
+                  new BufferedReader(new InputStreamReader(response.body().asInputStream()))
+                      .lines()
+                      .collect(Collectors.joining("\n"));
 
-                      assertThat(response.status()).isEqualTo(200);
-                      assertThat(content).isEqualTo(FLAVORS_JSON);
-                      testContext.completeNow();
-                    } catch (IOException ioException) {
-                      testContext.failNow(ioException);
-                    }
-                  } else {
-                    testContext.failNow(res.cause());
-                  }
-                }));
+              assertThat(response.status()).isEqualTo(200);
+              assertThat(content).isEqualTo(FLAVORS_JSON);
+              testContext.completeNow();
+            } catch (IOException ioException) {
+              testContext.failNow(ioException);
+            }
+          } else {
+            testContext.failNow(res.cause());
+          }
+        }));
   }
 
   @Test
@@ -111,15 +109,13 @@ class RawContractTest extends AbstractFeignVertxTest {
     Future<Response> payedFuture = client.payBill(bill);
 
     /* Then */
-    payedFuture.onComplete(
-        res ->
-            testContext.verify(
-                () -> {
-                  if (res.succeeded()) {
-                    testContext.completeNow();
-                  } else {
-                    testContext.failNow(res.cause());
-                  }
-                }));
+    payedFuture.onComplete(res ->
+        testContext.verify(() -> {
+          if (res.succeeded()) {
+            testContext.completeNow();
+          } else {
+            testContext.failNow(res.cause());
+          }
+        }));
   }
 }

@@ -74,59 +74,54 @@ public class GenerateTestStubAPT extends AbstractProcessor {
       throw new IOError(e);
     }
 
-    clientsToGenerate.forEach(
-        (type, executables) -> {
-          try {
-            final String jPackage = readPackage(type);
-            final String className = type.getSimpleName().toString();
-            final JavaFileObject builderFile =
-                processingEnv.getFiler().createSourceFile(jPackage + "." + className + "Stub");
+    clientsToGenerate.forEach((type, executables) -> {
+      try {
+        final String jPackage = readPackage(type);
+        final String className = type.getSimpleName().toString();
+        final JavaFileObject builderFile =
+            processingEnv.getFiler().createSourceFile(jPackage + "." + className + "Stub");
 
-            final ClientDefinition client =
-                new ClientDefinition(jPackage, className, type.toString());
+        final ClientDefinition client = new ClientDefinition(jPackage, className, type.toString());
 
-            final List<MethodDefinition> methods =
-                executables.stream()
-                    .map(
-                        method -> {
-                          final String methodName = method.getSimpleName().toString();
+        final List<MethodDefinition> methods =
+            executables.stream()
+                .map(method -> {
+                  final String methodName = method.getSimpleName().toString();
 
-                          final List<ArgumentDefinition> args =
-                              method.getParameters().stream()
-                                  .map(
-                                      var ->
-                                          new ArgumentDefinition(
-                                              var.getSimpleName().toString(),
-                                              var.asType().toString()))
-                                  .collect(Collectors.toList());
-                          return new MethodDefinition(
-                              methodName,
-                              method.getReturnType().toString(),
-                              method.getReturnType().getKind() == TypeKind.VOID,
-                              args);
-                        })
-                    .collect(Collectors.toList());
+                  final List<ArgumentDefinition> args =
+                      method.getParameters().stream()
+                          .map(var ->
+                              new ArgumentDefinition(
+                                  var.getSimpleName().toString(), var.asType().toString()))
+                          .collect(Collectors.toList());
+                  return new MethodDefinition(
+                      methodName,
+                      method.getReturnType().toString(),
+                      method.getReturnType().getKind() == TypeKind.VOID,
+                      args);
+                })
+                .collect(Collectors.toList());
 
-            final Context context =
-                Context.newBuilder(template)
-                    .combine("client", client)
-                    .combine("methods", methods)
-                    .resolver(
-                        JavaBeanValueResolver.INSTANCE,
-                        MapValueResolver.INSTANCE,
-                        FieldValueResolver.INSTANCE)
-                    .build();
-            final String stubSource = template.apply(context);
-            System.out.println(stubSource);
+        final Context context =
+            Context.newBuilder(template)
+                .combine("client", client)
+                .combine("methods", methods)
+                .resolver(
+                    JavaBeanValueResolver.INSTANCE,
+                    MapValueResolver.INSTANCE,
+                    FieldValueResolver.INSTANCE)
+                .build();
+        final String stubSource = template.apply(context);
+        System.out.println(stubSource);
 
-            builderFile.openWriter().append(stubSource).close();
-          } catch (final Exception e) {
-            e.printStackTrace();
-            processingEnv
-                .getMessager()
-                .printMessage(Kind.ERROR, "Unable to generate factory for " + type);
-          }
-        });
+        builderFile.openWriter().append(stubSource).close();
+      } catch (final Exception e) {
+        e.printStackTrace();
+        processingEnv
+            .getMessager()
+            .printMessage(Kind.ERROR, "Unable to generate factory for " + type);
+      }
+    });
 
     return true;
   }

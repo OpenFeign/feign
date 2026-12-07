@@ -180,23 +180,21 @@ public class ReactiveFeignIntegrationTest {
   @Test
   void invocationFactoryIsNotSupported() {
     assertThatExceptionOfType(UnsupportedOperationException.class)
-        .isThrownBy(
-            () -> {
-              ReactorFeign.builder()
-                  .invocationHandlerFactory((_, _) -> null)
-                  .target(TestReactiveXService.class, "http://localhost");
-            });
+        .isThrownBy(() -> {
+          ReactorFeign.builder()
+              .invocationHandlerFactory((_, _) -> null)
+              .target(TestReactiveXService.class, "http://localhost");
+        });
   }
 
   @Test
   void doNotCloseUnsupported() {
     assertThatExceptionOfType(UnsupportedOperationException.class)
-        .isThrownBy(
-            () -> {
-              ReactorFeign.builder()
-                  .doNotCloseAfterDecode()
-                  .target(TestReactiveXService.class, "http://localhost");
-            });
+        .isThrownBy(() -> {
+          ReactorFeign.builder()
+              .doNotCloseAfterDecode()
+              .target(TestReactiveXService.class, "http://localhost");
+        });
   }
 
   @Test
@@ -278,9 +276,8 @@ public class ReactiveFeignIntegrationTest {
             .errorDecoder(errorDecoder)
             .target(TestReactiveXService.class, this.getServerUrl());
     StepVerifier.create(service.search(new SearchQuery()))
-        .expectErrorSatisfies(
-            ex ->
-                assertThat(ex).isInstanceOf(IllegalStateException.class).hasMessage("bad request"))
+        .expectErrorSatisfies(ex ->
+            assertThat(ex).isInstanceOf(IllegalStateException.class).hasMessage("bad request"))
         .verify();
     verify(errorDecoder, times(1)).decode(anyString(), any(Response.class));
   }

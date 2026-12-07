@@ -92,11 +92,10 @@ class MultiDecoderCapabilityTest {
 
   private static MixedApi target(Feign.Builder builder, Map<String, String> contentTypes) {
     return builder
-        .client(
-            (request, options) -> {
-              String path = request.url().substring(request.url().lastIndexOf('/') + 1);
-              return response(contentTypes.get(path), "payload", request);
-            })
+        .client((request, options) -> {
+          String path = request.url().substring(request.url().lastIndexOf('/') + 1);
+          return response(contentTypes.get(path), "payload", request);
+        })
         .target(MixedApi.class, "http://localhost:1");
   }
 

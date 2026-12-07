@@ -2261,27 +2261,33 @@ class GraphqlSchemaProcessorTest {
     return Stream.of(
         Arguments.of(
             """
-            { user(id: "1") { id email } }""",
+            { user(id: "1") { id email } }\
+            """,
             "Field 'email' is deprecated (use emails instead) and generateDeprecated is false"),
         Arguments.of(
             """
-            query user($id: ID!) { user(id: $id) { id email } }""",
+            query user($id: ID!) { user(id: $id) { id email } }\
+            """,
             "Field 'email' is deprecated (use emails instead)"),
         Arguments.of(
             """
-            { user(id: "1", legacyId: "2") { id } }""",
+            { user(id: "1", legacyId: "2") { id } }\
+            """,
             "Argument 'legacyId' is deprecated (use id instead)"),
         Arguments.of(
             """
-            { users(status: BANNED) { id } }""",
+            { users(status: BANNED) { id } }\
+            """,
             "Enum value 'BANNED' is deprecated (no longer used)"),
         Arguments.of(
             """
-            query users($status: UserStatus = BANNED) { users(status: $status) { id } }""",
+            query users($status: UserStatus = BANNED) { users(status: $status) { id } }\
+            """,
             "Enum value 'BANNED' is deprecated (no longer used)"),
         Arguments.of(
             """
-            mutation { createUser(input: { name: "a", email: "b" }) { id } }""",
+            mutation { createUser(input: { name: "a", email: "b" }) { id } }\
+            """,
             "Input field 'email' is deprecated (use emails instead)"));
   }
 
@@ -2297,12 +2303,10 @@ class GraphqlSchemaProcessorTest {
 
   private static Stream<Arguments> withToggleSettings(String[]... settings) {
     return queriesUsingDeprecatedSchemaElements()
-        .flatMap(
-            usage ->
-                Stream.of(settings)
-                    .map(
-                        setting ->
-                            Arguments.of(usage.get()[0], setting[0], setting[1], usage.get()[1])));
+        .flatMap(usage ->
+            Stream.of(settings)
+                .map(setting ->
+                    Arguments.of(usage.get()[0], setting[0], setting[1], usage.get()[1])));
   }
 
   private static JavaFileObject createDeprecatedSchemaApiSource(

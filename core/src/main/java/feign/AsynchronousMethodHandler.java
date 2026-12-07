@@ -119,28 +119,27 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
 
     Exchange exchange = new Exchange();
     executeAndDecode(invocation, options, exchange)
-        .whenComplete(
-            (response, throwable) -> {
-              if (throwable != null) {
-                Throwable failure =
-                    RetryExecutor.finalFailure(
-                        throwable instanceof CompletionException ? throwable.getCause() : throwable,
-                        exchange);
-                if (!resultFuture.isDone() && shouldRetry(retryer, failure, resultFuture)) {
-                  if (methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
-                    methodHandlerConfiguration
-                        .getLogger()
-                        .logRetry(
-                            methodHandlerConfiguration.getMetadata().configKey(),
-                            methodHandlerConfiguration.getLogLevel());
-                  }
-
-                  resultFuture.setInner(executeAndDecode(invocation, options, retryer));
-                }
-              } else {
-                resultFuture.complete(response);
+        .whenComplete((response, throwable) -> {
+          if (throwable != null) {
+            Throwable failure =
+                RetryExecutor.finalFailure(
+                    throwable instanceof CompletionException ? throwable.getCause() : throwable,
+                    exchange);
+            if (!resultFuture.isDone() && shouldRetry(retryer, failure, resultFuture)) {
+              if (methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
+                methodHandlerConfiguration
+                    .getLogger()
+                    .logRetry(
+                        methodHandlerConfiguration.getMetadata().configKey(),
+                        methodHandlerConfiguration.getLogLevel());
               }
-            });
+
+              resultFuture.setInner(executeAndDecode(invocation, options, retryer));
+            }
+          } else {
+            resultFuture.complete(response);
+          }
+        });
 
     return resultFuture;
   }
@@ -223,32 +222,30 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
     long start = System.nanoTime();
     return client
         .execute(request, options, Optional.ofNullable(requestContext))
-        .thenApply(
-            response -> {
-              // TODO: remove in Feign 12
-              Response withRequest = ensureRequestIsSet(response, template, request);
-              exchange.response = withRequest;
-              invocation.response(withRequest);
-              return withRequest;
-            })
-        .exceptionally(
-            throwable -> {
-              CompletionException completionException =
-                  throwable instanceof CompletionException
-                      ? (CompletionException) throwable
-                      : new CompletionException(throwable);
-              if (completionException.getCause() instanceof IOException
-                  && methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
-                methodHandlerConfiguration
-                    .getLogger()
-                    .logIOException(
-                        methodHandlerConfiguration.getMetadata().configKey(),
-                        methodHandlerConfiguration.getLogLevel(),
-                        (IOException) completionException.getCause(),
-                        elapsedTime(start));
-              }
-              throw completionException;
-            })
+        .thenApply(response -> {
+          // TODO: remove in Feign 12
+          Response withRequest = ensureRequestIsSet(response, template, request);
+          exchange.response = withRequest;
+          invocation.response(withRequest);
+          return withRequest;
+        })
+        .exceptionally(throwable -> {
+          CompletionException completionException =
+              throwable instanceof CompletionException
+                  ? (CompletionException) throwable
+                  : new CompletionException(throwable);
+          if (completionException.getCause() instanceof IOException
+              && methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
+            methodHandlerConfiguration
+                .getLogger()
+                .logIOException(
+                    methodHandlerConfiguration.getMetadata().configKey(),
+                    methodHandlerConfiguration.getLogLevel(),
+                    (IOException) completionException.getCause(),
+                    elapsedTime(start));
+          }
+          throw completionException;
+        })
         .thenCompose(response -> handleResponse(response, elapsedTime(start)));
   }
 

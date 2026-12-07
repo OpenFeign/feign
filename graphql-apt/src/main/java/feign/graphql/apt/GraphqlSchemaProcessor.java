@@ -351,11 +351,10 @@ public class GraphqlSchemaProcessor extends AbstractProcessor {
     var rootTypeName =
         registry
             .schemaDefinition()
-            .flatMap(
-                sd ->
-                    sd.getOperationTypeDefinitions().stream()
-                        .filter(otd -> otd.getName().equals(operationName))
-                        .findFirst())
+            .flatMap(sd ->
+                sd.getOperationTypeDefinitions().stream()
+                    .filter(otd -> otd.getName().equals(operationName))
+                    .findFirst())
             .map(otd -> otd.getTypeName().getName())
             .orElse(fallback);
     return registry.getType(rootTypeName, ObjectTypeDefinition.class).orElse(null);

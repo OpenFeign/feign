@@ -58,7 +58,7 @@ public final class AsyncFeign<C> {
   /**
    * @deprecated use {@link #builder()} instead.
    */
-  @Deprecated()
+  @Deprecated
   public static <C> AsyncBuilder<C> asyncBuilder() {
     return builder();
   }
@@ -72,12 +72,11 @@ public final class AsyncFeign<C> {
    * servlet containers (see gh-3178).
    */
   private static ExecutorService defaultExecutorService() {
-    return Executors.newCachedThreadPool(
-        r -> {
-          final Thread result = new Thread(r);
-          result.setDaemon(true);
-          return result;
-        });
+    return Executors.newCachedThreadPool(r -> {
+      final Thread result = new Thread(r);
+      result.setDaemon(true);
+      return result;
+    });
   }
 
   /**

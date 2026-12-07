@@ -80,21 +80,16 @@ class UriTemplateRfc6570Test {
     List<TckCase> tckCases = new ArrayList<>();
     for (String suite : SUITES) {
       streamFields(readUriTemplateTestJson(suite))
-          .forEach(
-              group -> {
-                @SuppressWarnings("unchecked")
-                Map<String, Object> variables =
-                    MAPPER.convertValue(group.getValue().get("variables"), LinkedHashMap.class);
-                for (JsonNode testCase : group.getValue().get("testcases")) {
-                  tckCases.add(
-                      new TckCase(
-                          suite,
-                          group.getKey(),
-                          testCase.get(0).asText(),
-                          testCase.get(1),
-                          variables));
-                }
-              });
+          .forEach(group -> {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> variables =
+                MAPPER.convertValue(group.getValue().get("variables"), LinkedHashMap.class);
+            for (JsonNode testCase : group.getValue().get("testcases")) {
+              tckCases.add(
+                  new TckCase(
+                      suite, group.getKey(), testCase.get(0).asText(), testCase.get(1), variables));
+            }
+          });
     }
     return tckCases.stream();
   }
@@ -145,21 +140,18 @@ class UriTemplateRfc6570Test {
     readTckCases().forEach(tckCase -> suiteCaseKeys.add(tckCase.getSuiteGroupTemplateKey()));
     for (String section : Arrays.asList("orderings", "deviations")) {
       streamFields(EXPECTATIONS.get(section))
-          .forEach(
-              suite ->
-                  streamFields(suite.getValue())
-                      .forEach(
-                          group ->
-                              streamFields(group.getValue())
-                                  .forEach(
-                                      template ->
-                                          assertThat(suiteCaseKeys)
-                                              .contains(
-                                                  suite.getKey()
-                                                      + " | "
-                                                      + group.getKey()
-                                                      + " | "
-                                                      + template.getKey()))));
+          .forEach(suite ->
+              streamFields(suite.getValue())
+                  .forEach(group ->
+                      streamFields(group.getValue())
+                          .forEach(template ->
+                              assertThat(suiteCaseKeys)
+                                  .contains(
+                                      suite.getKey()
+                                          + " | "
+                                          + group.getKey()
+                                          + " | "
+                                          + template.getKey()))));
     }
   }
 
