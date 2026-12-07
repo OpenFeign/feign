@@ -78,9 +78,8 @@ class StreamDecoderTest {
     StreamInterface api =
         Feign.builder()
             .decoder(
-                StreamDecoder.create(
-                    (response, _) ->
-                        new BufferedReader(response.body().asReader(UTF_8)).lines().iterator()))
+                StreamDecoder.create((response, _) ->
+                    new BufferedReader(response.body().asReader(UTF_8)).lines().iterator()))
             .doNotCloseAfterDecode()
             .target(StreamInterface.class, server.url("/").toString());
 
@@ -98,11 +97,10 @@ class StreamDecoderTest {
     StreamInterface api =
         Feign.builder()
             .decoder(
-                StreamDecoder.create(
-                    (r, _) -> {
-                      BufferedReader bufferedReader = new BufferedReader(r.body().asReader(UTF_8));
-                      return bufferedReader.lines().iterator();
-                    }))
+                StreamDecoder.create((r, _) -> {
+                  BufferedReader bufferedReader = new BufferedReader(r.body().asReader(UTF_8));
+                  return bufferedReader.lines().iterator();
+                }))
             .doNotCloseAfterDecode()
             .target(StreamInterface.class, server.url("/").toString());
 

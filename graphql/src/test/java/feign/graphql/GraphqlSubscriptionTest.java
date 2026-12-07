@@ -454,14 +454,13 @@ class GraphqlSubscriptionTest {
     try (var stream = buildClient().onPrice("ACME")) {
       prices =
           stream
-              .peek(
-                  price -> {
-                    try {
-                      Thread.sleep(20);
-                    } catch (InterruptedException e) {
-                      Thread.currentThread().interrupt();
-                    }
-                  })
+              .peek(price -> {
+                try {
+                  Thread.sleep(20);
+                } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+                }
+              })
               .toList();
     }
 

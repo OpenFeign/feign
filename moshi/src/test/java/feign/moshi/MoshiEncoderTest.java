@@ -95,7 +95,8 @@ class MoshiEncoderTest {
                 "name": "DENOMINATOR.IO.",
                 "id": "ABCD"
               }
-            ]""");
+            ]\
+            """);
   }
 
   @Test

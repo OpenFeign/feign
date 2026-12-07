@@ -105,11 +105,10 @@ class BeanValidationMethodInterceptorTest {
 
     assertThatThrownBy(() -> api().create(bad))
         .isInstanceOf(ConstraintViolationException.class)
-        .satisfies(
-            ex -> {
-              ConstraintViolationException cve = (ConstraintViolationException) ex;
-              assertThat(cve.getConstraintViolations()).hasSize(2);
-            });
+        .satisfies(ex -> {
+          ConstraintViolationException cve = (ConstraintViolationException) ex;
+          assertThat(cve.getConstraintViolations()).hasSize(2);
+        });
     assertThat(server.getRequestCount()).isZero();
   }
 

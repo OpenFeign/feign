@@ -66,13 +66,12 @@ class OkHttpClientOptionsTest {
             .readTimeout(4, SECONDS)
             .writeTimeout(130, SECONDS)
             .followRedirects(false)
-            .addInterceptor(
-                chain -> {
-                  capturedConnectTimeout.set(chain.connectTimeoutMillis());
-                  capturedReadTimeout.set(chain.readTimeoutMillis());
-                  capturedWriteTimeout.set(chain.writeTimeoutMillis());
-                  return chain.proceed(chain.request());
-                })
+            .addInterceptor(chain -> {
+              capturedConnectTimeout.set(chain.connectTimeoutMillis());
+              capturedReadTimeout.set(chain.readTimeoutMillis());
+              capturedWriteTimeout.set(chain.writeTimeoutMillis());
+              return chain.proceed(chain.request());
+            })
             .build();
 
     Api api =
@@ -102,13 +101,12 @@ class OkHttpClientOptionsTest {
             .readTimeout(4, SECONDS)
             .writeTimeout(130, SECONDS)
             .followRedirects(true)
-            .addInterceptor(
-                chain -> {
-                  capturedConnectTimeout.set(chain.connectTimeoutMillis());
-                  capturedReadTimeout.set(chain.readTimeoutMillis());
-                  capturedWriteTimeout.set(chain.writeTimeoutMillis());
-                  return chain.proceed(chain.request());
-                })
+            .addInterceptor(chain -> {
+              capturedConnectTimeout.set(chain.connectTimeoutMillis());
+              capturedReadTimeout.set(chain.readTimeoutMillis());
+              capturedWriteTimeout.set(chain.writeTimeoutMillis());
+              return chain.proceed(chain.request());
+            })
             .build();
 
     Api api =

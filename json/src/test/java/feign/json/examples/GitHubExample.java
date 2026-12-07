@@ -37,9 +37,8 @@ public class GitHubExample {
 
     IO.println("Let's fetch and print a list of the contributors to this library.");
     JSONArray contributors = github.contributors("netflix", "feign");
-    contributors.forEach(
-        contributor -> {
-          IO.println(((JSONObject) contributor).getString("login"));
-        });
+    contributors.forEach(contributor -> {
+      IO.println(((JSONObject) contributor).getString("login"));
+    });
   }
 }

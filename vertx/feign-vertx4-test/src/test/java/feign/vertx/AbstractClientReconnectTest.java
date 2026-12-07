@@ -67,23 +67,21 @@ abstract class AbstractClientReconnectTest extends AbstractFeignVertxTest {
     @DisplayName("All requests should fail")
     void allRequestsShouldFail(VertxTestContext testContext) {
       sendRequests(10)
-          .onComplete(
-              responses ->
-                  testContext.verify(
-                      () -> {
-                        if (responses.succeeded()) {
-                          testContext.failNow(
-                              new IllegalStateException(
-                                  "Client should not get responses from unavailable server"));
-                        }
+          .onComplete(responses ->
+              testContext.verify(() -> {
+                if (responses.succeeded()) {
+                  testContext.failNow(
+                      new IllegalStateException(
+                          "Client should not get responses from unavailable server"));
+                }
 
-                        try {
-                          assertThat(responses.cause().getMessage()).startsWith("Connection ");
-                          testContext.completeNow();
-                        } catch (Throwable assertionException) {
-                          testContext.failNow(assertionException);
-                        }
-                      }));
+                try {
+                  assertThat(responses.cause().getMessage()).startsWith("Connection ");
+                  testContext.completeNow();
+                } catch (Throwable assertionException) {
+                  testContext.failNow(assertionException);
+                }
+              }));
     }
 
     @Nested

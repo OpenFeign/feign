@@ -65,11 +65,10 @@ public class BaseApiTest {
     String baseUrl = server.url("/default").toString();
 
     Feign.builder()
-        .decoder(
-            (_, type) -> {
-              assertThat(type).isEqualTo(new TypeToken<Entity<String, Long>>() {}.getType());
-              return null;
-            })
+        .decoder((_, type) -> {
+          assertThat(type).isEqualTo(new TypeToken<Entity<String, Long>>() {}.getType());
+          return null;
+        })
         .target(MyApi.class, baseUrl)
         .get("foo");
 
@@ -83,14 +82,12 @@ public class BaseApiTest {
     String baseUrl = server.url("/default").toString();
 
     Feign.builder()
-        .encoder(
-            (_, bodyType, _) ->
-                assertThat(bodyType).isEqualTo(new TypeToken<Keys<String>>() {}.getType()))
-        .decoder(
-            (_, type) -> {
-              assertThat(type).isEqualTo(new TypeToken<Entities<String, Long>>() {}.getType());
-              return null;
-            })
+        .encoder((_, bodyType, _) ->
+            assertThat(bodyType).isEqualTo(new TypeToken<Keys<String>>() {}.getType()))
+        .decoder((_, type) -> {
+          assertThat(type).isEqualTo(new TypeToken<Entities<String, Long>>() {}.getType());
+          return null;
+        })
         .target(MyApi.class, baseUrl)
         .getAll(new Keys<>());
   }

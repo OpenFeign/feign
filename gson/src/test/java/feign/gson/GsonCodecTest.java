@@ -134,7 +134,8 @@ class GsonCodecTest {
               "content": "hello",
               "type": 1,
               "toUser": "user"
-            }            """);
+            }\
+            """);
   }
 
   abstract static class Message {
@@ -298,7 +299,8 @@ class GsonCodecTest {
                 "name": "DENOMINATOR.IO.",
                 "id": "ABCD"
               }
-            ]""");
+            ]\
+            """);
   }
 
   /** Enabled via {@link feign.Feign.Builder#dismiss404()} */

@@ -184,9 +184,8 @@ class EmptyQueryValueTest {
   void customStrategyDecidesPerParameter() {
     Feign.builder()
         .client(client)
-        .emptyQueryValueStrategy(
-            (name, values) ->
-                name.equals("empty") ? KEEP.apply(name, values) : DROP.apply(name, values))
+        .emptyQueryValueStrategy((name, values) ->
+            name.equals("empty") ? KEEP.apply(name, values) : DROP.apply(name, values))
         .target(Api.class, "http://localhost")
         .queryMap(emptyEntry());
 

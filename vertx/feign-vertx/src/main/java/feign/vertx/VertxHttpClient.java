@@ -109,27 +109,26 @@ public final class VertxHttpClient {
                 })
             .orElseGet(httpClientRequest::send);
 
-    return responseFuture.compose(
-        response -> {
-          final Map<String, Collection<String>> responseHeaders =
-              StreamSupport.stream(response.headers().spliterator(), false)
-                  .collect(
-                      Collectors.groupingBy(
-                          Map.Entry::getKey,
-                          Collectors.mapping(
-                              Map.Entry::getValue, Collectors.toCollection(ArrayList::new))));
+    return responseFuture.compose(response -> {
+      final Map<String, Collection<String>> responseHeaders =
+          StreamSupport.stream(response.headers().spliterator(), false)
+              .collect(
+                  Collectors.groupingBy(
+                      Map.Entry::getKey,
+                      Collectors.mapping(
+                          Map.Entry::getValue, Collectors.toCollection(ArrayList::new))));
 
-          byte[] body = response.body() != null ? response.body().getBytes() : null;
+      byte[] body = response.body() != null ? response.body().getBytes() : null;
 
-          return Future.succeededFuture(
-              Response.builder()
-                  .status(response.statusCode())
-                  .reason(response.statusMessage())
-                  .headers(responseHeaders)
-                  .body(body)
-                  .request(request)
-                  .build());
-        });
+      return Future.succeededFuture(
+          Response.builder()
+              .status(response.statusCode())
+              .reason(response.statusMessage())
+              .headers(responseHeaders)
+              .body(body)
+              .request(request)
+              .build());
+    });
   }
 
   private HttpRequest<Buffer> makeHttpClientRequest(final Request request)

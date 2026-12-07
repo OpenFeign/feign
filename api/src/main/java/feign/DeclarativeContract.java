@@ -51,19 +51,16 @@ public abstract class DeclarativeContract extends BaseContract {
   protected final void processAnnotationOnClass(MethodMetadata data, Class<?> targetType) {
     final List<GuardedAnnotationProcessor> processors =
         Arrays.stream(targetType.getAnnotations())
-            .flatMap(
-                annotation ->
-                    classAnnotationProcessors.stream()
-                        .filter(processor -> processor.test(annotation)))
+            .flatMap(annotation ->
+                classAnnotationProcessors.stream().filter(processor -> processor.test(annotation)))
             .collect(Collectors.toList());
 
     if (!processors.isEmpty()) {
       Arrays.stream(targetType.getAnnotations())
-          .forEach(
-              annotation ->
-                  processors.stream()
-                      .filter(processor -> processor.test(annotation))
-                      .forEach(processor -> processor.process(annotation, data)));
+          .forEach(annotation ->
+              processors.stream()
+                  .filter(processor -> processor.test(annotation))
+                  .forEach(processor -> processor.process(annotation, data)));
     } else {
       if (targetType.getAnnotations().length == 0) {
         data.addWarning(
@@ -121,18 +118,15 @@ public abstract class DeclarativeContract extends BaseContract {
       MethodMetadata data, Annotation[] annotations, int paramIndex) {
     List<Annotation> matchingAnnotations =
         Arrays.stream(annotations)
-            .filter(
-                annotation ->
-                    parameterAnnotationProcessors.containsKey(annotation.annotationType()))
+            .filter(annotation ->
+                parameterAnnotationProcessors.containsKey(annotation.annotationType()))
             .collect(Collectors.toList());
 
     if (!matchingAnnotations.isEmpty()) {
-      matchingAnnotations.forEach(
-          annotation ->
-              parameterAnnotationProcessors
-                  .getOrDefault(
-                      annotation.annotationType(), ParameterAnnotationProcessor.DO_NOTHING)
-                  .process(annotation, data, paramIndex));
+      matchingAnnotations.forEach(annotation ->
+          parameterAnnotationProcessors
+              .getOrDefault(annotation.annotationType(), ParameterAnnotationProcessor.DO_NOTHING)
+              .process(annotation, data, paramIndex));
 
     } else {
       final Parameter parameter = data.method().getParameters()[paramIndex];

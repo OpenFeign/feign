@@ -79,14 +79,12 @@ class RetryPolicyTest extends AbstractFeignVertxTest {
     createIcecreamApiRetryingOn503(vertx, 3)
         .getAvailableFlavors()
         .onComplete(
-            testContext.succeeding(
-                flavors ->
-                    testContext.verify(
-                        () -> {
-                          assertThat(flavors).isNotEmpty();
-                          wireMock.verify(2, getRequestedFor(urlEqualTo("/icecream/flavors")));
-                          testContext.completeNow();
-                        })));
+            testContext.succeeding(flavors ->
+                testContext.verify(() -> {
+                  assertThat(flavors).isNotEmpty();
+                  wireMock.verify(2, getRequestedFor(urlEqualTo("/icecream/flavors")));
+                  testContext.completeNow();
+                })));
   }
 
   @Test
@@ -96,14 +94,12 @@ class RetryPolicyTest extends AbstractFeignVertxTest {
     createIcecreamApiRetryingOn503(vertx, 2)
         .getAvailableFlavors()
         .onComplete(
-            testContext.failing(
-                failure ->
-                    testContext.verify(
-                        () -> {
-                          assertThat(failure).isInstanceOf(FeignException.ServiceUnavailable.class);
-                          wireMock.verify(2, getRequestedFor(urlEqualTo("/icecream/flavors")));
-                          testContext.completeNow();
-                        })));
+            testContext.failing(failure ->
+                testContext.verify(() -> {
+                  assertThat(failure).isInstanceOf(FeignException.ServiceUnavailable.class);
+                  wireMock.verify(2, getRequestedFor(urlEqualTo("/icecream/flavors")));
+                  testContext.completeNow();
+                })));
   }
 
   @Test
@@ -119,22 +115,19 @@ class RetryPolicyTest extends AbstractFeignVertxTest {
     VertxFeign.builder()
         .vertx(vertx)
         .webClient(WebClient.create(vertx))
-        .decoder(
-            (response, type) -> {
-              throw new LinkageError("fatal");
-            })
+        .decoder((response, type) -> {
+          throw new LinkageError("fatal");
+        })
         .retryPolicy(
             context -> context.attempt() < 3 ? Optional.of(Duration.ZERO) : Optional.empty())
         .target(IcecreamServiceApi.class, wireMock.baseUrl())
         .getAvailableFlavors()
         .onComplete(
-            testContext.failing(
-                failure ->
-                    testContext.verify(
-                        () -> {
-                          assertThat(failure).isInstanceOf(LinkageError.class);
-                          wireMock.verify(1, getRequestedFor(urlEqualTo("/icecream/flavors")));
-                          testContext.completeNow();
-                        })));
+            testContext.failing(failure ->
+                testContext.verify(() -> {
+                  assertThat(failure).isInstanceOf(LinkageError.class);
+                  wireMock.verify(1, getRequestedFor(urlEqualTo("/icecream/flavors")));
+                  testContext.completeNow();
+                })));
   }
 }

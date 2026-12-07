@@ -689,11 +689,10 @@ public class Http2Client implements Client, AsyncClient {
 
   private String[] asString(Map<String, Collection<String>> headers) {
     return headers.entrySet().stream()
-        .flatMap(
-            entry ->
-                entry.getValue().stream()
-                    .map(value -> Arrays.asList(entry.getKey(), value))
-                    .flatMap(List::stream))
+        .flatMap(entry ->
+            entry.getValue().stream()
+                .map(value -> Arrays.asList(entry.getKey(), value))
+                .flatMap(List::stream))
         .toArray(String[]::new);
   }
 

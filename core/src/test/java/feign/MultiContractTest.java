@@ -351,10 +351,9 @@ class MultiContractTest {
 
   @Test
   void singleDelegateFailsLikeTheDelegate() {
-    assertThatThrownBy(
-            () ->
-                MultiContract.of(new DefaultContract())
-                    .parseAndValidateMetadata(InvalidDefaultStyleApi.class))
+    assertThatThrownBy(() ->
+            MultiContract.of(new DefaultContract())
+                .parseAndValidateMetadata(InvalidDefaultStyleApi.class))
         .isInstanceOf(IllegalStateException.class)
         .hasMessageContaining(
             "Method InvalidDefaultStyleApi#noRequestLine() not annotated with HTTP method type");

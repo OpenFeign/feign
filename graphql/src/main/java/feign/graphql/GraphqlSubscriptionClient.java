@@ -111,12 +111,11 @@ public class GraphqlSubscriptionClient implements Client {
     }
     request
         .headers()
-        .forEach(
-            (name, values) -> {
-              if (isForwardable(name)) {
-                values.forEach(value -> builder.header(name, value));
-              }
-            });
+        .forEach((name, values) -> {
+          if (isForwardable(name)) {
+            values.forEach(value -> builder.header(name, value));
+          }
+        });
 
     try {
       subscription.attach(builder.buildAsync(webSocketUri(request.url()), subscription).join());
@@ -367,13 +366,12 @@ public class GraphqlSubscriptionClient implements Client {
       sends =
           sends
               .thenCompose(ignored -> ws.sendText(json, true))
-              .handle(
-                  (ignored, error) -> {
-                    if (error != null) {
-                      publish(error);
-                    }
-                    return null;
-                  });
+              .handle((ignored, error) -> {
+                if (error != null) {
+                  publish(error);
+                }
+                return null;
+              });
     }
 
     private String toJson(ClientMessage message) {

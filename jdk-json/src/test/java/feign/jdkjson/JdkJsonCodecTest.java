@@ -200,10 +200,8 @@ class JdkJsonCodecTest {
 
   @Test
   void nonJsonValueBodyFailsToEncode() {
-    assertThatThrownBy(
-            () ->
-                github.createContributorWithObjectBody(
-                    "openfeign", "feign", Map.of("login", "velo")))
+    assertThatThrownBy(() ->
+            github.createContributorWithObjectBody("openfeign", "feign", Map.of("login", "velo")))
         .isInstanceOf(EncodeException.class)
         .hasMessageContaining("is not a type supported by this encoder");
   }

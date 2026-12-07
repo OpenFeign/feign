@@ -448,36 +448,33 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
       B clone = (B) thisB().clone();
 
       getFieldsToEnrich()
-          .forEach(
-              field -> {
-                field.setAccessible(true);
-                try {
-                  final Object originalValue = field.get(clone);
-                  if (originalValue == null) {
-                    return;
-                  }
-                  final Object enriched;
-                  if (originalValue instanceof List) {
-                    Type ownerType =
-                        ((ParameterizedType) field.getGenericType()).getActualTypeArguments()[0];
-                    enriched =
-                        ((List) originalValue)
-                            .stream()
-                                .map(
-                                    value ->
-                                        Capability.enrich(
-                                            value, (Class<?>) ownerType, capabilities))
-                                .collect(Collectors.toList());
-                  } else {
-                    enriched = Capability.enrich(originalValue, field.getType(), capabilities);
-                  }
-                  field.set(clone, enriched);
-                } catch (IllegalArgumentException | IllegalAccessException e) {
-                  throw new RuntimeException("Unable to enrich field " + field, e);
-                } finally {
-                  field.setAccessible(false);
-                }
-              });
+          .forEach(field -> {
+            field.setAccessible(true);
+            try {
+              final Object originalValue = field.get(clone);
+              if (originalValue == null) {
+                return;
+              }
+              final Object enriched;
+              if (originalValue instanceof List) {
+                Type ownerType =
+                    ((ParameterizedType) field.getGenericType()).getActualTypeArguments()[0];
+                enriched =
+                    ((List) originalValue)
+                        .stream()
+                            .map(value ->
+                                Capability.enrich(value, (Class<?>) ownerType, capabilities))
+                            .collect(Collectors.toList());
+              } else {
+                enriched = Capability.enrich(originalValue, field.getType(), capabilities);
+              }
+              field.set(clone, enriched);
+            } catch (IllegalArgumentException | IllegalAccessException e) {
+              throw new RuntimeException("Unable to enrich field " + field, e);
+            } finally {
+              field.setAccessible(false);
+            }
+          });
 
       // enrich each request interceptor, then enrich the list as a whole
       RequestInterceptor[] requestArray =
