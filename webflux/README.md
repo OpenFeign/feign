@@ -112,8 +112,10 @@ Behavior notes for the streaming client:
 
 `WebClientWebSocketClient` implements the `WebSocketClient` SPI from
 [`feign-kotlin`](../kotlin/README.md). A method annotated with `@WebSocket` returns a live,
-full-duplex `WebSocketSession`: collect its hot inbound `Flow<WebSocketMessage>` while using the
-suspending `send` method to write text or binary frames. Spring's reactive `WebSocketClient`
+full-duplex `WebSocketSession`: register a `listen(scope) { ... }` callback for inbound messages,
+then use the returned session's suspending `send` method whenever the application needs to write.
+The hot inbound `Flow<WebSocketMessage>` remains available for Reactor/Flow composition; use either
+inbound consumption style per session. Spring's reactive `WebSocketClient`
 performs the upgrade and keeps socket I/O on its reactive transport; a quiet, open connection does
 not park a calling coroutine thread. Event-loop callbacks must remain short and non-blocking.
 
@@ -148,9 +150,10 @@ val webSocketClient = WebClientWebSocketClient.builder()
   .build()
 ```
 
-A WebFlux server can compose a relay in application code: bridge its inbound publisher to
-`WebSocketSession.send`, and bridge the Feign session's `inbound` flow to the server's outbound
-publisher. Coordinate cancellation and close both sessions when either side ends. Feign provides
+A WebFlux server can compose a relay in one reactive chain in application code: bridge its inbound
+publisher to `WebSocketSession.send`, and bridge the Feign session's `inbound` flow to the server's
+outbound publisher. Use the `inbound` flow (rather than registering `listen`) for this composition.
+Coordinate cancellation and close both sessions when either side ends. Feign provides
 the outbound client session, not a server endpoint abstraction. The same Flow/Publisher composition
 can relay SSE data; SSE remains one-way while WebSocket supports both directions.
 

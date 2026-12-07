@@ -225,6 +225,24 @@ class CoroutineWebSocketTest {
     }
 
     @Test
+    fun `registered listener receives inbound messages while caller sends independently`() = runBlocking {
+        val fake = FakeSession()
+        val api = newChatApi(RecordingWebSocketClient { _, _ -> Mono.just(fake) })
+        val session = api.chat("room")
+        val received = Channel<WebSocketMessage>(capacity = 8)
+        val listening = session.listen(this) { message -> received.send(message) }
+        fake.awaitInboundSubscribers(1)
+
+        fake.tryEmit(WebSocketMessage.text("from-peer"))
+        session.send(WebSocketMessage.text("from-caller"))
+
+        assertThat(withTimeout(5_000) { received.receive() }.text()).isEqualTo("from-peer")
+        assertThat(fake.sent).containsExactly(WebSocketMessage.text("from-caller"))
+        listening.cancel()
+        fake.close(WebSocketCloseStatus.NORMAL_CLOSURE, null)
+    }
+
+    @Test
     fun `close resolves completion and terminates the session`() = runBlocking {
         val api = newChatApi(RecordingWebSocketClient { _, _ -> Mono.just(FakeSession()) })
 

@@ -59,8 +59,8 @@ example.
 ## WebSocket sessions
 
 Methods annotated with `@WebSocket` return a live, full-duplex `WebSocketSession`. The handshake
-is asynchronous, and each invocation opens one connection. Collect `inbound` to receive text or
-binary messages and call `send` to write frames in the other direction:
+is asynchronous, and each invocation opens one connection. Register a handler once with `listen`
+to process incoming messages, while the returned session remains available for independent sends:
 
 ```kotlin
 interface ChatApi {
@@ -75,21 +75,26 @@ val api = CoroutineFeign.builder<ChatApi>()
     .target(ChatApi::class.java, "https://chat.example.com")
 
 val session = api.connect("support") // suspends until the upgrade succeeds
-try {
-    coroutineScope {
-        val receiving = launch { session.inbound.collect { message -> println(message.text()) } }
-        session.send(WebSocketMessage.text("hello"))
-        session.close() // cleanly completes inbound, allowing the collector to finish
-        receiving.join()
-    }
-} finally {
+val listening = session.listen(applicationScope) { message ->
+    handleIncoming(message) // suspending handler, dispatched through applicationScope
+}
+
+// Send whenever application events require it; no inbound for-loop is needed.
+applicationScope.launch {
+    session.send(WebSocketMessage.text("hello"))
+}
+
+// On application shutdown: close gracefully, then join the listener.
+applicationScope.launch {
     session.close()
+    listening.join()
 }
 ```
 
 `WebSocketSession` also exposes `isOpen`, a terminal `completion`, and an explicit `close` with a
-status and optional reason. Its inbound flow is hot and represents this one connection; collect it
-once and promptly. Cancelling that collection closes the connection. Outbound sends are ordered
+status and optional reason. Use either `listen(scope) { ... }` or collect the hot `inbound` flow for a
+session, not both. The scope owns the listener job; cancelling it cancels inbound collection and
+closes the connection. Outbound sends are ordered
 and suspend under bounded backpressure. A transport error ends the session and is available from
 `completion` (and as an inbound flow error when applicable).
 

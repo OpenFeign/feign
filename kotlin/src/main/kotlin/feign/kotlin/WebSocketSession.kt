@@ -16,8 +16,12 @@
 package feign.kotlin
 
 import feign.Experimental
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
 
 /**
  * A full-duplex WebSocket connection opened by a [WebSocket] method.
@@ -58,6 +62,23 @@ interface WebSocketSession {
      * session closes cleanly.
      */
     val inbound: Flow<WebSocketMessage>
+
+    /**
+     * Registers a message handler that runs for each incoming message until this session ends or
+     * the returned job is cancelled. The handler runs as a coroutine in [scope] and may call
+     * suspending APIs such as [send]. Choose a dispatcher appropriate for the handler; do not run
+     * blocking work on a transport event loop. Use either this callback API or collect [inbound]
+     * for a session, not both.
+     *
+     * The supplied scope owns the handler lifetime. Cancelling the returned job cancels inbound
+     * collection and therefore closes this session in both directions.
+     */
+    fun listen(
+        scope: CoroutineScope,
+        handler: suspend (WebSocketMessage) -> Unit,
+    ): Job = scope.launch {
+        inbound.collect { message -> handler(message) }
+    }
 
     /**
      * Sends one message. Suspends while the outbound buffer is full, so a slow connection slows the

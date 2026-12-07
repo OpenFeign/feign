@@ -22,9 +22,11 @@ import feign.Experimental
  *
  * The method must be a `suspend` function returning [WebSocketSession]. With [CoroutineFeign] and a
  * [WebSocketClient], invoking it dials one WebSocket connection, suspends until the upgrade
- * handshake completed, and hands back the live session. The caller drives the exchange on the
- * session: collect [WebSocketSession.inbound] for the messages the peer sends, [WebSocketSession.send]
- * to write outgoing messages, [WebSocketSession.close] for a graceful close, and
+ * handshake completed, and hands back the live session. The caller drives the exchange through
+ * the returned session: register a handler with [WebSocketSession.listen] or collect
+ * [WebSocketSession.inbound] for peer messages, and call [WebSocketSession.send] whenever the
+ * application needs to write. The handler and sender can run independently; do not collect
+ * `inbound` as well when using `listen`. Use [WebSocketSession.close] for a graceful close, and
  * [WebSocketSession.completion] to await the terminal [WebSocketClose].
  *
  * ```kotlin
