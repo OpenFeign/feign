@@ -108,6 +108,56 @@ Behavior notes for the streaming client:
 - There is no automatic reconnection, and no `Last-Event-ID` tracking or replay. The event
   `retry` and `id` fields are exposed exactly as received.
 
+## WebSocket sessions
+
+`WebClientWebSocketClient` implements the `WebSocketClient` SPI from
+[`feign-kotlin`](../kotlin/README.md). A method annotated with `@WebSocket` returns a live,
+full-duplex `WebSocketSession`: collect its hot inbound `Flow<WebSocketMessage>` while using the
+suspending `send` method to write text or binary frames. Spring's reactive `WebSocketClient`
+performs the upgrade and keeps socket I/O on its reactive transport; a quiet, open connection does
+not park a calling coroutine thread. Event-loop callbacks must remain short and non-blocking.
+
+```kotlin
+val api = CoroutineFeign.builder<ChatApi>()
+  .client(WebClientAsyncClient<Any>())
+  .webSocketClient(
+    WebClientWebSocketClient.builder()
+      .pingInterval(Duration.ofSeconds(20)) // optional health-check ping; disabled by default
+      .maxIdleDuration(Duration.ofMinutes(2)) // optional inbound-idle close; disabled by default
+      .build())
+  .target(ChatApi::class.java, "https://chat.example.com")
+```
+
+The builder also accepts a Spring `WebSocketClient` via `delegate(...)`, and lets applications set
+the bounded inbound buffer capacity. `pingInterval` sends periodic ping frames; `maxIdleDuration`
+closes a connection after no inbound activity for the configured duration. Both policies are
+optional. Health-check pings and idle expiry use shared asynchronous scheduling, not a thread per
+connection. WebSocket `Request.Options` read timeouts do not bound a session's lifetime; configure
+the handshake connect timeout on the underlying transport.
+
+For Reactor Netty, applications can share the same `HttpClient` (and therefore its event-loop
+resources) between `WebClientAsyncClient` and the WebSocket transport:
+
+```kotlin
+val httpClient = HttpClient.create()
+val webClient = WebClient.builder()
+  .clientConnector(ReactorClientHttpConnector(httpClient))
+  .build()
+val webSocketClient = WebClientWebSocketClient.builder()
+  .delegate(ReactorNettyWebSocketClient(httpClient))
+  .build()
+```
+
+A WebFlux server can compose a relay in application code: bridge its inbound publisher to
+`WebSocketSession.send`, and bridge the Feign session's `inbound` flow to the server's outbound
+publisher. Coordinate cancellation and close both sessions when either side ends. Feign provides
+the outbound client session, not a server endpoint abstraction. The same Flow/Publisher composition
+can relay SSE data; SSE remains one-way while WebSocket supports both directions.
+
+`@Sse` and `@WebSocket` are mutually exclusive on an individual method, but separate methods in
+one Feign interface may use both clients. See the [`feign-kotlin` API guide](../kotlin/README.md#websocket-sessions)
+for the session lifecycle and signature requirements.
+
 ## Spring configuration
 
 A Spring-managed `WebClient.Builder` can be passed to the adapter so its connector, filters,

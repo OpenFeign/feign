@@ -56,6 +56,52 @@ decoding happens on the thread that completes the future rather than on a
 dedicated pool thread. See `NonBlockingCoroutineFeignTest` for a runnable
 example.
 
+## WebSocket sessions
+
+Methods annotated with `@WebSocket` return a live, full-duplex `WebSocketSession`. The handshake
+is asynchronous, and each invocation opens one connection. Collect `inbound` to receive text or
+binary messages and call `send` to write frames in the other direction:
+
+```kotlin
+interface ChatApi {
+    @RequestLine("GET /ws/chat/{room}")
+    @WebSocket
+    suspend fun connect(@Param("room") room: String): WebSocketSession
+}
+
+val api = CoroutineFeign.builder<ChatApi>()
+    .client(WebClientAsyncClient<Any>()) // ordinary buffered HTTP methods
+    .webSocketClient(WebClientWebSocketClient())
+    .target(ChatApi::class.java, "https://chat.example.com")
+
+val session = api.connect("support") // suspends until the upgrade succeeds
+try {
+    coroutineScope {
+        val receiving = launch { session.inbound.collect { message -> println(message.text()) } }
+        session.send(WebSocketMessage.text("hello"))
+        session.close() // cleanly completes inbound, allowing the collector to finish
+        receiving.join()
+    }
+} finally {
+    session.close()
+}
+```
+
+`WebSocketSession` also exposes `isOpen`, a terminal `completion`, and an explicit `close` with a
+status and optional reason. Its inbound flow is hot and represents this one connection; collect it
+once and promptly. Cancelling that collection closes the connection. Outbound sends are ordered
+and suspend under bounded backpressure. A transport error ends the session and is available from
+`completion` (and as an inbound flow error when applicable).
+
+`@Sse` and `@WebSocket` select different streaming protocols and cannot be applied to the same
+method. An interface may declare both kinds of methods; each needs its corresponding client
+registered (`sseClient` and `webSocketClient`). Unannotated methods keep the normal buffered
+coroutine behavior. `WebSocket` methods must be `suspend` and return `WebSocketSession`.
+
+The `WebSocketClient` SPI receives the fully resolved Feign `Request`, including encoded body,
+headers, target and request interceptors. `feign-webflux` supplies `WebClientWebSocketClient`;
+see its [WebFlux usage and transport settings](../webflux/README.md#websocket-sessions).
+
 ## Server-Sent Events (SSE) streaming
 
 Methods with the `@Sse` annotation return a `Flow<SseEvent>`. They run as live streams: events
