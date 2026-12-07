@@ -225,20 +225,30 @@ class CoroutineWebSocketTest {
     }
 
     @Test
-    fun `registered listener receives inbound messages while caller sends independently`() = runBlocking {
+    fun `listeners fan out concurrently while caller sends independently`() = runBlocking {
         val fake = FakeSession()
         val api = newChatApi(RecordingWebSocketClient { _, _ -> Mono.just(fake) })
         val session = api.chat("room")
-        val received = Channel<WebSocketMessage>(capacity = 8)
-        val listening = session.listen(this) { message -> received.send(message) }
+        val firstReceived = Channel<WebSocketMessage>(capacity = 8)
+        val secondReceived = Channel<WebSocketMessage>(capacity = 8)
+        val first = session.listen(this) { message -> firstReceived.send(message) }
+        val second = session.listen(this) { message -> secondReceived.send(message) }
         fake.awaitInboundSubscribers(1)
 
         fake.tryEmit(WebSocketMessage.text("from-peer"))
         session.send(WebSocketMessage.text("from-caller"))
 
-        assertThat(withTimeout(5_000) { received.receive() }.text()).isEqualTo("from-peer")
+        assertThat(withTimeout(5_000) { firstReceived.receive() }.text()).isEqualTo("from-peer")
+        assertThat(withTimeout(5_000) { secondReceived.receive() }.text()).isEqualTo("from-peer")
         assertThat(fake.sent).containsExactly(WebSocketMessage.text("from-caller"))
-        listening.cancel()
+        assertThat(session.listenerCount).isEqualTo(2)
+        assertThat(session.toString()).contains("listeners=2")
+
+        first.cancel()
+        awaitUntil("first listener removed") { session.listenerCount == 1 }
+        fake.tryEmit(WebSocketMessage.text("second-only"))
+        assertThat(withTimeout(5_000) { secondReceived.receive() }.text()).isEqualTo("second-only")
+        second.cancel()
         fake.close(WebSocketCloseStatus.NORMAL_CLOSURE, null)
     }
 
@@ -256,15 +266,58 @@ class CoroutineWebSocketTest {
     }
 
     @Test
-    fun `each invocation dials a new session`() = runBlocking {
+    fun `repeated invocation reuses the open connection for the same target and request`(): Unit = runBlocking {
         val client = RecordingWebSocketClient { _, _ -> Mono.just(FakeSession()) }
         val api = newChatApi(client)
 
         val first = api.chat("room")
         val second = api.chat("room")
 
+        assertThat(client.dialCount.get()).isEqualTo(1)
+        assertThat(first).isSameAs(second)
+    }
+
+    @Test
+    fun `registry closes shared sessions and prevents reconnect after shutdown`(): Unit = runBlocking {
+        val registry = WebSocketSessionRegistry()
+        val fakes = CopyOnWriteArrayList<FakeSession>()
+        val client =
+            RecordingWebSocketClient { _, _ ->
+                Mono.just(FakeSession().also(fakes::add))
+            }
+        val api =
+            newChatBuilder(client)
+                .webSocketSessionRegistry(registry)
+                .target(ChatApi::class.java, "http://localhost:1234")
+
+        val session = api.chat("room")
+        val copy = session.copy()
+        assertThat(registry.size).isEqualTo(2)
+
+        registry.closeAll()
+
+        assertThat(session.isOpen).isFalse()
+        assertThat(copy.isOpen).isFalse()
+        assertThat(registry.size).isZero()
+        assertThatThrownBy { runBlocking { api.chat("room") } }
+            .hasRootCauseInstanceOf(IllegalStateException::class.java)
+            .hasRootCauseMessage("WebSocketSessionRegistry is closed")
+    }
+
+    @Test
+    fun `copy opens an independent connection and closed shared sessions reconnect`(): Unit = runBlocking {
+        val client = RecordingWebSocketClient { _, _ -> Mono.just(FakeSession()) }
+        val api = newChatApi(client)
+
+        val first = api.chat("room")
+        val copy = first.copy()
         assertThat(client.dialCount.get()).isEqualTo(2)
-        assertThat(first).isNotSameAs(second)
+        assertThat(copy).isNotSameAs(first)
+
+        first.close(WebSocketCloseStatus.NORMAL_CLOSURE, null)
+        val reconnected = api.chat("room")
+        assertThat(client.dialCount.get()).isEqualTo(3)
+        assertThat(reconnected).isNotSameAs(first)
     }
 
     @Test

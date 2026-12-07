@@ -64,20 +64,39 @@ interface WebSocketSession {
     val inbound: Flow<WebSocketMessage>
 
     /**
-     * Registers a message handler that runs for each incoming message until this session ends or
-     * the returned job is cancelled. The handler runs as a coroutine in [scope] and may call
-     * suspending APIs such as [send]. Choose a dispatcher appropriate for the handler; do not run
-     * blocking work on a transport event loop. Use either this callback API or collect [inbound]
-     * for a session, not both.
+     * Registers an independent message handler and returns immediately. Each registered handler
+     * receives every inbound message in arrival order; handlers execute concurrently with one
+     * another in their supplied scopes. A bounded queue preserves backpressure: a slow handler can
+     * slow delivery to the other handlers rather than causing unbounded buffering or dropped
+     * messages. Cancelling the returned job unregisters only that handler; it does not close the
+     * shared session.
      *
-     * The supplied scope owns the handler lifetime. Cancelling the returned job cancels inbound
-     * collection and therefore closes this session in both directions.
+     * The supplied scope owns the handler lifetime. Choose a dispatcher appropriate for the
+     * handler and do not run blocking work on a transport event loop. Use either this callback API
+     * or collect [inbound] for a session, not both.
      */
     fun listen(
         scope: CoroutineScope,
+        bufferCapacity: Int = DEFAULT_LISTENER_BUFFER_CAPACITY,
         handler: suspend (WebSocketMessage) -> Unit,
     ): Job = scope.launch {
         inbound.collect { message -> handler(message) }
+    }
+
+    /** Number of currently registered callback handlers (not Flow collectors). */
+    val listenerCount: Int
+        get() = 0
+
+    /**
+     * Opens an independent connection using this session's resolved endpoint and handshake
+     * configuration. The new session does not share this session's inbound stream or listeners.
+     */
+    suspend fun copy(): WebSocketSession =
+        throw UnsupportedOperationException("This WebSocketSession does not support copy")
+
+    companion object {
+        /** Default bounded queue size per callback listener. */
+        const val DEFAULT_LISTENER_BUFFER_CAPACITY: Int = 64
     }
 
     /**

@@ -125,6 +125,7 @@ public class CoroutineFeign<C> {
     private MethodInfoResolver methodInfoResolver = KotlinMethodInfo::createInstance;
     private SseClient sseClient;
     private WebSocketClient webSocketClient;
+    private WebSocketSessionRegistry webSocketSessionRegistry = new WebSocketSessionRegistry();
 
     @Deprecated
     public CoroutineBuilder<C> defaultContextSupplier(Supplier<C> supplier) {
@@ -169,6 +170,19 @@ public class CoroutineFeign<C> {
     public CoroutineBuilder<C> webSocketClient(WebSocketClient webSocketClient) {
       this.webSocketClient =
           Objects.requireNonNull(webSocketClient, "webSocketClient must not be null");
+      return this;
+    }
+
+    /**
+     * Sets the lifecycle owner for reusable {@link WebSocketSession}s. Close the registry during
+     * application shutdown to gracefully close sessions and cancel pending handshakes.
+     */
+    @Experimental
+    public CoroutineBuilder<C> webSocketSessionRegistry(
+        WebSocketSessionRegistry webSocketSessionRegistry) {
+      this.webSocketSessionRegistry =
+          Objects.requireNonNull(
+              webSocketSessionRegistry, "webSocketSessionRegistry must not be null");
       return this;
     }
 
@@ -246,7 +260,11 @@ public class CoroutineFeign<C> {
       if (webSocketClient != null) {
         asyncBuilder.methodInterceptor(
             new WebSocketMethodInterceptor(
-                webSocketClient, options, errorDecoder, requestInterceptors));
+                webSocketClient,
+                options,
+                errorDecoder,
+                requestInterceptors,
+                webSocketSessionRegistry));
       }
       AsyncFeign<C> asyncFeign = (AsyncFeign<C>) asyncBuilder.build();
       return new CoroutineFeign<>(asyncFeign);

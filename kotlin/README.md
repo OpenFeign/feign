@@ -58,45 +58,57 @@ example.
 
 ## WebSocket sessions
 
-Methods annotated with `@WebSocket` return a live, full-duplex `WebSocketSession`. The handshake
-is asynchronous, and each invocation opens one connection. Register a handler once with `listen`
-to process incoming messages, while the returned session remains available for independent sends:
+Methods annotated with `@WebSocket` return a live, full-duplex `WebSocketSession`. A `CoroutineFeign`
+proxy reuses the in-flight/open session for the same target, method, URL and handshake headers;
+repeated calls through the same injected proxy therefore do not redial while that session is open.
+`session.copy()` explicitly opens an independent connection with the same resolved handshake
+configuration. A closed or failed shared session is removed and the next API call reconnects.
+
+Register one or more callbacks once; each receives every incoming message in order, independently
+of sends initiated elsewhere. The callback jobs run in the supplied scope, and cancelling one
+unregisters only that callback. Per-listener queues are bounded (default 64); a slow callback
+backpressures fan-out instead of causing unbounded memory growth or silently dropping frames.
+`listenerCount` and `toString()` expose how many callbacks are currently registered. Use either
+`listen(scope) { ... }` or collect `inbound` for a session, not both.
 
 ```kotlin
-interface ChatApi {
-    @RequestLine("GET /ws/chat/{room}")
+interface LiveApi {
+    @RequestLine("GET /live")
     @WebSocket
-    suspend fun connect(@Param("room") room: String): WebSocketSession
+    suspend fun connect(): WebSocketSession
 }
 
-val api = CoroutineFeign.builder<ChatApi>()
-    .client(WebClientAsyncClient<Any>()) // ordinary buffered HTTP methods
-    .webSocketClient(WebClientWebSocketClient())
-    .target(ChatApi::class.java, "https://chat.example.com")
+// A singleton Spring bean can hold this Feign proxy; endpoint comes from application config.
+val api = CoroutineFeign.builder<LiveApi>()
+    .webSocketClient(WebClientWebSocketClient(webSocketClient))
+    .webSocketSessionRegistry(sessionRegistry)
+    .target(LiveApi::class.java, properties.baseUrl)
 
-val session = api.connect("support") // suspends until the upgrade succeeds
-val listening = session.listen(applicationScope) { message ->
-    handleIncoming(message) // suspending handler, dispatched through applicationScope
-}
+val session = api.connect() // suspends through the handshake; repeated calls reuse this session
+val listening = session.listen(applicationScope) { message -> handleIncoming(message) }
 
-// Send whenever application events require it; no inbound for-loop is needed.
-applicationScope.launch {
-    session.send(WebSocketMessage.text("hello"))
-}
+// Send independently from any application-owned coroutine.
+applicationScope.launch { session.send(WebSocketMessage.text("hello")) }
 
-// On application shutdown: close gracefully, then join the listener.
-applicationScope.launch {
-    session.close()
-    listening.join()
-}
+// When explicitly creating another simultaneous connection:
+val anotherSession = session.copy()
 ```
 
+For Spring, inject Spring's reactive `WebSocketClient` (not `WebClient`, which is HTTP-only),
+declare the Feign proxy once as a singleton `@Bean`, and read the target URL from `application.yml`;
+callers inject that API rather than invoking `target(...)`. The registry can also
+be a Spring bean with `destroyMethod = "close"` so shutdown closes active sessions and cancels
+pending handshakes. Spring Cloud's `@FeignClient` is not part of OpenFeign's `CoroutineFeign` API;
+this module currently uses a normal Kotlin interface plus a Spring configuration bean.
+
+The WebSocket transport is event-driven: while idle, no caller/coroutine thread is parked waiting
+for a frame. Reactor Netty's shared event loop handles I/O readiness and short callbacks. Handlers
+run in the dispatcher of the scope supplied to `listen`, so use an application dispatcher for
+CPU/blocking work and keep event-loop callbacks short.
+
 `WebSocketSession` also exposes `isOpen`, a terminal `completion`, and an explicit `close` with a
-status and optional reason. Use either `listen(scope) { ... }` or collect the hot `inbound` flow for a
-session, not both. The scope owns the listener job; cancelling it cancels inbound collection and
-closes the connection. Outbound sends are ordered
-and suspend under bounded backpressure. A transport error ends the session and is available from
-`completion` (and as an inbound flow error when applicable).
+status and optional reason. Outbound sends are ordered and suspend under bounded backpressure. A
+transport error ends the session and is available from `completion`.
 
 `@Sse` and `@WebSocket` select different streaming protocols and cannot be applied to the same
 method. An interface may declare both kinds of methods; each needs its corresponding client

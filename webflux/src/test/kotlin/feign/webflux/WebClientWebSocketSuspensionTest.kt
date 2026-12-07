@@ -67,12 +67,13 @@ class WebClientWebSocketSuspensionTest {
                     .webSocketClient(WebClientWebSocketClient())
                     .target(Idles::class.java, server.baseUrl)
 
-            // hold 20 sessions open; each dial suspends the caller only until the handshake
-            val sessions =
-                List(20) {
-                    async(callerDispatcher) { api.hold() }
+            // The API call creates the shared session; copy() opts into 19 independent dials.
+            val shared = withTimeout(20_000) { async(callerDispatcher) { api.hold() }.await() }
+            val copies =
+                withTimeout(20_000) {
+                    List(19) { async(callerDispatcher) { shared.copy() } }.awaitAll()
                 }
-            val held = withTimeout(20_000) { sessions.awaitAll() }
+            val held = listOf(shared) + copies
             repeat(20) { connections.add(server.awaitConnection(5_000)) } // 20 live connections
             assertThat(held.all { it.isOpen }).isTrue()
 
@@ -113,8 +114,12 @@ class WebClientWebSocketSuspensionTest {
                     .webSocketClient(WebClientWebSocketClient())
                     .target(Idles::class.java, server.baseUrl)
 
-            val sessions = List(8) { async(callerDispatcher) { api.hold() } }
-            val held = withTimeout(20_000) { sessions.awaitAll() }
+            val shared = withTimeout(20_000) { async(callerDispatcher) { api.hold() }.await() }
+            val copies =
+                withTimeout(20_000) {
+                    List(7) { async(callerDispatcher) { shared.copy() } }.awaitAll()
+                }
+            val held = listOf(shared) + copies
             assertThat(held.all { it.isOpen }).isTrue()
 
             // closing all sessions runs on the constrained dispatcher without starving it: the
