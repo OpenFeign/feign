@@ -94,19 +94,17 @@ class RetryingTest extends AbstractFeignVertxTest {
     Future<Collection<Flavor>> flavorsFuture = client.getAvailableFlavors();
 
     /* Then */
-    flavorsFuture.onComplete(
-        res ->
-            testContext.verify(
-                () -> {
-                  if (res.succeeded()) {
-                    assertThat(res.result())
-                        .hasSameSizeAs(Flavor.values())
-                        .containsAll(Arrays.asList(Flavor.values()));
-                    testContext.completeNow();
-                  } else {
-                    testContext.failNow(res.cause());
-                  }
-                }));
+    flavorsFuture.onComplete(res ->
+        testContext.verify(() -> {
+          if (res.succeeded()) {
+            assertThat(res.result())
+                .hasSameSizeAs(Flavor.values())
+                .containsAll(Arrays.asList(Flavor.values()));
+            testContext.completeNow();
+          } else {
+            testContext.failNow(res.cause());
+          }
+        }));
   }
 
   @Test
@@ -123,19 +121,17 @@ class RetryingTest extends AbstractFeignVertxTest {
     Future<Collection<Flavor>> flavorsFuture = client.getAvailableFlavors();
 
     /* Then */
-    flavorsFuture.onComplete(
-        res ->
-            testContext.verify(
-                () -> {
-                  if (res.failed()) {
-                    assertThat(res.cause())
-                        .isInstanceOf(RetryableException.class)
-                        .hasMessageContaining("503 Service Unavailable");
-                    testContext.completeNow();
-                  } else {
-                    testContext.failNow(
-                        new IllegalStateException("RetryableException excepted but not occurred"));
-                  }
-                }));
+    flavorsFuture.onComplete(res ->
+        testContext.verify(() -> {
+          if (res.failed()) {
+            assertThat(res.cause())
+                .isInstanceOf(RetryableException.class)
+                .hasMessageContaining("503 Service Unavailable");
+            testContext.completeNow();
+          } else {
+            testContext.failNow(
+                new IllegalStateException("RetryableException excepted but not occurred"));
+          }
+        }));
   }
 }

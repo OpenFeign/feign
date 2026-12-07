@@ -44,12 +44,11 @@ public class CoroutineFeign {
   private static class LazyInitializedExecutorService {
 
     private static final ExecutorService instance =
-        Executors.newCachedThreadPool(
-            r -> {
-              final Thread result = new Thread(r);
-              result.setDaemon(true);
-              return result;
-            });
+        Executors.newCachedThreadPool(r -> {
+          final Thread result = new Thread(r);
+          result.setDaemon(true);
+          return result;
+        });
   }
 
   private static class CoroutineFeignInvocationHandler<T> implements InvocationHandler {

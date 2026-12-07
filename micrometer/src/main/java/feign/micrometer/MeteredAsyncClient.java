@@ -52,23 +52,22 @@ public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient
     final Timer.Sample sample = Timer.start(meterRegistry);
     return client
         .executeAsync(request, options)
-        .whenComplete(
-            (response, th) -> {
-              Timer timer;
-              if (th == null) {
-                countResponseCode(request, response, options, response.status(), null);
-                timer = createTimer(request, response, options, null);
-              } else if (th instanceof FeignException) {
-                FeignException e = (FeignException) th;
-                timer = createTimer(request, response, options, e);
-                countResponseCode(request, response, options, e.status(), e);
-              } else if (th instanceof Exception) {
-                Exception e = (Exception) th;
-                timer = createTimer(request, response, options, e);
-              } else {
-                timer = createTimer(request, response, options, null);
-              }
-              sample.stop(timer);
-            });
+        .whenComplete((response, th) -> {
+          Timer timer;
+          if (th == null) {
+            countResponseCode(request, response, options, response.status(), null);
+            timer = createTimer(request, response, options, null);
+          } else if (th instanceof FeignException) {
+            FeignException e = (FeignException) th;
+            timer = createTimer(request, response, options, e);
+            countResponseCode(request, response, options, e.status(), e);
+          } else if (th instanceof Exception) {
+            Exception e = (Exception) th;
+            timer = createTimer(request, response, options, e);
+          } else {
+            timer = createTimer(request, response, options, null);
+          }
+          sample.stop(timer);
+        });
   }
 }

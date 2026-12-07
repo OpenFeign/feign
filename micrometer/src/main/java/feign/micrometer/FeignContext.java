@@ -39,9 +39,8 @@ public class FeignContext extends RequestReplySenderContext<Request, Response> {
    * header; send {@link #getCarrier()} rather than the original request.
    */
   private FeignContext(Request request, AtomicReference<FeignContext> self) {
-    super(
-        (carrier, key, value) ->
-            self.get().setCarrier(self.get().getCarrier().withHeader(key, List.of(value))));
+    super((carrier, key, value) ->
+        self.get().setCarrier(self.get().getCarrier().withHeader(key, List.of(value))));
     self.set(this);
     setCarrier(request);
   }

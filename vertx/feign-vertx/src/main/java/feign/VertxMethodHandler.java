@@ -96,9 +96,8 @@ final class VertxMethodHandler implements MethodHandler {
   public Future<?> invoke(final Object[] argv) throws Throwable {
     final RequestTemplate template = buildTemplateFromArgs.create(argv);
     return Future.fromCompletionStage(
-        retryExecutor.executeAsync(
-            exchange ->
-                executeAndDecode(template, exchange).toCompletionStage().toCompletableFuture()),
+        retryExecutor.executeAsync(exchange ->
+            executeAndDecode(template, exchange).toCompletionStage().toCompletableFuture()),
         vertx.getOrCreateContext());
   }
 

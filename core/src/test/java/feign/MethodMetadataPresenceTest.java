@@ -40,12 +40,11 @@ public class MethodMetadataPresenceTest {
     final String url = "http://localhost:" + server.getPort();
     final TestInterface api =
         Feign.builder()
-            .client(
-                (request, options) -> {
-                  assertThat(request.methodMetadata()).isNotNull();
-                  assertThat(request.feignTarget()).isNotNull();
-                  return new DefaultClient(null, null).execute(request, options);
-                })
+            .client((request, options) -> {
+              assertThat(request.methodMetadata()).isNotNull();
+              assertThat(request.feignTarget()).isNotNull();
+              return new DefaultClient(null, null).execute(request, options);
+            })
             .target(TestInterface.class, url);
 
     final Response response = api.codecPost("request data");
@@ -61,13 +60,12 @@ public class MethodMetadataPresenceTest {
     final String url = "http://localhost:" + server.getPort();
     final TestInterface api =
         Feign.builder()
-            .encoder(
-                (object, bodyType, template) -> {
-                  assertThat(template).isNotNull();
-                  assertThat(template.methodMetadata()).isNotNull();
-                  assertThat(template.feignTarget()).isNotNull();
-                  new DefaultEncoder().encode(object, bodyType, template);
-                })
+            .encoder((object, bodyType, template) -> {
+              assertThat(template).isNotNull();
+              assertThat(template.methodMetadata()).isNotNull();
+              assertThat(template.feignTarget()).isNotNull();
+              new DefaultEncoder().encode(object, bodyType, template);
+            })
             .target(TestInterface.class, url);
 
     final Response response = api.codecPost("request data");
@@ -83,13 +81,12 @@ public class MethodMetadataPresenceTest {
     final String url = "http://localhost:" + server.getPort();
     final TestInterface api =
         Feign.builder()
-            .decoder(
-                (response, type) -> {
-                  final Request request = response.request();
-                  assertThat(request.methodMetadata()).isNotNull();
-                  assertThat(request.feignTarget()).isNotNull();
-                  return new DefaultDecoder().decode(response, type);
-                })
+            .decoder((response, type) -> {
+              final Request request = response.request();
+              assertThat(request.methodMetadata()).isNotNull();
+              assertThat(request.feignTarget()).isNotNull();
+              return new DefaultDecoder().decode(response, type);
+            })
             .target(TestInterface.class, url);
 
     final Response response = api.codecPost("request data");

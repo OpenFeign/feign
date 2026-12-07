@@ -79,10 +79,9 @@ class JAXBCodecTest {
     RequestTemplate template = new RequestTemplate();
     Throwable exception =
         assertThatExceptionOfType(UnsupportedOperationException.class)
-            .isThrownBy(
-                () ->
-                    new JAXBEncoder(new JAXBContextFactory.Builder().build())
-                        .encode(Collections.emptyMap(), parameterized, template))
+            .isThrownBy(() ->
+                new JAXBEncoder(new JAXBContextFactory.Builder().build())
+                    .encode(Collections.emptyMap(), parameterized, template))
             .actual();
     assertThat(exception.getMessage())
         .contains(
@@ -280,10 +279,9 @@ xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">\
 
     Throwable exception =
         assertThatExceptionOfType(feign.codec.DecodeException.class)
-            .isThrownBy(
-                () ->
-                    new JAXBDecoder(new JAXBContextFactory.Builder().build())
-                        .decode(response, parameterized))
+            .isThrownBy(() ->
+                new JAXBDecoder(new JAXBContextFactory.Builder().build())
+                    .decode(response, parameterized))
             .actual();
     assertThat(exception.getMessage())
         .contains(

@@ -146,28 +146,27 @@ final class RetryExecutor {
     private void retryOrCompleteWhenAttemptEnds(
         int attemptNumber, Exchange exchange, CompletableFuture<Object> inFlightAttempt) {
       retriedFuture.forwardCancellationTo(inFlightAttempt);
-      inFlightAttempt.whenComplete(
-          (value, error) -> {
-            if (error == null) {
-              retriedFuture.complete(value);
-              return;
-            }
-            try {
-              Throwable failure = stripCompletionWrappers(error);
-              Optional<Duration> delay =
-                  retriedFuture.isDone()
-                      ? Optional.empty()
-                      : findRetryDelay(attemptNumber, startNanos, exchange, failure);
-              if (delay.isEmpty()) {
-                retriedFuture.completeExceptionally(finalFailure(failure, exchange));
-                return;
-              }
-              closeResponseAndNotifyRetry(exchange);
-              scheduler.accept(delay.get(), () -> runAttempt(attemptNumber + 1));
-            } catch (Throwable unexpected) {
-              retriedFuture.completeExceptionally(unexpected);
-            }
-          });
+      inFlightAttempt.whenComplete((value, error) -> {
+        if (error == null) {
+          retriedFuture.complete(value);
+          return;
+        }
+        try {
+          Throwable failure = stripCompletionWrappers(error);
+          Optional<Duration> delay =
+              retriedFuture.isDone()
+                  ? Optional.empty()
+                  : findRetryDelay(attemptNumber, startNanos, exchange, failure);
+          if (delay.isEmpty()) {
+            retriedFuture.completeExceptionally(finalFailure(failure, exchange));
+            return;
+          }
+          closeResponseAndNotifyRetry(exchange);
+          scheduler.accept(delay.get(), () -> runAttempt(attemptNumber + 1));
+        } catch (Throwable unexpected) {
+          retriedFuture.completeExceptionally(unexpected);
+        }
+      });
     }
   }
 

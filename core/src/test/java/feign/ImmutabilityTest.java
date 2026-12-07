@@ -60,11 +60,10 @@ class ImmutabilityTest {
 
     assertThat(sent)
         .singleElement()
-        .satisfies(
-            request -> {
-              assertThat(request.headers()).containsKey("X-First");
-              assertThat(request.headers()).doesNotContainKey("X-Second");
-            });
+        .satisfies(request -> {
+          assertThat(request.headers()).containsKey("X-First");
+          assertThat(request.headers()).doesNotContainKey("X-Second");
+        });
   }
 
   @Test
@@ -72,11 +71,10 @@ class ImmutabilityTest {
     AtomicReference<MethodMetadata> metadata = new AtomicReference<>();
     Api api =
         Feign.builder()
-            .client(
-                (request, options) -> {
-                  metadata.set(request.methodMetadata());
-                  return recordingClient.execute(request, options);
-                })
+            .client((request, options) -> {
+              metadata.set(request.methodMetadata());
+              return recordingClient.execute(request, options);
+            })
             .target(Api.class, "http://localhost");
 
     api.post("feign");

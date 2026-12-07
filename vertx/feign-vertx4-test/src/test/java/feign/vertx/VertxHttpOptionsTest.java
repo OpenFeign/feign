@@ -99,18 +99,17 @@ class VertxHttpOptionsTest extends AbstractFeignVertxTest {
   private void testClient(IcecreamServiceApi client, VertxTestContext testContext) {
     client
         .getAvailableFlavors()
-        .onComplete(
-            res -> {
-              if (res.succeeded()) {
-                Collection<Flavor> flavors = res.result();
+        .onComplete(res -> {
+          if (res.succeeded()) {
+            Collection<Flavor> flavors = res.result();
 
-                assertThat(flavors)
-                    .hasSameSizeAs(Flavor.values())
-                    .containsAll(Arrays.asList(Flavor.values()));
-                testContext.completeNow();
-              } else {
-                testContext.failNow(res.cause());
-              }
-            });
+            assertThat(flavors)
+                .hasSameSizeAs(Flavor.values())
+                .containsAll(Arrays.asList(Flavor.values()));
+            testContext.completeNow();
+          } else {
+            testContext.failNow(res.cause());
+          }
+        });
   }
 }

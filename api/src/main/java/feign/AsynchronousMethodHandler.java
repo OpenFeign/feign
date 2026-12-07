@@ -95,31 +95,29 @@ final class AsynchronousMethodHandler implements MethodHandler {
     long start = System.nanoTime();
     return client
         .executeAsync(request, options)
-        .thenApply(
-            response -> {
-              // TODO: remove in Feign 12
-              Response withRequest = ensureRequestIsSet(response, request);
-              exchange.response = withRequest;
-              invocation.response(withRequest);
-              return withRequest;
-            })
-        .exceptionally(
-            throwable -> {
-              CompletionException completionException =
-                  throwable instanceof CompletionException
-                      ? (CompletionException) throwable
-                      : new CompletionException(throwable);
-              if (completionException.getCause() instanceof IOException) {
-                IOException ioException = (IOException) completionException.getCause();
-                methodHandlerConfiguration
-                    .getExchangeListener()
-                    .onIOException(
-                        methodHandlerConfiguration.getMetadata().configKey(),
-                        ioException,
-                        elapsedTime(start));
-              }
-              throw completionException;
-            })
+        .thenApply(response -> {
+          // TODO: remove in Feign 12
+          Response withRequest = ensureRequestIsSet(response, request);
+          exchange.response = withRequest;
+          invocation.response(withRequest);
+          return withRequest;
+        })
+        .exceptionally(throwable -> {
+          CompletionException completionException =
+              throwable instanceof CompletionException
+                  ? (CompletionException) throwable
+                  : new CompletionException(throwable);
+          if (completionException.getCause() instanceof IOException) {
+            IOException ioException = (IOException) completionException.getCause();
+            methodHandlerConfiguration
+                .getExchangeListener()
+                .onIOException(
+                    methodHandlerConfiguration.getMetadata().configKey(),
+                    ioException,
+                    elapsedTime(start));
+          }
+          throw completionException;
+        })
         .thenCompose(response -> handleResponse(response, elapsedTime(start)));
   }
 

@@ -87,12 +87,11 @@ public class Http2Client implements Client, AsyncClient {
    * request.
    */
   private static final Executor DEFAULT_EXECUTOR =
-      Executors.newCachedThreadPool(
-          runnable -> {
-            Thread thread = new Thread(runnable, "feign-http2-body-writer");
-            thread.setDaemon(true);
-            return thread;
-          });
+      Executors.newCachedThreadPool(runnable -> {
+        Thread thread = new Thread(runnable, "feign-http2-body-writer");
+        thread.setDaemon(true);
+        return thread;
+      });
 
   private final HttpClient client;
 
@@ -619,24 +618,22 @@ public class Http2Client implements Client, AsyncClient {
 
   private BodyPublisher createBodyPublisher(Request.Body body) {
     BodyPublisher publisher =
-        BodyPublishers.ofInputStream(
-            () -> {
-              PropagatingPipedInputStream inputStream = new PropagatingPipedInputStream();
-              try {
-                PipedOutputStream outputStream = new PipedOutputStream(inputStream);
-                executor.execute(
-                    () -> {
-                      try (outputStream) {
-                        body.writeTo(outputStream);
-                      } catch (IOException e) {
-                        inputStream.setException(e);
-                      }
-                    });
-                return inputStream;
+        BodyPublishers.ofInputStream(() -> {
+          PropagatingPipedInputStream inputStream = new PropagatingPipedInputStream();
+          try {
+            PipedOutputStream outputStream = new PipedOutputStream(inputStream);
+            executor.execute(() -> {
+              try (outputStream) {
+                body.writeTo(outputStream);
               } catch (IOException e) {
-                throw new UncheckedIOException(e);
+                inputStream.setException(e);
               }
             });
+            return inputStream;
+          } catch (IOException e) {
+            throw new UncheckedIOException(e);
+          }
+        });
     return body.contentLength() > 0
         ? BodyPublishers.fromPublisher(publisher, body.contentLength())
         : publisher;

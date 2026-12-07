@@ -127,14 +127,13 @@ public class RequestKey {
         request
             .body()
             .filter(Request.Body::isRepeatable)
-            .map(
-                body -> {
-                  try {
-                    return body.writeToByteArray();
-                  } catch (IOException ignored) {
-                    return null;
-                  }
-                })
+            .map(body -> {
+              try {
+                return body.writeToByteArray();
+              } catch (IOException ignored) {
+                return null;
+              }
+            })
             .orElse(null);
     this.headerSubset = false;
   }

@@ -85,11 +85,10 @@ class JacksonIteratorTest {
   void malformedObjectThrowsDecodeException() throws Exception {
     DecodeException exception =
         assertThatExceptionOfType(DecodeException.class)
-            .isThrownBy(
-                () ->
-                    assertThat(iterator(User.class, "[{\"login\":\"bob\"},{\"login\":\"joe..."))
-                        .toIterable()
-                        .containsOnly(new User("bob")))
+            .isThrownBy(() ->
+                assertThat(iterator(User.class, "[{\"login\":\"bob\"},{\"login\":\"joe..."))
+                    .toIterable()
+                    .containsOnly(new User("bob")))
             .actual();
     assertThat(exception).hasCauseInstanceOf(IOException.class);
   }

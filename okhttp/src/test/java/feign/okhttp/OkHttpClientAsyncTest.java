@@ -497,10 +497,9 @@ public class OkHttpClientAsyncTest {
 
     final TestInterfaceAsync api =
         newAsyncBuilder()
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target("http://localhost:" + server.getPort());
 
     final CompletableFuture<?> cf = api.post();
@@ -516,10 +515,9 @@ public class OkHttpClientAsyncTest {
 
     final TestInterfaceAsync api =
         newAsyncBuilder()
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target("http://localhost:" + server.getPort());
 
     final CompletableFuture<?> cf = api.body("Request body");
@@ -541,10 +539,9 @@ public class OkHttpClientAsyncTest {
 
     final TestInterfaceAsync api =
         newAsyncBuilder()
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target("http://localhost:" + server.getPort());
 
     try {
@@ -589,10 +586,9 @@ public class OkHttpClientAsyncTest {
 
     final TestInterfaceAsync api =
         newAsyncBuilder()
-            .decoder(
-                (_, _) -> {
-                  throw new RuntimeException();
-                })
+            .decoder((_, _) -> {
+              throw new RuntimeException();
+            })
             .target("http://localhost:" + server.getPort());
 
     assertThatThrownBy(() -> unwrap(api.post())).isInstanceOf(DecodeException.class);
@@ -605,11 +601,10 @@ public class OkHttpClientAsyncTest {
     final TestInterfaceAsync api =
         newAsyncBuilder()
             .dismiss404()
-            .decoder(
-                (response, _) -> {
-                  Assertions.assertThat(response.status()).isEqualTo(404);
-                  throw new NoSuchElementException();
-                })
+            .decoder((response, _) -> {
+              Assertions.assertThat(response.status()).isEqualTo(404);
+              throw new NoSuchElementException();
+            })
             .target("http://localhost:" + server.getPort());
 
     DecodeException exception =
@@ -645,10 +640,9 @@ public class OkHttpClientAsyncTest {
 
     final TestInterfaceAsync api =
         newAsyncBuilder()
-            .encoder(
-                (_, _, _) -> {
-                  throw new RuntimeException();
-                })
+            .encoder((_, _, _) -> {
+              throw new RuntimeException();
+            })
             .target("http://localhost:" + server.getPort());
 
     assertThatThrownBy(() -> unwrap(api.body(Arrays.asList("foo"))))
@@ -1028,14 +1022,13 @@ public class OkHttpClientAsyncTest {
         Feign.builder()
             .asyncClient(new OkHttpClient())
             .decoder(new DefaultDecoder())
-            .encoder(
-                (object, _, template) -> {
-                  if (object instanceof Map) {
-                    template.body(Request.Body.of(new Gson().toJson(object)));
-                  } else {
-                    template.body(Request.Body.of(object.toString()));
-                  }
-                });
+            .encoder((object, _, template) -> {
+              if (object instanceof Map) {
+                template.body(Request.Body.of(new Gson().toJson(object)));
+              } else {
+                template.body(Request.Body.of(object.toString()));
+              }
+            });
 
     TestInterfaceAsyncBuilder requestInterceptor(RequestInterceptor requestInterceptor) {
       delegate.requestInterceptor(requestInterceptor);

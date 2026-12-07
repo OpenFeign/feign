@@ -189,19 +189,17 @@ class ResponseTest {
   @Test
   void statusCodesOfAnyValueAreAllowed() {
     Lists.list(600, 50, 35600)
-        .forEach(
-            statusCode -> {
-              Response response =
-                  Response.builder()
-                      .status(statusCode)
-                      .request(
-                          Request.create(
-                              HttpMethod.GET, "/api", Collections.emptyMap(), null, null))
-                      .body((Response.Body) null)
-                      .build();
+        .forEach(statusCode -> {
+          Response response =
+              Response.builder()
+                  .status(statusCode)
+                  .request(
+                      Request.create(HttpMethod.GET, "/api", Collections.emptyMap(), null, null))
+                  .body((Response.Body) null)
+                  .build();
 
-              assertThat(response.status()).isEqualTo(statusCode);
-            });
+          assertThat(response.status()).isEqualTo(statusCode);
+        });
   }
 
   @Test

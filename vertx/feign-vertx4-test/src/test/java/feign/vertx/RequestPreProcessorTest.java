@@ -75,19 +75,17 @@ class RequestPreProcessorTest extends AbstractFeignVertxTest {
     Future<Collection<Flavor>> flavorsFuture = client.getAvailableFlavors();
 
     /* Then */
-    flavorsFuture.onComplete(
-        res ->
-            testContext.verify(
-                () -> {
-                  if (res.succeeded()) {
-                    Collection<Flavor> flavors = res.result();
-                    assertThat(flavors)
-                        .hasSameSizeAs(Flavor.values())
-                        .containsAll(Arrays.asList(Flavor.values()));
-                    testContext.completeNow();
-                  } else {
-                    testContext.failNow(res.cause());
-                  }
-                }));
+    flavorsFuture.onComplete(res ->
+        testContext.verify(() -> {
+          if (res.succeeded()) {
+            Collection<Flavor> flavors = res.result();
+            assertThat(flavors)
+                .hasSameSizeAs(Flavor.values())
+                .containsAll(Arrays.asList(Flavor.values()));
+            testContext.completeNow();
+          } else {
+            testContext.failNow(res.cause());
+          }
+        }));
   }
 }

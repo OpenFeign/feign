@@ -139,14 +139,13 @@ public abstract class Logger {
       long bodyLength =
           request
               .body()
-              .map(
-                  body -> {
-                    if (logLevel.atLeast(Level.FULL)) {
-                      log(configKey, ""); // CRLF
-                      logRequestBody(configKey, request, body);
-                    }
-                    return body.contentLength();
-                  })
+              .map(body -> {
+                if (logLevel.atLeast(Level.FULL)) {
+                  log(configKey, ""); // CRLF
+                  logRequestBody(configKey, request, body);
+                }
+                return body.contentLength();
+              })
               .orElse(0L);
       log(configKey, "---> END HTTP (%s)", bodySize(bodyLength));
     }

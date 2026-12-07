@@ -65,14 +65,13 @@ public class MeteredEncoder implements Encoder, PredicatedEncoder {
 
     template
         .requestBody()
-        .ifPresent(
-            body ->
-                metricRegistry
-                    .histogram(
-                        metricName.metricName(
-                            template.methodMetadata(), template.feignTarget(), "request_size"),
-                        metricSuppliers.histograms())
-                    .update(body.contentLength()));
+        .ifPresent(body ->
+            metricRegistry
+                .histogram(
+                    metricName.metricName(
+                        template.methodMetadata(), template.feignTarget(), "request_size"),
+                    metricSuppliers.histograms())
+                .update(body.contentLength()));
   }
 
   @Override

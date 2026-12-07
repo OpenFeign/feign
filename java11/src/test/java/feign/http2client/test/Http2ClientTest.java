@@ -223,28 +223,27 @@ public class Http2ClientTest extends AbstractClientTest {
     try (ServerSocket httpServer = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
       final AtomicReference<String> receivedRequest = new AtomicReference<>();
       final Thread serverThread =
-          new Thread(
-              () -> {
-                try (Socket socket = httpServer.accept()) {
-                  socket.setSoTimeout(5000);
-                  final InputStream in = socket.getInputStream();
-                  final StringBuilder request = new StringBuilder();
-                  final byte[] buffer = new byte[8192];
-                  while (!request.toString().contains("some request body")) {
-                    final int read = in.read(buffer);
-                    if (read == -1) {
-                      break;
-                    }
-                    request.append(new String(buffer, 0, read, UTF_8));
-                  }
-                  receivedRequest.set(request.toString());
-                  socket
-                      .getOutputStream()
-                      .write("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nfoo".getBytes(UTF_8));
-                } catch (IOException e) {
-                  throw new UncheckedIOException(e);
+          new Thread(() -> {
+            try (Socket socket = httpServer.accept()) {
+              socket.setSoTimeout(5000);
+              final InputStream in = socket.getInputStream();
+              final StringBuilder request = new StringBuilder();
+              final byte[] buffer = new byte[8192];
+              while (!request.toString().contains("some request body")) {
+                final int read = in.read(buffer);
+                if (read == -1) {
+                  break;
                 }
-              });
+                request.append(new String(buffer, 0, read, UTF_8));
+              }
+              receivedRequest.set(request.toString());
+              socket
+                  .getOutputStream()
+                  .write("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nfoo".getBytes(UTF_8));
+            } catch (IOException e) {
+              throw new UncheckedIOException(e);
+            }
+          });
       serverThread.start();
 
       final TestInterface api =
@@ -432,26 +431,25 @@ public class Http2ClientTest extends AbstractClientTest {
     final CountDownLatch restOfBody = new CountDownLatch(1);
     try (ServerSocket httpServer = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
       final Thread serverThread =
-          new Thread(
-              () -> {
-                try (Socket socket = httpServer.accept()) {
-                  socket.setSoTimeout(10000);
-                  drainRequest(socket.getInputStream());
-                  final OutputStream out = socket.getOutputStream();
-                  out.write(
-                      ("HTTP/1.1 200 OK\r\n"
-                              + "Transfer-Encoding: chunked\r\n"
-                              + "\r\n"
-                              + "5\r\nfirst\r\n")
-                          .getBytes(UTF_8));
-                  out.flush();
-                  restOfBody.await(10, TimeUnit.SECONDS);
-                  out.write(("6\r\nsecond\r\n" + "0\r\n\r\n").getBytes(UTF_8));
-                  out.flush();
-                } catch (IOException | InterruptedException e) {
-                  // the client is gone, there is nothing left to stream
-                }
-              });
+          new Thread(() -> {
+            try (Socket socket = httpServer.accept()) {
+              socket.setSoTimeout(10000);
+              drainRequest(socket.getInputStream());
+              final OutputStream out = socket.getOutputStream();
+              out.write(
+                  ("HTTP/1.1 200 OK\r\n"
+                          + "Transfer-Encoding: chunked\r\n"
+                          + "\r\n"
+                          + "5\r\nfirst\r\n")
+                      .getBytes(UTF_8));
+              out.flush();
+              restOfBody.await(10, TimeUnit.SECONDS);
+              out.write(("6\r\nsecond\r\n" + "0\r\n\r\n").getBytes(UTF_8));
+              out.flush();
+            } catch (IOException | InterruptedException e) {
+              // the client is gone, there is nothing left to stream
+            }
+          });
       serverThread.start();
 
       final TestInterface api =
@@ -496,22 +494,21 @@ public class Http2ClientTest extends AbstractClientTest {
       final Client lazyClient = new Http2Client();
       final TestInterface api =
           Feign.builder()
-              .client(
-                  (request, options) -> {
-                    // execute() returned: only the head was parsed, so the malformed chunk can
-                    // only surface from a later read of the body, never from inside send()
-                    final Response response = lazyClient.execute(request, options);
-                    try {
-                      executeReturned.await(10, TimeUnit.SECONDS);
-                    } catch (InterruptedException e) {
-                      Thread.currentThread().interrupt();
-                      throw new IOException(
-                          "interrupted while waiting to signal execute() returned", e);
-                    } catch (BrokenBarrierException | TimeoutException e) {
-                      throw new IOException("timed out waiting to signal execute() returned", e);
-                    }
-                    return response;
-                  })
+              .client((request, options) -> {
+                // execute() returned: only the head was parsed, so the malformed chunk can
+                // only surface from a later read of the body, never from inside send()
+                final Response response = lazyClient.execute(request, options);
+                try {
+                  executeReturned.await(10, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                  Thread.currentThread().interrupt();
+                  throw new IOException(
+                      "interrupted while waiting to signal execute() returned", e);
+                } catch (BrokenBarrierException | TimeoutException e) {
+                  throw new IOException("timed out waiting to signal execute() returned", e);
+                }
+                return response;
+              })
               .retryPolicy(newThreeAttemptRetryPolicy(attempts))
               .target(TestInterface.class, "http://localhost:" + httpServer.getLocalPort());
 
@@ -634,35 +631,34 @@ public class Http2ClientTest extends AbstractClientTest {
   private static Thread startMalformedChunkServer(
       ServerSocket httpServer, CyclicBarrier executeReturned) {
     final Thread serverThread =
-        new Thread(
-            () -> {
-              while (true) {
-                try (Socket socket = httpServer.accept()) {
-                  socket.setSoTimeout(5000);
-                  drainRequest(socket.getInputStream());
-                  // the headers are valid, so execute() completes on them alone
-                  socket
-                      .getOutputStream()
-                      .write(
-                          ("HTTP/1.1 200 OK\r\n" + "Transfer-Encoding: chunked\r\n" + "\r\n")
-                              .getBytes(UTF_8));
-                  socket.getOutputStream().flush();
-                  if (executeReturned != null) {
-                    executeReturned.await(10, TimeUnit.SECONDS);
-                  }
-                  // the chunk framing is not: the client reads
-                  // "Malformed response chunk!" where a chunk size line belongs
-                  socket.getOutputStream().write("Malformed response chunk!\r\n".getBytes(UTF_8));
-                  socket.getOutputStream().flush();
-                  Thread.sleep(200); // keep the socket open, so the failure is parsing, not EOF
-                } catch (IOException
-                    | InterruptedException
-                    | BrokenBarrierException
-                    | TimeoutException e) {
-                  return;
-                }
+        new Thread(() -> {
+          while (true) {
+            try (Socket socket = httpServer.accept()) {
+              socket.setSoTimeout(5000);
+              drainRequest(socket.getInputStream());
+              // the headers are valid, so execute() completes on them alone
+              socket
+                  .getOutputStream()
+                  .write(
+                      ("HTTP/1.1 200 OK\r\n" + "Transfer-Encoding: chunked\r\n" + "\r\n")
+                          .getBytes(UTF_8));
+              socket.getOutputStream().flush();
+              if (executeReturned != null) {
+                executeReturned.await(10, TimeUnit.SECONDS);
               }
-            });
+              // the chunk framing is not: the client reads
+              // "Malformed response chunk!" where a chunk size line belongs
+              socket.getOutputStream().write("Malformed response chunk!\r\n".getBytes(UTF_8));
+              socket.getOutputStream().flush();
+              Thread.sleep(200); // keep the socket open, so the failure is parsing, not EOF
+            } catch (IOException
+                | InterruptedException
+                | BrokenBarrierException
+                | TimeoutException e) {
+              return;
+            }
+          }
+        });
     serverThread.start();
     return serverThread;
   }

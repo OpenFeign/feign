@@ -194,9 +194,8 @@ public abstract class JAXRSContractTestSupport<E> {
   void tooManyBodies() throws Exception {
     Throwable exception =
         assertThatExceptionOfType(IllegalStateException.class)
-            .isThrownBy(
-                () ->
-                    parseAndValidateMetadata(bodyParamsClass(), "tooMany", List.class, List.class))
+            .isThrownBy(() ->
+                parseAndValidateMetadata(bodyParamsClass(), "tooMany", List.class, List.class))
             .actual();
     assertThat(exception.getMessage()).contains("Method has too many Body");
   }
@@ -303,9 +302,8 @@ public abstract class JAXRSContractTestSupport<E> {
   void emptyQueryParam() throws Exception {
     Throwable exception =
         assertThatExceptionOfType(IllegalStateException.class)
-            .isThrownBy(
-                () ->
-                    parseAndValidateMetadata(withPathAndQueryParamsClass(), "empty", String.class))
+            .isThrownBy(() ->
+                parseAndValidateMetadata(withPathAndQueryParamsClass(), "empty", String.class))
             .actual();
     assertThat(exception.getMessage()).contains("QueryParam.value() was empty on parameter 0");
   }
@@ -358,9 +356,8 @@ public abstract class JAXRSContractTestSupport<E> {
   void emptyHeaderParam() throws Exception {
     Throwable exception =
         assertThatExceptionOfType(IllegalStateException.class)
-            .isThrownBy(
-                () ->
-                    parseAndValidateMetadata(headerParamsClass(), "emptyHeaderParam", String.class))
+            .isThrownBy(() ->
+                parseAndValidateMetadata(headerParamsClass(), "emptyHeaderParam", String.class))
             .actual();
     assertThat(exception.getMessage()).contains("HeaderParam.value() was empty on parameter 0");
   }

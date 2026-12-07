@@ -96,24 +96,22 @@ public class OutputToReadStream extends OutputStream implements ReadStream<Buffe
   public Future<Void> pipeFromInput(InputStream source, WriteStream<Buffer> sink) {
     Promise<Void> promise = Promise.promise();
     pipeTo(sink)
-        .onComplete(
-            ar -> {
-              if (ar.succeeded()) {
-                promise.complete(ar.result());
-              } else {
-                promise.fail(ar.cause());
-              }
-            });
+        .onComplete(ar -> {
+          if (ar.succeeded()) {
+            promise.complete(ar.result());
+          } else {
+            promise.fail(ar.cause());
+          }
+        });
     ForkJoinPool.commonPool()
-        .submit(
-            () -> {
-              try (final InputStream is = source;
-                  final OutputStream os = this) {
-                source.transferTo(this);
-              } catch (IOException e) {
-                promise.tryFail(e);
-              }
-            });
+        .submit(() -> {
+          try (final InputStream is = source;
+              final OutputStream os = this) {
+            source.transferTo(this);
+          } catch (IOException e) {
+            promise.tryFail(e);
+          }
+        });
     return promise.future();
   }
 
@@ -145,11 +143,10 @@ public class OutputToReadStream extends OutputStream implements ReadStream<Buffe
    * @param t error to be propagated down the stream
    */
   public void sendError(Throwable t) {
-    context.<Void>executeBlocking(
-        () -> {
-          errorHandler.handle(t);
-          return null;
-        });
+    context.<Void>executeBlocking(() -> {
+      errorHandler.handle(t);
+      return null;
+    });
   }
 
   /* ReadStream stuff */
@@ -288,18 +285,17 @@ public class OutputToReadStream extends OutputStream implements ReadStream<Buffe
 
   private void push(Buffer data) {
     var awaiter = new CountDownLatch(1);
-    context.runOnContext(
-        v -> {
-          try {
-            if (data == null) // end of stream
-            endHandler.handle(null);
-            else dataHandler.handle(data);
-          } catch (Throwable t) {
-            errorHandler.handle(t);
-          } finally {
-            awaiter.countDown();
-          }
-        });
+    context.runOnContext(v -> {
+      try {
+        if (data == null) // end of stream
+        endHandler.handle(null);
+        else dataHandler.handle(data);
+      } catch (Throwable t) {
+        errorHandler.handle(t);
+      } finally {
+        awaiter.countDown();
+      }
+    });
     try {
       awaiter.await();
     } catch (InterruptedException e) {

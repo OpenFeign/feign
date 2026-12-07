@@ -172,11 +172,10 @@ class WebClientAsyncClientTest {
     TestApi api =
         Feign.builder()
             .asyncClient(new WebClientAsyncClient())
-            .decoder(
-                (response, type) -> {
-                  decodingThread.set(Thread.currentThread());
-                  return new DefaultDecoder().decode(response, type);
-                })
+            .decoder((response, type) -> {
+              decodingThread.set(Thread.currentThread());
+              return new DefaultDecoder().decode(response, type);
+            })
             .target(TestApi.class, server.url("/").toString());
 
     Thread callerThread = Thread.currentThread();

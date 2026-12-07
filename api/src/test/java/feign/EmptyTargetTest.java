@@ -47,10 +47,9 @@ class EmptyTargetTest {
   void mustApplyToAbsoluteUrl() {
     UnsupportedOperationException exception =
         assertThatExceptionOfType(UnsupportedOperationException.class)
-            .isThrownBy(
-                () ->
-                    EmptyTarget.create(UriInterface.class)
-                        .apply(new RequestTemplate().method(HttpMethod.GET).uri("/relative")))
+            .isThrownBy(() ->
+                EmptyTarget.create(UriInterface.class)
+                    .apply(new RequestTemplate().method(HttpMethod.GET).uri("/relative")))
             .actual();
     assertThat(exception.getMessage())
         .isEqualTo("Request with non-absolute URL not supported with empty target");

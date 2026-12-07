@@ -79,12 +79,11 @@ public final class AsyncApacheHttp5Client implements AsyncClient, AutoCloseable 
    * request.
    */
   private static final Executor DEFAULT_EXECUTOR =
-      Executors.newCachedThreadPool(
-          runnable -> {
-            Thread thread = new Thread(runnable, "feign-hc5-async-body-writer");
-            thread.setDaemon(true);
-            return thread;
-          });
+      Executors.newCachedThreadPool(runnable -> {
+        Thread thread = new Thread(runnable, "feign-hc5-async-body-writer");
+        thread.setDaemon(true);
+        return thread;
+      });
 
   private final CloseableHttpAsyncClient client;
 
@@ -206,14 +205,13 @@ public final class AsyncApacheHttp5Client implements AsyncClient, AutoCloseable 
         configureTimeoutsAndRedirection(options, contextSupplier.get()),
         callback);
 
-    executor.execute(
-        () -> {
-          try {
-            requestProducer.blockWaiting().execute();
-          } catch (IOException | InterruptedException e) {
-            result.completeExceptionally(e);
-          }
-        });
+    executor.execute(() -> {
+      try {
+        requestProducer.blockWaiting().execute();
+      } catch (IOException | InterruptedException e) {
+        result.completeExceptionally(e);
+      }
+    });
 
     return result;
   }

@@ -294,15 +294,14 @@ class FeignExceptionTest {
 
   @Test
   void nullRequestShouldThrowNPEwThrowableAndBytes() {
-    assertThatThrownBy(
-            () ->
-                new Derived(
-                    404,
-                    "message",
-                    null,
-                    new Throwable(),
-                    "content".getBytes(StandardCharsets.UTF_8),
-                    Collections.emptyMap()))
+    assertThatThrownBy(() ->
+            new Derived(
+                404,
+                "message",
+                null,
+                new Throwable(),
+                "content".getBytes(StandardCharsets.UTF_8),
+                Collections.emptyMap()))
         .isInstanceOf(NullPointerException.class);
   }
 
@@ -314,14 +313,13 @@ class FeignExceptionTest {
 
   @Test
   void nullRequestShouldThrowNPEwBytes() {
-    assertThatThrownBy(
-            () ->
-                new Derived(
-                    404,
-                    "message",
-                    null,
-                    "content".getBytes(StandardCharsets.UTF_8),
-                    Collections.emptyMap()))
+    assertThatThrownBy(() ->
+            new Derived(
+                404,
+                "message",
+                null,
+                "content".getBytes(StandardCharsets.UTF_8),
+                Collections.emptyMap()))
         .isInstanceOf(NullPointerException.class);
   }
 

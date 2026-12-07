@@ -583,10 +583,9 @@ public class AsyncApacheHttp5ClientTest {
 
     final TestInterfaceAsync api =
         new TestInterfaceAsyncBuilder()
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target("http://localhost:" + server.getPort());
 
     final CompletableFuture<?> cf = api.post();
@@ -603,10 +602,9 @@ public class AsyncApacheHttp5ClientTest {
     final TestInterfaceAsync api =
         Feign.builder()
             .asyncClient(new AsyncApacheHttp5Client())
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     final CompletableFuture<?> cf = api.body("Request body");
@@ -629,10 +627,9 @@ public class AsyncApacheHttp5ClientTest {
     final TestInterfaceAsync api =
         Feign.builder()
             .asyncClient(new AsyncApacheHttp5Client())
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     try {
@@ -663,31 +660,30 @@ public class AsyncApacheHttp5ClientTest {
     callerContext.set("request-42");
 
     final AsyncApacheHttp5Client client = new AsyncApacheHttp5Client();
-    client.setFutureCallbackFactory(
-        delegate -> {
-          delegateSeen.set(delegate);
-          factoryThread.set(Thread.currentThread());
-          // captured on the request thread, restored on the callback thread
-          final String context = callerContext.get();
-          return new FutureCallback<SimpleHttpResponse>() {
+    client.setFutureCallbackFactory(delegate -> {
+      delegateSeen.set(delegate);
+      factoryThread.set(Thread.currentThread());
+      // captured on the request thread, restored on the callback thread
+      final String context = callerContext.get();
+      return new FutureCallback<SimpleHttpResponse>() {
 
-            @Override
-            public void completed(SimpleHttpResponse httpResponse) {
-              contextSeenOnCallbackThread.set(context);
-              delegate.completed(httpResponse);
-            }
+        @Override
+        public void completed(SimpleHttpResponse httpResponse) {
+          contextSeenOnCallbackThread.set(context);
+          delegate.completed(httpResponse);
+        }
 
-            @Override
-            public void failed(Exception ex) {
-              delegate.failed(ex);
-            }
+        @Override
+        public void failed(Exception ex) {
+          delegate.failed(ex);
+        }
 
-            @Override
-            public void cancelled() {
-              delegate.cancelled();
-            }
-          };
-        });
+        @Override
+        public void cancelled() {
+          delegate.cancelled();
+        }
+      };
+    });
 
     final TestInterfaceAsync api =
         Feign.builder()
@@ -739,10 +735,9 @@ public class AsyncApacheHttp5ClientTest {
 
     final TestInterfaceAsync api =
         new TestInterfaceAsyncBuilder()
-            .decoder(
-                (_, _) -> {
-                  throw new RuntimeException();
-                })
+            .decoder((_, _) -> {
+              throw new RuntimeException();
+            })
             .target("http://localhost:" + server.getPort());
 
     assertThatThrownBy(() -> unwrap(api.post())).isInstanceOf(DecodeException.class);
@@ -755,11 +750,10 @@ public class AsyncApacheHttp5ClientTest {
     final TestInterfaceAsync api =
         new TestInterfaceAsyncBuilder()
             .dismiss404()
-            .decoder(
-                (response, _) -> {
-                  assertThat(response.status()).isEqualTo(404);
-                  throw new NoSuchElementException();
-                })
+            .decoder((response, _) -> {
+              assertThat(response.status()).isEqualTo(404);
+              throw new NoSuchElementException();
+            })
             .target("http://localhost:" + server.getPort());
 
     DecodeException exception =
@@ -795,10 +789,9 @@ public class AsyncApacheHttp5ClientTest {
 
     final TestInterfaceAsync api =
         new TestInterfaceAsyncBuilder()
-            .encoder(
-                (_, _, _) -> {
-                  throw new RuntimeException();
-                })
+            .encoder((_, _, _) -> {
+              throw new RuntimeException();
+            })
             .target("http://localhost:" + server.getPort());
 
     assertThatThrownBy(() -> unwrap(api.body(Arrays.asList("foo"))))
@@ -1237,14 +1230,13 @@ public class AsyncApacheHttp5ClientTest {
         Feign.builder()
             .asyncClient(new AsyncApacheHttp5Client())
             .decoder(new DefaultDecoder())
-            .encoder(
-                (object, _, template) -> {
-                  if (object instanceof Map) {
-                    template.body(Request.Body.of(new Gson().toJson(object)));
-                  } else {
-                    template.body(Request.Body.of(object.toString()));
-                  }
-                });
+            .encoder((object, _, template) -> {
+              if (object instanceof Map) {
+                template.body(Request.Body.of(new Gson().toJson(object)));
+              } else {
+                template.body(Request.Body.of(object.toString()));
+              }
+            });
 
     TestInterfaceAsyncBuilder requestInterceptor(RequestInterceptor requestInterceptor) {
       delegate.requestInterceptor(requestInterceptor);

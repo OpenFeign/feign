@@ -76,17 +76,16 @@ class MultiEncoderCapabilityTest {
 
   private static MixedApi target(Feign.Builder builder, AtomicReference<String> captured) {
     return builder
-        .client(
-            (request, options) -> {
-              captured.set(request.body().get().writeToString(Util.UTF_8));
-              return Response.builder()
-                  .status(200)
-                  .reason("OK")
-                  .request(request)
-                  .headers(Collections.emptyMap())
-                  .body("", Util.UTF_8)
-                  .build();
-            })
+        .client((request, options) -> {
+          captured.set(request.body().get().writeToString(Util.UTF_8));
+          return Response.builder()
+              .status(200)
+              .reason("OK")
+              .request(request)
+              .headers(Collections.emptyMap())
+              .body("", Util.UTF_8)
+              .build();
+        })
         .target(MixedApi.class, "http://localhost:1");
   }
 

@@ -35,20 +35,18 @@ public class DefaultAsyncClient implements AsyncClient {
   public CompletableFuture<Response> executeAsync(Request request, Options options) {
     final CompletableFuture<Response> responseFuture = new CompletableFuture<>();
     final Future<?> submittedExecution =
-        executorService.submit(
-            () -> {
-              try {
-                responseFuture.complete(client.execute(request, options));
-              } catch (final Throwable throwable) {
-                responseFuture.completeExceptionally(throwable);
-              }
-            });
-    responseFuture.whenComplete(
-        (response, throwable) -> {
-          if (responseFuture.isCancelled()) {
-            submittedExecution.cancel(true);
+        executorService.submit(() -> {
+          try {
+            responseFuture.complete(client.execute(request, options));
+          } catch (final Throwable throwable) {
+            responseFuture.completeExceptionally(throwable);
           }
         });
+    responseFuture.whenComplete((response, throwable) -> {
+      if (responseFuture.isCancelled()) {
+        submittedExecution.cancel(true);
+      }
+    });
     return responseFuture;
   }
 }

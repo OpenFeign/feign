@@ -63,14 +63,12 @@ class ExchangeListenerTest extends AbstractFeignVertxTest {
     client
         .getAvailableFlavors()
         .onComplete(
-            testContext.succeeding(
-                response ->
-                    testContext.verify(
-                        () -> {
-                          assertThat(events)
-                              .containsExactly(
-                                  "request RawServiceAPI#getAvailableFlavors()", "response 200");
-                          testContext.completeNow();
-                        })));
+            testContext.succeeding(response ->
+                testContext.verify(() -> {
+                  assertThat(events)
+                      .containsExactly(
+                          "request RawServiceAPI#getAvailableFlavors()", "response 200");
+                  testContext.completeNow();
+                })));
   }
 }

@@ -114,11 +114,10 @@ class FeignBuilderAsyncClientTest {
 
     MixedApi api =
         Feign.builder()
-            .asyncClient(
-                (request, options) -> {
-                  asyncCalls.incrementAndGet();
-                  return pseudoAsyncClient.executeAsync(request, options);
-                })
+            .asyncClient((request, options) -> {
+              asyncCalls.incrementAndGet();
+              return pseudoAsyncClient.executeAsync(request, options);
+            })
             .target(MixedApi.class, getServerUrl());
 
     assertThat(api.sync()).isEqualTo("sync");
@@ -143,11 +142,10 @@ class FeignBuilderAsyncClientTest {
     MixedApi api =
         Feign.builder()
             .client(blockingClient)
-            .asyncClient(
-                (request, options) -> {
-                  asyncCalls.incrementAndGet();
-                  return pseudoAsyncClient.executeAsync(request, options);
-                })
+            .asyncClient((request, options) -> {
+              asyncCalls.incrementAndGet();
+              return pseudoAsyncClient.executeAsync(request, options);
+            })
             .target(MixedApi.class, getServerUrl());
 
     assertThat(api.sync()).isEqualTo("sync");
@@ -168,13 +166,12 @@ class FeignBuilderAsyncClientTest {
         Feign.builder()
             .retryPolicy(
                 context -> context.attempt() < 2 ? Optional.of(Duration.ZERO) : Optional.empty())
-            .errorDecoder(
-                (methodKey, response) ->
-                    new RetryableException(
-                        response.status(),
-                        "retry",
-                        response.request().httpMethod(),
-                        response.request()))
+            .errorDecoder((methodKey, response) ->
+                new RetryableException(
+                    response.status(),
+                    "retry",
+                    response.request().httpMethod(),
+                    response.request()))
             .logger(
                 new Logger() {
                   @Override
@@ -249,18 +246,16 @@ class FeignBuilderAsyncClientTest {
     MixedApi api =
         Feign.builder()
             .requestInterceptor(template -> template.header("X-Test", "yes"))
-            .responseInterceptor(
-                (context, chain) -> {
-                  Object decoded = chain.next(context);
-                  responseBodies.add((String) decoded);
-                  return decoded;
-                })
-            .methodInterceptor(
-                (invocation, chain) -> {
-                  Object interceptedReturnValue = chain.next(invocation);
-                  methodResults.add(interceptedReturnValue);
-                  return interceptedReturnValue;
-                })
+            .responseInterceptor((context, chain) -> {
+              Object decoded = chain.next(context);
+              responseBodies.add((String) decoded);
+              return decoded;
+            })
+            .methodInterceptor((invocation, chain) -> {
+              Object interceptedReturnValue = chain.next(invocation);
+              methodResults.add(interceptedReturnValue);
+              return interceptedReturnValue;
+            })
             .asyncClient(createDefaultAsyncClient())
             .target(MixedApi.class, getServerUrl());
 
@@ -279,12 +274,11 @@ class FeignBuilderAsyncClientTest {
 
     MixedApi api =
         Feign.builder()
-            .decoder(
-                (response, type) -> {
-                  decodedTypes.add(type);
-                  return CompletableFuture.completedFuture(
-                      new StringDecoder().decode(response, String.class));
-                })
+            .decoder((response, type) -> {
+              decodedTypes.add(type);
+              return CompletableFuture.completedFuture(
+                  new StringDecoder().decode(response, String.class));
+            })
             .target(MixedApi.class, getServerUrl());
 
     assertThat(api.async().get()).isEqualTo("decoded");
@@ -346,12 +340,10 @@ class FeignBuilderAsyncClientTest {
         Feign.builder()
             .asyncClient(createDefaultAsyncClient())
             .methodInfoResolver((targetType, method) -> new MethodInfo(Integer.class, true) {})
-            .decoder(
-                (response, type) -> {
-                  decodedTypes.add(type);
-                  return Integer.valueOf(
-                      (String) new StringDecoder().decode(response, String.class));
-                })
+            .decoder((response, type) -> {
+              decodedTypes.add(type);
+              return Integer.valueOf((String) new StringDecoder().decode(response, String.class));
+            })
             .target(MixedApi.class, getServerUrl());
 
     assertThat((Object) api.async().get(5, TimeUnit.SECONDS)).isEqualTo(42);

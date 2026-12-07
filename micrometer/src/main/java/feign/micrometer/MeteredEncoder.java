@@ -61,9 +61,8 @@ public class MeteredEncoder implements Encoder, PredicatedEncoder {
 
     template.headers().getOrDefault(CONTENT_LENGTH, Collections.emptySet()).stream()
         .findFirst()
-        .ifPresent(
-            contentLength ->
-                createSummary(object, bodyType, template).record(Long.parseLong(contentLength)));
+        .ifPresent(contentLength ->
+            createSummary(object, bodyType, template).record(Long.parseLong(contentLength)));
   }
 
   protected Timer createTimer(Object object, Type bodyType, RequestTemplate template) {

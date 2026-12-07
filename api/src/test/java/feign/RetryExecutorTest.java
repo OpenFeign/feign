@@ -110,14 +110,12 @@ class RetryExecutorTest {
     IllegalStateException failure = new IllegalStateException();
 
     assertThatExceptionOfType(IllegalStateException.class)
-        .isThrownBy(
-            () ->
-                createRetryExecutor(Optional.of(Duration.ZERO))
-                    .executeBlocking(
-                        exchange -> {
-                          exchange.request = streamingRequest;
-                          throw failure;
-                        }));
+        .isThrownBy(() ->
+            createRetryExecutor(Optional.of(Duration.ZERO))
+                .executeBlocking(exchange -> {
+                  exchange.request = streamingRequest;
+                  throw failure;
+                }));
 
     assertThat(contexts).isEmpty();
   }
@@ -142,12 +140,11 @@ class RetryExecutorTest {
 
     CompletableFuture<Object> executionFuture =
         createRetryExecutor(Optional.of(Duration.ZERO))
-            .executeAsync(
-                exchange -> {
-                  exchange.request = REQUEST;
-                  attempts[0]++;
-                  return CompletableFuture.failedFuture(failure);
-                });
+            .executeAsync(exchange -> {
+              exchange.request = REQUEST;
+              attempts[0]++;
+              return CompletableFuture.failedFuture(failure);
+            });
 
     assertThat(executionFuture)
         .failsWithin(Duration.ofSeconds(1))

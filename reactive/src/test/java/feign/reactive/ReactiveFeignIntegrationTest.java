@@ -278,9 +278,8 @@ public class ReactiveFeignIntegrationTest {
             .errorDecoder(errorDecoder)
             .target(TestReactiveXService.class, this.getServerUrl());
     StepVerifier.create(service.search(new SearchQuery()))
-        .expectErrorSatisfies(
-            ex ->
-                assertThat(ex).isInstanceOf(IllegalStateException.class).hasMessage("bad request"))
+        .expectErrorSatisfies(ex ->
+            assertThat(ex).isInstanceOf(IllegalStateException.class).hasMessage("bad request"))
         .verify();
     verify(errorDecoder, times(1)).decode(anyString(), any(Response.class));
   }
@@ -294,11 +293,10 @@ public class ReactiveFeignIntegrationTest {
     AtomicInteger retryPolicyConsultations = new AtomicInteger();
     TestReactorService service =
         ReactorFeign.builder()
-            .retryPolicy(
-                context -> {
-                  retryPolicyConsultations.incrementAndGet();
-                  return defaultRetryPolicy.findRetryDelay(context);
-                })
+            .retryPolicy(context -> {
+              retryPolicyConsultations.incrementAndGet();
+              return defaultRetryPolicy.findRetryDelay(context);
+            })
             .decoder(new ReactorDecoder(new DefaultDecoder()))
             .target(TestReactorService.class, this.getServerUrl());
     StepVerifier.create(service.version()).expectNext("1.0").expectComplete().verify();

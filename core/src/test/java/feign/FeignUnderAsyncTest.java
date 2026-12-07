@@ -474,10 +474,9 @@ public class FeignUnderAsyncTest {
 
     TestInterface api =
         new TestInterfaceBuilder()
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target("http://localhost:" + server.getPort());
 
     Throwable exception =
@@ -492,10 +491,9 @@ public class FeignUnderAsyncTest {
     TestInterface api =
         Feign.builder()
             .asyncClient(ASYNC_CLIENT)
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     try {
@@ -514,10 +512,9 @@ public class FeignUnderAsyncTest {
     TestInterface api =
         Feign.builder()
             .asyncClient(ASYNC_CLIENT)
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     try {
@@ -566,10 +563,9 @@ public class FeignUnderAsyncTest {
 
     TestInterface api =
         new TestInterfaceBuilder()
-            .decoder(
-                (_, _) -> {
-                  throw new RuntimeException();
-                })
+            .decoder((_, _) -> {
+              throw new RuntimeException();
+            })
             .target("http://localhost:" + server.getPort());
 
     assertThatThrownBy(() -> api.post()).isInstanceOf(DecodeException.class);
@@ -582,11 +578,10 @@ public class FeignUnderAsyncTest {
     TestInterface api =
         new TestInterfaceBuilder()
             .dismiss404()
-            .decoder(
-                (response, _) -> {
-                  Assertions.assertThat(response.status()).isEqualTo(404);
-                  throw new NoSuchElementException();
-                })
+            .decoder((response, _) -> {
+              Assertions.assertThat(response.status()).isEqualTo(404);
+              throw new NoSuchElementException();
+            })
             .target("http://localhost:" + server.getPort());
     DecodeException exception =
         assertThatExceptionOfType(DecodeException.class).isThrownBy(() -> api.post()).actual();
@@ -615,10 +610,9 @@ public class FeignUnderAsyncTest {
 
     TestInterface api =
         new TestInterfaceBuilder()
-            .encoder(
-                (_, _, _) -> {
-                  throw new RuntimeException();
-                })
+            .encoder((_, _, _) -> {
+              throw new RuntimeException();
+            })
             .target("http://localhost:" + server.getPort());
 
     assertThatThrownBy(() -> api.body(Arrays.asList("foo"))).isInstanceOf(EncodeException.class);
@@ -957,14 +951,13 @@ public class FeignUnderAsyncTest {
         Feign.builder()
             .asyncClient(ASYNC_CLIENT)
             .decoder(new DefaultDecoder())
-            .encoder(
-                (object, _, template) -> {
-                  if (object instanceof Map) {
-                    template.body(Request.Body.of(new Gson().toJson(object)));
-                  } else {
-                    template.body(Request.Body.of(object.toString()));
-                  }
-                });
+            .encoder((object, _, template) -> {
+              if (object instanceof Map) {
+                template.body(Request.Body.of(new Gson().toJson(object)));
+              } else {
+                template.body(Request.Body.of(object.toString()));
+              }
+            });
 
     TestInterfaceBuilder requestInterceptor(RequestInterceptor requestInterceptor) {
       delegate.requestInterceptor(requestInterceptor);

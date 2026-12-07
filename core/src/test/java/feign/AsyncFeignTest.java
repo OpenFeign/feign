@@ -561,10 +561,9 @@ public class AsyncFeignTest {
 
     TestInterfaceAsync api =
         new TestInterfaceAsyncBuilder()
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target("http://localhost:" + server.getPort());
 
     CompletableFuture<?> cf = api.post();
@@ -581,10 +580,9 @@ public class AsyncFeignTest {
     TestInterfaceAsync api =
         Feign.builder()
             .asyncClient(ASYNC_CLIENT)
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     CompletableFuture<?> cf = api.body("Request body");
@@ -607,10 +605,9 @@ public class AsyncFeignTest {
     TestInterfaceAsync api =
         Feign.builder()
             .asyncClient(ASYNC_CLIENT)
-            .decoder(
-                (_, _) -> {
-                  throw new IOException("timeout");
-                })
+            .decoder((_, _) -> {
+              throw new IOException("timeout");
+            })
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     try {
@@ -634,19 +631,17 @@ public class AsyncFeignTest {
     TestInterfaceAsync api =
         Feign.builder()
             .asyncClient(ASYNC_CLIENT)
-            .retryPolicy(
-                context -> {
-                  attempts.add(context.attempt());
-                  return Optional.of(Duration.ZERO);
-                })
-            .errorDecoder(
-                (_, response) ->
-                    new RetryableException(
-                        response.status(),
-                        "play it again sam!",
-                        HttpMethod.POST,
-                        NON_RETRYABLE,
-                        response.request()))
+            .retryPolicy(context -> {
+              attempts.add(context.attempt());
+              return Optional.of(Duration.ZERO);
+            })
+            .errorDecoder((_, response) ->
+                new RetryableException(
+                    response.status(),
+                    "play it again sam!",
+                    HttpMethod.POST,
+                    NON_RETRYABLE,
+                    response.request()))
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     unwrap(api.post());
@@ -666,15 +661,14 @@ public class AsyncFeignTest {
         Feign.builder()
             .asyncClient(ASYNC_CLIENT)
             .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
-            .errorDecoder(
-                (_, response) ->
-                    new RetryableException(
-                        response.status(),
-                        "play it again sam!",
-                        HttpMethod.POST,
-                        new TestInterfaceException(message),
-                        NON_RETRYABLE,
-                        response.request()))
+            .errorDecoder((_, response) ->
+                new RetryableException(
+                    response.status(),
+                    "play it again sam!",
+                    HttpMethod.POST,
+                    new TestInterfaceException(message),
+                    NON_RETRYABLE,
+                    response.request()))
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     Throwable exception =
@@ -697,14 +691,9 @@ public class AsyncFeignTest {
         Feign.builder()
             .asyncClient(ASYNC_CLIENT)
             .retryPolicy(QuickRetry.newNoBackoffRetryPolicy(2))
-            .errorDecoder(
-                (_, response) ->
-                    new RetryableException(
-                        response.status(),
-                        message,
-                        HttpMethod.POST,
-                        NON_RETRYABLE,
-                        response.request()))
+            .errorDecoder((_, response) ->
+                new RetryableException(
+                    response.status(), message, HttpMethod.POST, NON_RETRYABLE, response.request()))
             .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
 
     Throwable exception =
@@ -940,10 +929,9 @@ public class AsyncFeignTest {
 
     TestInterfaceAsync api =
         new TestInterfaceAsyncBuilder()
-            .decoder(
-                (_, _) -> {
-                  throw new RuntimeException();
-                })
+            .decoder((_, _) -> {
+              throw new RuntimeException();
+            })
             .target("http://localhost:" + server.getPort());
 
     assertThatThrownBy(() -> unwrap(api.post())).isInstanceOf(DecodeException.class);
@@ -956,11 +944,10 @@ public class AsyncFeignTest {
     TestInterfaceAsync api =
         new TestInterfaceAsyncBuilder()
             .dismiss404()
-            .decoder(
-                (response, _) -> {
-                  Assertions.assertThat(response.status()).isEqualTo(404);
-                  throw new NoSuchElementException();
-                })
+            .decoder((response, _) -> {
+              Assertions.assertThat(response.status()).isEqualTo(404);
+              throw new NoSuchElementException();
+            })
             .target("http://localhost:" + server.getPort());
 
     DecodeException exception =
@@ -995,10 +982,9 @@ public class AsyncFeignTest {
 
     TestInterfaceAsync api =
         new TestInterfaceAsyncBuilder()
-            .encoder(
-                (_, _, _) -> {
-                  throw new RuntimeException();
-                })
+            .encoder((_, _, _) -> {
+              throw new RuntimeException();
+            })
             .target("http://localhost:" + server.getPort());
 
     assertThatThrownBy(() -> unwrap(api.body(Arrays.asList("foo"))))
@@ -1372,14 +1358,13 @@ public class AsyncFeignTest {
         Feign.builder()
             .asyncClient(ASYNC_CLIENT)
             .decoder(new DefaultDecoder())
-            .encoder(
-                (object, _, template) -> {
-                  if (object instanceof Map) {
-                    template.body(Request.Body.of(new Gson().toJson(object)));
-                  } else {
-                    template.body(Request.Body.of(object.toString()));
-                  }
-                });
+            .encoder((object, _, template) -> {
+              if (object instanceof Map) {
+                template.body(Request.Body.of(new Gson().toJson(object)));
+              } else {
+                template.body(Request.Body.of(object.toString()));
+              }
+            });
 
     TestInterfaceAsyncBuilder requestInterceptor(RequestInterceptor requestInterceptor) {
       delegate.requestInterceptor(requestInterceptor);
@@ -1422,49 +1407,44 @@ public class AsyncFeignTest {
 
   @Test
   void nonInterface() {
-    assertThatThrownBy(
-            () ->
-                Feign.builder()
-                    .asyncClient(ASYNC_CLIENT)
-                    .target(NonInterface.class, "http://localhost"))
+    assertThatThrownBy(() ->
+            Feign.builder()
+                .asyncClient(ASYNC_CLIENT)
+                .target(NonInterface.class, "http://localhost"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void extendedCFReturnType() {
-    assertThatThrownBy(
-            () ->
-                Feign.builder()
-                    .asyncClient(ASYNC_CLIENT)
-                    .target(ExtendedCFApi.class, "http://localhost"))
+    assertThatThrownBy(() ->
+            Feign.builder()
+                .asyncClient(ASYNC_CLIENT)
+                .target(ExtendedCFApi.class, "http://localhost"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void lowerWildReturnType() {
-    assertThatThrownBy(
-            () ->
-                Feign.builder()
-                    .asyncClient(ASYNC_CLIENT)
-                    .target(LowerWildApi.class, "http://localhost"))
+    assertThatThrownBy(() ->
+            Feign.builder()
+                .asyncClient(ASYNC_CLIENT)
+                .target(LowerWildApi.class, "http://localhost"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void upperWildReturnType() {
-    assertThatThrownBy(
-            () ->
-                Feign.builder()
-                    .asyncClient(ASYNC_CLIENT)
-                    .target(UpperWildApi.class, "http://localhost"))
+    assertThatThrownBy(() ->
+            Feign.builder()
+                .asyncClient(ASYNC_CLIENT)
+                .target(UpperWildApi.class, "http://localhost"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 
   @Test
   void rWildReturnType() {
-    assertThatThrownBy(
-            () ->
-                Feign.builder().asyncClient(ASYNC_CLIENT).target(WildApi.class, "http://localhost"))
+    assertThatThrownBy(() ->
+            Feign.builder().asyncClient(ASYNC_CLIENT).target(WildApi.class, "http://localhost"))
         .isInstanceOf(IllegalArgumentException.class);
   }
 

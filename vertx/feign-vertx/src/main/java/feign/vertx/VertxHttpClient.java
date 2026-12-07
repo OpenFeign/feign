@@ -91,22 +91,19 @@ public final class VertxHttpClient {
     final Future<HttpResponse<Buffer>> responseFuture =
         request
             .body()
-            .map(
-                body -> {
-                  OutputToReadStream stream = new OutputToReadStream(vertx);
-                  Future<HttpResponse<Buffer>> sendStreamFuture =
-                      httpClientRequest.sendStream(stream);
-                  Future<Void> writeFuture =
-                      vertx.executeBlocking(
-                          () -> {
-                            try (stream) {
-                              body.writeTo(stream);
-                            }
-                            return null;
-                          });
-                  return Future.all(sendStreamFuture, writeFuture)
-                      .map(composite -> sendStreamFuture.result());
-                })
+            .map(body -> {
+              OutputToReadStream stream = new OutputToReadStream(vertx);
+              Future<HttpResponse<Buffer>> sendStreamFuture = httpClientRequest.sendStream(stream);
+              Future<Void> writeFuture =
+                  vertx.executeBlocking(() -> {
+                    try (stream) {
+                      body.writeTo(stream);
+                    }
+                    return null;
+                  });
+              return Future.all(sendStreamFuture, writeFuture)
+                  .map(composite -> sendStreamFuture.result());
+            })
             .orElseGet(httpClientRequest::send);
 
     return responseFuture.compose(response -> {

@@ -91,21 +91,19 @@ public class VertxHttpClientTest extends AbstractFeignVertxTest {
       Future<Collection<Flavor>> flavorsFuture = client.getAvailableFlavors();
 
       /* Then */
-      flavorsFuture.onComplete(
-          res ->
-              testContext.verify(
-                  () -> {
-                    if (res.succeeded()) {
-                      Collection<Flavor> flavors = res.result();
+      flavorsFuture.onComplete(res ->
+          testContext.verify(() -> {
+            if (res.succeeded()) {
+              Collection<Flavor> flavors = res.result();
 
-                      assertThat(flavors)
-                          .hasSameSizeAs(Flavor.values())
-                          .containsAll(Arrays.asList(Flavor.values()));
-                      testContext.completeNow();
-                    } else {
-                      testContext.failNow(res.cause());
-                    }
-                  }));
+              assertThat(flavors)
+                  .hasSameSizeAs(Flavor.values())
+                  .containsAll(Arrays.asList(Flavor.values()));
+              testContext.completeNow();
+            } else {
+              testContext.failNow(res.cause());
+            }
+          }));
     }
 
     @Test
@@ -126,21 +124,19 @@ public class VertxHttpClientTest extends AbstractFeignVertxTest {
       Future<Collection<Mixin>> mixinsFuture = client.getAvailableMixins();
 
       /* Then */
-      mixinsFuture.onComplete(
-          res ->
-              testContext.verify(
-                  () -> {
-                    if (res.succeeded()) {
-                      Collection<Mixin> mixins = res.result();
+      mixinsFuture.onComplete(res ->
+          testContext.verify(() -> {
+            if (res.succeeded()) {
+              Collection<Mixin> mixins = res.result();
 
-                      assertThat(mixins)
-                          .hasSameSizeAs(Mixin.values())
-                          .containsAll(Arrays.asList(Mixin.values()));
-                      testContext.completeNow();
-                    } else {
-                      testContext.failNow(res.cause());
-                    }
-                  }));
+              assertThat(mixins)
+                  .hasSameSizeAs(Mixin.values())
+                  .containsAll(Arrays.asList(Mixin.values()));
+              testContext.completeNow();
+            } else {
+              testContext.failNow(res.cause());
+            }
+          }));
     }
 
     @Test
@@ -165,17 +161,15 @@ public class VertxHttpClientTest extends AbstractFeignVertxTest {
       Future<IceCreamOrder> orderFuture = client.findOrder(orderId);
 
       /* Then */
-      orderFuture.onComplete(
-          res ->
-              testContext.verify(
-                  () -> {
-                    if (res.succeeded()) {
-                      assertThat(res.result()).isEqualTo(order);
-                      testContext.completeNow();
-                    } else {
-                      testContext.failNow(res.cause());
-                    }
-                  }));
+      orderFuture.onComplete(res ->
+          testContext.verify(() -> {
+            if (res.succeeded()) {
+              assertThat(res.result()).isEqualTo(order);
+              testContext.completeNow();
+            } else {
+              testContext.failNow(res.cause());
+            }
+          }));
     }
 
     @Test
@@ -192,20 +186,18 @@ public class VertxHttpClientTest extends AbstractFeignVertxTest {
       Future<IceCreamOrder> orderFuture = client.findOrder(123);
 
       /* Then */
-      orderFuture.onComplete(
-          res ->
-              testContext.verify(
-                  () -> {
-                    if (res.failed()) {
-                      assertThat(res.cause())
-                          .isInstanceOf(FeignException.class)
-                          .hasMessageContaining("404 Not Found");
-                      testContext.completeNow();
-                    } else {
-                      testContext.failNow(
-                          new IllegalStateException("FeignException excepted but not occurred"));
-                    }
-                  }));
+      orderFuture.onComplete(res ->
+          testContext.verify(() -> {
+            if (res.failed()) {
+              assertThat(res.cause())
+                  .isInstanceOf(FeignException.class)
+                  .hasMessageContaining("404 Not Found");
+              testContext.completeNow();
+            } else {
+              testContext.failNow(
+                  new IllegalStateException("FeignException excepted but not occurred"));
+            }
+          }));
     }
   }
 
@@ -250,17 +242,15 @@ public class VertxHttpClientTest extends AbstractFeignVertxTest {
       Future<Bill> billFuture = client.makeOrder(order);
 
       /* Then */
-      billFuture.onComplete(
-          res ->
-              testContext.verify(
-                  () -> {
-                    if (res.succeeded()) {
-                      assertThat(res.result()).isEqualTo(bill);
-                      testContext.completeNow();
-                    } else {
-                      testContext.failNow(res.cause());
-                    }
-                  }));
+      billFuture.onComplete(res ->
+          testContext.verify(() -> {
+            if (res.succeeded()) {
+              assertThat(res.result()).isEqualTo(bill);
+              testContext.completeNow();
+            } else {
+              testContext.failNow(res.cause());
+            }
+          }));
     }
 
     @Test
@@ -281,16 +271,14 @@ public class VertxHttpClientTest extends AbstractFeignVertxTest {
       Future<Void> payedFuture = client.payBill(bill);
 
       /* Then */
-      payedFuture.onComplete(
-          res ->
-              testContext.verify(
-                  () -> {
-                    if (res.succeeded()) {
-                      testContext.completeNow();
-                    } else {
-                      testContext.failNow(res.cause());
-                    }
-                  }));
+      payedFuture.onComplete(res ->
+          testContext.verify(() -> {
+            if (res.succeeded()) {
+              testContext.completeNow();
+            } else {
+              testContext.failNow(res.cause());
+            }
+          }));
     }
   }
 

@@ -40,18 +40,17 @@ public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient
     final Timer.Context timer = createTimer(request);
     return asyncClient
         .executeAsync(request, options)
-        .whenComplete(
-            (response, th) -> {
-              if (th == null) {
-                recordSuccess(request, response);
-              } else if (th instanceof FeignException) {
-                FeignException e = (FeignException) th;
-                recordFailure(request, e);
-              } else if (th instanceof Exception) {
-                Exception e = (Exception) th;
-                recordFailure(request, e);
-              }
-            })
+        .whenComplete((response, th) -> {
+          if (th == null) {
+            recordSuccess(request, response);
+          } else if (th instanceof FeignException) {
+            FeignException e = (FeignException) th;
+            recordFailure(request, e);
+          } else if (th instanceof Exception) {
+            Exception e = (Exception) th;
+            recordFailure(request, e);
+          }
+        })
         .whenComplete((response, th) -> timer.close());
   }
 }

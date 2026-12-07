@@ -91,10 +91,9 @@ class SOAPCodecTest {
     RequestTemplate template = new RequestTemplate();
     Throwable exception =
         assertThatExceptionOfType(UnsupportedOperationException.class)
-            .isThrownBy(
-                () ->
-                    new SOAPEncoder(new JAXBContextFactory.Builder().build())
-                        .encode(Collections.emptyMap(), parameterized, template))
+            .isThrownBy(() ->
+                new SOAPEncoder(new JAXBContextFactory.Builder().build())
+                    .encode(Collections.emptyMap(), parameterized, template))
             .actual();
     assertThat(exception.getMessage())
         .contains(
@@ -374,10 +373,9 @@ xmlns:xsd="http://www.w3.org/2001/XMLSchema">\
 
     Throwable exception =
         assertThatExceptionOfType(feign.codec.DecodeException.class)
-            .isThrownBy(
-                () ->
-                    new SOAPDecoder(new JAXBContextFactory.Builder().build())
-                        .decode(response, parameterized))
+            .isThrownBy(() ->
+                new SOAPDecoder(new JAXBContextFactory.Builder().build())
+                    .decode(response, parameterized))
             .actual();
     assertThat(exception.getMessage())
         .contains(

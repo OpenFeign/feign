@@ -286,10 +286,9 @@ class DefaultContractTest {
   void formParamAndBodyParams() throws Exception {
     Throwable exception =
         assertThatExceptionOfType(IllegalStateException.class)
-            .isThrownBy(
-                () ->
-                    parseAndValidateMetadata(
-                        FormParams.class, "formParamAndBodyParams", String.class, String.class))
+            .isThrownBy(() ->
+                parseAndValidateMetadata(
+                    FormParams.class, "formParamAndBodyParams", String.class, String.class))
             .actual();
     assertThat(exception.getMessage())
         .contains("Body parameters cannot be used with form parameters.");
@@ -299,10 +298,9 @@ class DefaultContractTest {
   void bodyParamsAndformParam() throws Exception {
     Throwable exception =
         assertThatExceptionOfType(IllegalStateException.class)
-            .isThrownBy(
-                () ->
-                    parseAndValidateMetadata(
-                        FormParams.class, "bodyParamsAndformParam", String.class, String.class))
+            .isThrownBy(() ->
+                parseAndValidateMetadata(
+                    FormParams.class, "bodyParamsAndformParam", String.class, String.class))
             .actual();
     assertThat(exception.getMessage())
         .contains("Body parameters cannot be used with form parameters.");
