@@ -44,12 +44,24 @@ class LiteralAfterResolveTest {
 
   private RecordedRequest send(RequestInterceptor interceptor, String user, Map<String, Object> map)
       throws InterruptedException {
+    return send(Feign.builder(), interceptor, user, map);
+  }
+
+  private RecordedRequest send(
+      Feign.Builder builder, RequestInterceptor interceptor, String user, Map<String, Object> map)
+      throws InterruptedException {
     server.enqueue(new MockResponse());
-    Feign.builder()
+    builder
         .requestInterceptor(interceptor)
         .target(Api.class, server.url("/").toString())
         .call(user, map);
     return server.takeRequest();
+  }
+
+  private RecordedRequest sendQuery(Feign.Builder builder, String... values)
+      throws InterruptedException {
+    return send(
+        builder, template -> template.query("fwd", values), "alice", Collections.emptyMap());
   }
 
   @Test
@@ -94,5 +106,46 @@ class LiteralAfterResolveTest {
         send(template -> {}, "{x:(}", Collections.singletonMap("X-User", "{name}"));
 
     assertThat(request.getHeaders().values("X-User")).containsExactly("{x:(}", "{name}");
+  }
+
+  @Test
+  void interceptorQueriesStayTemplatesByDefault() throws InterruptedException {
+    assertThat(sendQuery(Feign.builder(), "{name}").getPath()).isEqualTo("/?fwd={name}");
+  }
+
+  @Test
+  void interceptorQueriesAreLiteralsWhenOptedIn() throws InterruptedException {
+    Feign.Builder builder = Feign.builder().literalQueriesAfterResolve(true);
+
+    assertThat(sendQuery(builder, "{name}", "{x:(}", "{}", "a%20b").getPath())
+        .isEqualTo("/?fwd=%7Bname%7D&fwd=%7Bx:(%7D&fwd=%7B%7D&fwd=a%20b");
+  }
+
+  @Test
+  void literalQueriesSurviveCopy() {
+    RequestTemplate resolved =
+        new RequestTemplate()
+            .method(HttpMethod.GET)
+            .uri("/")
+            .resolve(Collections.emptyMap())
+            .literalQueriesAfterResolve(true);
+
+    RequestTemplate copy = RequestTemplate.from(resolved).query("fwd", "{name}");
+
+    assertThat(copy.variables()).isEmpty();
+    assertThat(copy.queries().get("fwd")).containsExactly("%7Bname%7D");
+  }
+
+  @Test
+  void literalQueriesLeaveUnresolvedTemplatesAlone() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .method(HttpMethod.GET)
+            .uri("/")
+            .literalQueriesAfterResolve(true)
+            .query("fwd", "{name}");
+
+    assertThat(template.resolve(Collections.singletonMap("name", "bob")).url())
+        .isEqualTo("/?fwd=bob");
   }
 }
