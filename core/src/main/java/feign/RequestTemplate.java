@@ -786,7 +786,7 @@ public final class RequestTemplate implements Serializable {
   }
 
   /**
-   * Specify a Header, with the specified values. Values can be literals or template expressions.
+   * Specify a Header. Values may be template expressions until {@link #resolved()}, then literals.
    *
    * @param name of the header.
    * @param values for this header.
@@ -848,15 +848,15 @@ public final class RequestTemplate implements Serializable {
   }
 
   /**
-   * Append the Header. Will create a new Header if it doesn't already exist. Treats all values as
-   * potentially expressions.
+   * Append the Header. Will create a new Header if it doesn't already exist. Treats values as
+   * potential expressions until the template is resolved.
    *
    * @param name of the header
    * @param values for the header, may be expressions.
    * @return a RequestTemplate for chaining.
    */
   private RequestTemplate appendHeader(String name, Iterable<String> values) {
-    return this.appendHeader(name, values, false);
+    return this.appendHeader(name, values, this.resolved);
   }
 
   /**
