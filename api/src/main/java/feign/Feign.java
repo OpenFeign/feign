@@ -239,7 +239,8 @@ public abstract class Feign {
               decodeErrorResponses,
               responseInterceptorChain());
       final RequestTemplateFactoryResolver requestTemplateFactoryResolver =
-          new RequestTemplateFactoryResolver(encoder, queryMapEncoder, emptyQueryValueStrategy);
+          new RequestTemplateFactoryResolver(
+              encoder, queryMapEncoder, emptyQueryValueStrategy, literalQueriesAfterResolve);
       final MethodHandler.Factory methodHandlerFactory =
           asyncClient == null
               ? new SynchronousMethodHandler.Factory(

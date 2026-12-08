@@ -154,4 +154,14 @@ class HeaderTemplateTest {
                     "{\"string\": \"val\", \"string2\": \"this should not be truncated\"}")))
         .isEqualTo("{\"string\": \"val\", \"string2\": \"this should not be truncated\"}");
   }
+
+  @Test
+  void append_keeps_existing_literals_literal() {
+    HeaderTemplate literal = HeaderTemplate.literal("X-Custom", Arrays.asList("{name}", "{}"));
+
+    HeaderTemplate appended = HeaderTemplate.append(literal, Arrays.asList("{name}", "{other}"));
+
+    assertThat(appended.getVariables()).containsExactly("other");
+    assertThat(appended.expand(Collections.singletonMap("name", "secret"))).isEqualTo("{name}, {}");
+  }
 }

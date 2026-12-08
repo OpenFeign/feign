@@ -69,6 +69,7 @@ public final class RequestTemplate implements Serializable {
   private transient Request.Body body;
   private boolean decodeSlash = true;
   private EmptyQueryValueStrategy emptyQueryValueStrategy = StandardEmptyQueryValueStrategy.BARE;
+  private boolean literalQueriesAfterResolve;
   private CollectionFormat collectionFormat = CollectionFormat.EXPLODED;
   private MethodMetadata methodMetadata;
   private Target<?> feignTarget;
@@ -152,6 +153,7 @@ public final class RequestTemplate implements Serializable {
       template.headers.putAll(requestTemplate.headers);
     }
     template.resolved = requestTemplate.resolved;
+    template.literalQueriesAfterResolve = requestTemplate.literalQueriesAfterResolve;
     return template;
   }
 
@@ -173,6 +175,7 @@ public final class RequestTemplate implements Serializable {
     this.body = toCopy.body;
     this.decodeSlash = toCopy.decodeSlash;
     this.emptyQueryValueStrategy = toCopy.emptyQueryValueStrategy;
+    this.literalQueriesAfterResolve = toCopy.literalQueriesAfterResolve;
     this.collectionFormat =
         (toCopy.collectionFormat != null) ? toCopy.collectionFormat : CollectionFormat.EXPLODED;
     this.uriTemplate = toCopy.uriTemplate;
@@ -383,6 +386,24 @@ public final class RequestTemplate implements Serializable {
    */
   public EmptyQueryValueStrategy emptyQueryValueStrategy() {
     return emptyQueryValueStrategy;
+  }
+
+  /**
+   * Whether query values added once this template is resolved, by a {@link RequestInterceptor} for
+   * example, are sent as literals: <code>{name}</code> goes out as <code>%7Bname%7D</code> instead
+   * of being parsed as an expression. Off by default.
+   *
+   * @param literalQueriesAfterResolve to send those values as literals.
+   * @return a RequestTemplate for chaining.
+   * @since 13.20
+   */
+  public RequestTemplate literalQueriesAfterResolve(boolean literalQueriesAfterResolve) {
+    this.literalQueriesAfterResolve = literalQueriesAfterResolve;
+    return this;
+  }
+
+  public boolean literalQueriesAfterResolve() {
+    return literalQueriesAfterResolve;
   }
 
   private void rebuildQueries() {
@@ -720,23 +741,33 @@ public final class RequestTemplate implements Serializable {
       return this;
     }
 
-    /* create a new query template out of the information here */
+    Iterable<String> templates =
+        this.resolved && this.literalQueriesAfterResolve ? encodeLiterals(values) : values;
     this.queries.compute(
         name,
         (key, queryTemplate) -> {
           if (queryTemplate == null) {
             return QueryTemplate.create(
                 name,
-                values,
+                templates,
                 this.charset,
                 collectionFormat,
                 this.decodeSlash,
                 this.emptyQueryValueStrategy);
           } else {
-            return QueryTemplate.append(queryTemplate, values, collectionFormat, this.decodeSlash);
+            return QueryTemplate.append(
+                queryTemplate, templates, collectionFormat, this.decodeSlash);
           }
         });
     return this;
+  }
+
+  private List<String> encodeLiterals(Iterable<String> values) {
+    List<String> encoded = new ArrayList<>();
+    for (String value : values) {
+      encoded.add(value == null ? null : UriUtils.encode(value, this.charset, true));
+    }
+    return encoded;
   }
 
   /**
@@ -787,7 +818,7 @@ public final class RequestTemplate implements Serializable {
   }
 
   /**
-   * Specify a Header, with the specified values. Values can be literals or template expressions.
+   * Specify a Header. Values may be template expressions until {@link #resolved()}, then literals.
    *
    * @param name of the header.
    * @param values for this header.
@@ -849,15 +880,15 @@ public final class RequestTemplate implements Serializable {
   }
 
   /**
-   * Append the Header. Will create a new Header if it doesn't already exist. Treats all values as
-   * potentially expressions.
+   * Append the Header. Will create a new Header if it doesn't already exist. Treats values as
+   * potential expressions until the template is resolved.
    *
    * @param name of the header
    * @param values for the header, may be expressions.
    * @return a RequestTemplate for chaining.
    */
   private RequestTemplate appendHeader(String name, Iterable<String> values) {
-    return this.appendHeader(name, values, false);
+    return this.appendHeader(name, values, this.resolved);
   }
 
   /**
