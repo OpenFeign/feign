@@ -12,5 +12,14 @@ api = Feign.builder()
            .target(GitHub.class, "https://api");
 ```
 
+`JsonCodec` bundles both for interfaces that take a single codec, such as
+`GraphqlCapability`:
+
+```java
+UserApi api = Feign.builder()
+                   .addCapability(new GraphqlCapability(new JsonCodec()))
+                   .target(UserApi.class, "https://api.example.com/graphql");
+```
+
 [JSON]: https://www.json.org/json-en.html
 [JSON-java]: https://github.com/stleary/JSON-java

@@ -79,6 +79,12 @@ new GraphqlCapability(new Jackson3Codec())
 
 // Fastjson2
 new GraphqlCapability(new Fastjson2Codec())
+
+// Jackson Jr
+new GraphqlCapability(new JacksonJrCodec())
+
+// JSON-java
+new GraphqlCapability(new JsonCodec())
 ```
 
 ## Mutations with Variables

@@ -22,12 +22,14 @@ import feign.RequestTemplate;
 import feign.Util;
 import feign.codec.EncodeException;
 import feign.codec.Encoder;
+import feign.codec.JsonEncoder;
 import feign.codec.PredicatedEncoder;
 import java.io.IOException;
 import java.lang.reflect.Type;
 
 /** A {@link Encoder} that uses Jackson Jr to convert objects to String or byte representation. */
-public class JacksonJrEncoder extends JacksonJrMapper implements Encoder, PredicatedEncoder {
+public class JacksonJrEncoder extends JacksonJrMapper
+    implements Encoder, PredicatedEncoder, JsonEncoder {
 
   public JacksonJrEncoder() {
     super();
