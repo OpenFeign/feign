@@ -135,12 +135,10 @@ public class JsonDecoder implements Decoder, PredicatedDecoder, feign.codec.Json
       if (isMap(type)) {
         return object;
       }
-      if (isSubtypeOf(type, JSONObject.class)) {
-        return new JSONObject((Map<?, ?>) object);
-      }
       if (String.class.equals(type)) {
         return new JSONObject((Map<?, ?>) object).toString();
       }
+      return new JSONObject((Map<?, ?>) object);
     }
     if (object instanceof List) {
       if (isSubtypeOf(type, JSONArray.class)) {
@@ -150,8 +148,8 @@ public class JsonDecoder implements Decoder, PredicatedDecoder, feign.codec.Json
         return new JSONArray((List<?>) object).toString();
       }
     }
-    if (object instanceof String && String.class.equals(type)) {
-      return object;
+    if (String.class.equals(type) && object != null) {
+      return object.toString();
     }
     throw new IOException(format("%s is not a type supported by this decoder.", type));
   }

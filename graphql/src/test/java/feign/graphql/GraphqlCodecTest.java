@@ -48,8 +48,14 @@ class GraphqlCodecTest {
     @GraphqlQuery("query version { version }")
     String version();
 
+    @GraphqlQuery("query count { count }")
+    String count();
+
     @GraphqlQuery("query raw { raw { id name } }")
     JSONObject raw();
+
+    @GraphqlQuery("query rawObject { raw { id name } }")
+    Object rawObject();
 
     @GraphqlQuery(
         "mutation createUser($input: CreateUserInput!) {"
@@ -176,6 +182,16 @@ class GraphqlCodecTest {
   }
 
   @Test
+  void jsonCodecBindsNonStringScalarToString() throws Exception {
+    server.enqueue(
+        new MockResponse()
+            .setBody("{\"data\":{\"count\":42}}")
+            .addHeader("Content-Type", "application/json"));
+
+    assertThat(jsonApi().count()).isEqualTo("42");
+  }
+
+  @Test
   void jsonCodecDecodesJSONObject() throws Exception {
     server.enqueue(
         new MockResponse()
@@ -186,6 +202,20 @@ class GraphqlCodecTest {
 
     assertThat(raw.get("id")).isEqualTo("1");
     assertThat(raw.get("name")).isEqualTo("Bob");
+  }
+
+  @Test
+  void jsonCodecDecodesObjectFallbackAsJSONObject() throws Exception {
+    server.enqueue(
+        new MockResponse()
+            .setBody("{\"data\":{\"raw\":{\"id\":\"1\",\"name\":\"Bob\"}}}")
+            .addHeader("Content-Type", "application/json"));
+
+    Object raw = jsonApi().rawObject();
+
+    assertThat(raw).isInstanceOf(JSONObject.class);
+    assertThat(((JSONObject) raw).get("id")).isEqualTo("1");
+    assertThat(((JSONObject) raw).get("name")).isEqualTo("Bob");
   }
 
   @Test

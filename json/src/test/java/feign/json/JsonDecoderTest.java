@@ -380,15 +380,27 @@ class JsonDecoderTest {
   }
 
   @Test
+  void convertsMapToOtherTypeFallsBackToJSONObject() throws IOException {
+    Object converted = new JsonDecoder().convert(jsonObject.toMap(), Object.class);
+    assertThat(converted).isInstanceOf(JSONObject.class);
+    assertThat(jsonObject.similar(converted)).isTrue();
+  }
+
+  @Test
   void convertsStringToItself() throws IOException {
     assertThat(new JsonDecoder().convert("qwerty", String.class)).isEqualTo("qwerty");
   }
 
   @Test
+  void convertsScalarToString() throws IOException {
+    assertThat(new JsonDecoder().convert(42, String.class)).isEqualTo("42");
+    assertThat(new JsonDecoder().convert(true, String.class)).isEqualTo("true");
+  }
+
+  @Test
   void unsupportedConvertTypeThrowsIOException() throws IOException {
     Exception exception =
-        assertThrows(
-            IOException.class, () -> new JsonDecoder().convert(jsonObject.toMap(), Clock.class));
+        assertThrows(IOException.class, () -> new JsonDecoder().convert(42, Clock.class));
     assertThat(exception.getMessage())
         .isEqualTo("class java.time.Clock is not a type supported by this decoder.");
   }
