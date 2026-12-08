@@ -93,7 +93,7 @@ public class UrlencodedFormContentProcessor implements ContentProcessor {
     } else if (value.getClass().isArray() || value instanceof Collection) {
       return createKeyValuePair(
           collectionFormat,
-          encodedKey,
+          entry.getKey(),
           StreamSupport.stream(elementsOf(value).spliterator(), false),
           charset);
     }
