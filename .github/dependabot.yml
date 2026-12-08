@@ -31,6 +31,9 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "org.jboss.weld.se:weld-se-core"
         update-types: ["version-update:semver-major"]
+      # Spring 6.x / Boot 3.x BOMs used only by spring-bean6-test, updated by its own entry below.
+      - dependency-name: "org.springframework:spring-framework-bom"
+      - dependency-name: "org.springframework.boot:spring-boot-dependencies"
 
   # Jersey 2.x for jaxrs2
   - package-ecosystem: "maven"
@@ -105,6 +108,20 @@ updates:
       - dependency-name: "io.vertx:*"
     ignore:
       - dependency-name: "io.vertx:*"
+        update-types: ["version-update:semver-major"]
+
+  # Spring 6.x / Boot 3.x for spring-bean6-test
+  - package-ecosystem: "maven"
+    directory: "/spring-bean6-test"
+    schedule:
+      interval: "daily"
+    allow:
+      - dependency-name: "org.springframework:spring-framework-bom"
+      - dependency-name: "org.springframework.boot:spring-boot-dependencies"
+    ignore:
+      - dependency-name: "org.springframework:spring-framework-bom"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.springframework.boot:spring-boot-dependencies"
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "docker"
