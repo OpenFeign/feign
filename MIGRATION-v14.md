@@ -772,3 +772,31 @@ GitHub github = Feign.builder()
 ### GraphQL subscriptions need the blocking client
 
 `GraphqlCapability` runs subscriptions over the WebSocket of the blocking `Client` it enriches. An async client never reaches it, so `target(...)` throws `IllegalStateException` for an interface with subscription methods when `asyncClient(...)` is set. Queries and mutations work with an async client.
+
+## Request Interceptors
+
+### Breaking Changes
+
+#### 1. Query values added after `resolve()` are literals
+
+A `RequestInterceptor` runs on a template that is already resolved. In Feign 13, query values it added were still parsed
+as templates. `template.query("fwd", "{name}")` sent `fwd={name}`, and `template.query("fwd", "{}")` threw "an
+expression is required". Feign 14 encodes these values as literals by default, the same way header values already are:
+
+| interceptor adds | Feign 13 | Feign 14 |
+|------------------|----------|----------|
+| `{name}` | `fwd={name}` | `fwd=%7Bname%7D` |
+| `{}` | throws | `fwd=%7B%7D` |
+| `{x:(}` | `fwd=%7Bx:(%7D` | `fwd=%7Bx:(%7D` |
+
+Values that are already pct-encoded are not encoded twice. `@Param`, request-line and `@QueryMap` values are not
+affected. To keep the Feign 13 behaviour:
+
+```java
+Feign.builder()
+    .literalQueriesAfterResolve(false)
+    .requestInterceptor(template -> template.query("fwd", "{name}"))
+    .target(Api.class, url);
+```
+
+`RequestTemplate.literalQueriesAfterResolve(boolean)` sets the same thing on a single template.

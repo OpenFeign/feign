@@ -43,7 +43,7 @@ final class RequestTemplateFactoryResolver {
       Encoder encoder,
       QueryMapEncoder queryMapEncoder,
       EmptyQueryValueStrategy emptyQueryValueStrategy) {
-    this(encoder, queryMapEncoder, emptyQueryValueStrategy, false);
+    this(encoder, queryMapEncoder, emptyQueryValueStrategy, true);
   }
 
   RequestTemplateFactoryResolver(
@@ -59,10 +59,7 @@ final class RequestTemplateFactoryResolver {
 
   public RequestTemplate.Factory resolve(Target<?> target, MethodMetadata md) {
     RequestTemplate.Factory factory = factoryFor(target, md);
-    if (!literalQueriesAfterResolve) {
-      return factory;
-    }
-    return argv -> factory.create(argv).literalQueriesAfterResolve(true);
+    return argv -> factory.create(argv).literalQueriesAfterResolve(literalQueriesAfterResolve);
   }
 
   private RequestTemplate.Factory factoryFor(Target<?> target, MethodMetadata md) {

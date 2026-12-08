@@ -115,26 +115,22 @@ class LiteralAfterResolveTest {
   }
 
   @Test
-  void interceptorQueriesStayTemplatesByDefault() throws InterruptedException {
-    assertThat(sendQuery(Feign.builder(), "{name}").getTarget()).isEqualTo("/?fwd={name}");
+  void interceptorQueriesAreLiteralsByDefault() throws InterruptedException {
+    assertThat(sendQuery(Feign.builder(), "{name}", "{x:(}", "{}", "a%20b").getTarget())
+        .isEqualTo("/?fwd=%7Bname%7D&fwd=%7Bx:(%7D&fwd=%7B%7D&fwd=a%20b");
   }
 
   @Test
-  void interceptorQueriesAreLiteralsWhenOptedIn() throws InterruptedException {
-    Feign.Builder builder = Feign.builder().literalQueriesAfterResolve(true);
+  void interceptorQueriesStayTemplatesWhenOptedOut() throws InterruptedException {
+    Feign.Builder builder = Feign.builder().literalQueriesAfterResolve(false);
 
-    assertThat(sendQuery(builder, "{name}", "{x:(}", "{}", "a%20b").getTarget())
-        .isEqualTo("/?fwd=%7Bname%7D&fwd=%7Bx:(%7D&fwd=%7B%7D&fwd=a%20b");
+    assertThat(sendQuery(builder, "{name}").getTarget()).isEqualTo("/?fwd={name}");
   }
 
   @Test
   void literalQueriesSurviveCopy() {
     RequestTemplate resolved =
-        new RequestTemplate()
-            .method(HttpMethod.GET)
-            .uri("/")
-            .resolve(Collections.emptyMap())
-            .literalQueriesAfterResolve(true);
+        new RequestTemplate().method(HttpMethod.GET).uri("/").resolve(Collections.emptyMap());
 
     RequestTemplate copy = RequestTemplate.from(resolved).query("fwd", "{name}");
 
@@ -145,11 +141,7 @@ class LiteralAfterResolveTest {
   @Test
   void literalQueriesLeaveUnresolvedTemplatesAlone() {
     RequestTemplate template =
-        new RequestTemplate()
-            .method(HttpMethod.GET)
-            .uri("/")
-            .literalQueriesAfterResolve(true)
-            .query("fwd", "{name}");
+        new RequestTemplate().method(HttpMethod.GET).uri("/").query("fwd", "{name}");
 
     assertThat(template.resolve(Collections.singletonMap("name", "bob")).url())
         .isEqualTo("/?fwd=bob");

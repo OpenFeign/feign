@@ -1427,14 +1427,14 @@ public class Example {
 }
 ```
 
-Header values that an interceptor adds are sent as they are. By default, query values that an interceptor adds are still
-parsed as templates. `template.query("fwd", "{name}")` sends `fwd={name}`, and `{}` fails with "an expression is
-required". Call `literalQueriesAfterResolve(true)` to send them as encoded literals instead. With that, `{name}` goes out
-as `fwd=%7Bname%7D` and `{}` as `fwd=%7B%7D`:
+Values that an interceptor adds are sent as they are. Header values are sent verbatim. Query values are sent as encoded
+literals: `template.query("fwd", "{name}")` sends `fwd=%7Bname%7D`, and `{}` sends `fwd=%7B%7D`. This is a breaking
+change from Feign 13, which parsed those query values as templates (see `MIGRATION-v14.md`). Call
+`literalQueriesAfterResolve(false)` to get the Feign 13 behaviour back:
 
 ```java
 Bank bank = Feign.builder()
-             .literalQueriesAfterResolve(true)
+             .literalQueriesAfterResolve(false)
              .requestInterceptor(template -> template.query("fwd", "{name}"))
              .target(Bank.class, "https://api.examplebank.com");
 ```
