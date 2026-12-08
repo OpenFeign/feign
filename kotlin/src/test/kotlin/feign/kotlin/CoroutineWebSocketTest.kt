@@ -58,7 +58,7 @@ class CoroutineWebSocketTest {
     interface ChatApi {
         @RequestLine("GET /ws/chat/{room}")
         @Headers("Sec-WebSocket-Protocol: chat")
-        @WebSocket
+        @WebSocket(shared = true)
         suspend fun chat(@Param("room") room: String): WebSocketSession
 
         @RequestLine("GET /ws/options")
@@ -275,6 +275,18 @@ class CoroutineWebSocketTest {
 
         assertThat(client.dialCount.get()).isEqualTo(1)
         assertThat(first).isSameAs(second)
+    }
+
+    @Test
+    fun `connection sharing is opt in`() = runBlocking {
+        val client = RecordingWebSocketClient { _, _ -> Mono.just(FakeSession()) }
+        val api = newChatApi(client)
+
+        val first = api.chatWithOptions(Request.Options(1000, 1000))
+        val second = api.chatWithOptions(Request.Options(1000, 1000))
+
+        assertThat(client.dialCount.get()).isEqualTo(2)
+        assertThat(first).isNotSameAs(second)
     }
 
     @Test

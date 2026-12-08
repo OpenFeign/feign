@@ -221,7 +221,7 @@ class WebClientWebSocketSessionTest {
         spring.emitInbound(spring.textMessage("two"))
 
         val close = withTimeout(5_000) { session.completion.await() }
-        assertThat(close.status).isEqualTo(WebSocketCloseStatus.POLICY_VIOLATION)
+        assertThat(close.status).isEqualTo(WebSocketCloseStatus.INTERNAL_ERROR)
         assertThat(close.cause).isNotNull()
         assertThat(session.isOpen).isFalse()
     }

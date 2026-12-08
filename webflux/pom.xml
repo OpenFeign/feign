@@ -95,6 +95,7 @@
       <artifactId>kotlin-stdlib-jdk8</artifactId>
       <version>${kotlin.version}</version>
       <!-- compile scope: the WebSocket session adapter is written in Kotlin -->
+      <optional>true</optional>
     </dependency>
     <dependency>
       <groupId>org.jetbrains.kotlinx</groupId>
@@ -102,6 +103,7 @@
       <version>${kotlinx.coroutines.version}</version>
       <!-- compile scope: the WebSocket session adapter runs on coroutines and bridges to the
            reactive transport through these extensions -->
+      <optional>true</optional>
     </dependency>
     <dependency>
       <groupId>com.squareup.okhttp3</groupId>

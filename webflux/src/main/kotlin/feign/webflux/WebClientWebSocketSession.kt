@@ -44,6 +44,12 @@ import kotlinx.coroutines.reactor.asMono
 import kotlinx.coroutines.reactor.awaitSingleOrNull
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import reactor.core.Disposable
+import reactor.core.publisher.Mono
+import reactor.core.publisher.Sinks
 import org.springframework.web.reactive.socket.CloseStatus
 import org.springframework.web.reactive.socket.WebSocketMessage as SpringWebSocketMessage
 import org.springframework.web.reactive.socket.WebSocketSession as SpringWebSocketSession
@@ -83,10 +89,10 @@ internal class WebClientWebSocketSession(
   private val closeStarted = AtomicBoolean(false)
   private val lastInboundNanos = AtomicLong(System.nanoTime())
 
-  private val inboundSink: reactor.core.publisher.Sinks.Many<WebSocketMessage> =
-      reactor.core.publisher.Sinks.many().multicast().onBackpressureBuffer(inboundBufferCapacity, false)
+  private val inboundSink: Sinks.Many<WebSocketMessage> =
+      Sinks.many().multicast().onBackpressureBuffer(inboundBufferCapacity, false)
 
-  @Volatile private var inboundDisposable: reactor.core.Disposable? = null
+  @Volatile private var inboundDisposable: Disposable? = null
 
   override val inbound: Flow<WebSocketMessage> =
       inboundSink
@@ -118,7 +124,7 @@ internal class WebClientWebSocketSession(
    * The `Mono<Void>` that keeps the upgrade open until the session terminates. Passed to Spring's
    * WebSocket client as the handler result: the connection is released when this completes.
    */
-  fun lifecycle(): reactor.core.publisher.Mono<Void> =
+  fun lifecycle(): Mono<Void> =
       spring
           .send(drainOutbound().asFlux().map { frame -> toSpringMessage(frame) })
           .doOnError { terminate(WebSocketClose(WebSocketCloseStatus.ABNORMAL_CLOSURE, null, it)) }
@@ -185,7 +191,7 @@ internal class WebClientWebSocketSession(
     if (result.isFailure) {
       terminate(
           WebSocketClose(
-              WebSocketCloseStatus.POLICY_VIOLATION,
+              WebSocketCloseStatus.INTERNAL_ERROR,
               "inbound buffer overflow",
               IllegalStateException(
                   "The inbound buffer of $inboundBufferCapacity messages overflowed; the session " +

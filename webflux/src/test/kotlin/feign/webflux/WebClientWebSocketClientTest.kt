@@ -67,6 +67,12 @@ class WebClientWebSocketClientTest {
         suspend fun connect(@Param("room") room: String): WebSocketSession
     }
 
+    interface TokenWsApi {
+        @RequestLine("GET /ws?token={token}")
+        @WebSocket
+        suspend fun connect(@Param("token") token: String): WebSocketSession
+    }
+
     private lateinit var server: WebSocketTestServer
     private lateinit var mockServer: MockWebServer
 
@@ -403,6 +409,20 @@ class WebClientWebSocketClientTest {
                 .isInstanceOf(FeignException::class.java)
                 .hasMessageContaining("404")
         }
+
+    @Test
+    fun `handshake errors do not expose query credentials`(): Unit = runBlocking {
+        mockServer.enqueue(MockResponse().setResponseCode(403).setBody("forbidden"))
+        val api =
+            CoroutineFeign.builder<Any?>()
+                .webSocketClient(WebClientWebSocketClient())
+                .target(TokenWsApi::class.java, mockServer.url("/").toString())
+
+        val error =
+            runCatching { withTimeout(10_000) { api.connect("secret-token-value") } }.exceptionOrNull()
+        assertThat(error).isInstanceOf(FeignException::class.java)
+        assertThat(error!!.message).doesNotContain("secret-token-value")
+    }
 
     @Test
     fun `handshake failure uses the configured error decoder`(): Unit = runBlocking {

@@ -33,11 +33,10 @@ import org.reactivestreams.Subscriber
 import org.reactivestreams.Subscription
 
 /**
- * Answers [WebSocket] methods with a shared live session dialed through the [WebSocketClient].
- * Concurrent and later invocations on the same Feign target reuse an in-flight or open connection
- * for the same method, URL, and handshake headers. A closed or failed session is removed so the
- * next invocation connects again. [WebSocketSession.copy] bypasses this cache to open an
- * independent connection.
+ * Answers [WebSocket] methods with a live session dialed through the [WebSocketClient]. Sharing is
+ * opt-in using [WebSocket.shared]; otherwise every invocation opens an independent connection.
+ * Shared sessions are keyed by method, URL, and handshake headers. [WebSocketSession.copy] always
+ * opens an independent connection.
  */
 internal class WebSocketMethodInterceptor(
     private val webSocketClient: WebSocketClient,
@@ -60,7 +59,11 @@ internal class WebSocketMethodInterceptor(
     val key =
         ConnectionKey(
             TargetIdentity(invocation.target()), configKey, requestFingerprint(request))
-    return connectShared(key, request, options, configKey)
+    return if (method.getAnnotation(WebSocket::class.java).shared) {
+      connectShared(key, request, options, configKey)
+    } else {
+      connectFresh(request, options, configKey).also(registry::trackIndependent)
+    }
   }
 
   private fun connectShared(
@@ -214,10 +217,23 @@ internal class WebSocketMethodInterceptor(
               .status(statusCode)
               .reason(error.message)
               .headers(emptyMap())
-              .request(request)
+              .request(requestWithoutQueryParameters(request))
               .build()
       return errorDecoder.decode(configKey, response)
           ?: FeignException.errorStatus(configKey, response)
     }
   }
+}
+
+/** Do not retain query parameters (which commonly contain credentials) in Feign exceptions. */
+private fun requestWithoutQueryParameters(request: Request): Request {
+  val queryStart = request.url().indexOf('?')
+  if (queryStart < 0) return request
+  return Request.create(
+      request.httpMethod(),
+      request.url().substring(0, queryStart),
+      request.headers(),
+      request.body(),
+      request.charset(),
+      request.requestTemplate())
 }

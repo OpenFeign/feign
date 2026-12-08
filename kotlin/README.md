@@ -59,9 +59,9 @@ example.
 ## WebSocket sessions
 
 Methods annotated with `@WebSocket` return a live, full-duplex `WebSocketSession`. A `CoroutineFeign`
-proxy reuses the in-flight/open session for the same target, method, URL and handshake headers;
-repeated calls through the same injected proxy therefore do not redial while that session is open.
-`session.copy()` explicitly opens an independent connection with the same resolved handshake
+Each invocation opens an independent connection by default. Set `@WebSocket(shared = true)` to
+reuse the in-flight/open session for the same target, method, URL and handshake headers on that
+proxy. `session.copy()` always opens an independent connection with the same resolved handshake
 configuration. A closed or failed shared session is removed and the next API call reconnects.
 
 Register one or more callbacks once; each receives every incoming message in order, independently
@@ -74,7 +74,7 @@ backpressures fan-out instead of causing unbounded memory growth or silently dro
 ```kotlin
 interface LiveApi {
     @RequestLine("GET /live")
-    @WebSocket
+    @WebSocket(shared = true)
     suspend fun connect(): WebSocketSession
 }
 
@@ -84,7 +84,7 @@ val api = CoroutineFeign.builder<LiveApi>()
     .webSocketSessionRegistry(sessionRegistry)
     .target(LiveApi::class.java, properties.baseUrl)
 
-val session = api.connect() // suspends through the handshake; repeated calls reuse this session
+val session = api.connect() // suspends through the handshake; repeated calls reuse this session because sharing is opted in
 val listening = session.listen(applicationScope) { message -> handleIncoming(message) }
 
 // Send independently from any application-owned coroutine.
@@ -97,8 +97,8 @@ val anotherSession = session.copy()
 For Spring, inject Spring's reactive `WebSocketClient` (not `WebClient`, which is HTTP-only),
 declare the Feign proxy once as a singleton `@Bean`, and read the target URL from `application.yml`;
 callers inject that API rather than invoking `target(...)`. The registry can also
-be a Spring bean with `destroyMethod = "close"` so shutdown closes active sessions and cancels
-pending handshakes. Spring Cloud's `@FeignClient` is not part of OpenFeign's `CoroutineFeign` API;
+be closed from the application graceful-shutdown coroutine with `sessionRegistry.closeAll()`;
+this suspend cleanup also cancels pending handshakes without blocking an event-loop thread. Spring Cloud's `@FeignClient` is not part of OpenFeign's `CoroutineFeign` API;
 this module currently uses a normal Kotlin interface plus a Spring configuration bean.
 
 The WebSocket transport is event-driven: while idle, no caller/coroutine thread is parked waiting

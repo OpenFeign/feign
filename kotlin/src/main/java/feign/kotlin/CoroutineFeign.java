@@ -173,8 +173,9 @@ public class CoroutineFeign<C> {
     }
 
     /**
-     * Sets the lifecycle owner for reusable {@link WebSocketSession}s. Close the registry during
-     * application shutdown to gracefully close sessions and cancel pending handshakes.
+     * Sets the lifecycle owner for reusable {@link WebSocketSession}s. Call the registry's suspend
+     * {@code closeAll()} from the application graceful-shutdown coroutine to close sessions and
+     * cancel pending handshakes without blocking a transport thread.
      */
     @Experimental
     public CoroutineBuilder<C> webSocketSessionRegistry(

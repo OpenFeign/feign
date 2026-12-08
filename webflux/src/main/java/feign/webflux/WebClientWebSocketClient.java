@@ -77,7 +77,7 @@ public class WebClientWebSocketClient implements feign.kotlin.WebSocketClient {
   }
 
   private WebClientWebSocketClient(Builder builder) {
-    this.delegate = builder.delegate;
+    this.delegate = builder.delegate != null ? builder.delegate : defaultDelegate();
     this.pingInterval = builder.pingInterval;
     this.maxIdleDuration = builder.maxIdleDuration;
     this.inboundBufferCapacity = builder.inboundBufferCapacity;
@@ -97,40 +97,39 @@ public class WebClientWebSocketClient implements feign.kotlin.WebSocketClient {
       return Flux.error(e);
     }
     HttpHeaders headers = toSpringHeaders(request);
-    return Mono.<WebSocketSession>create(
-        sink -> {
-          AtomicReference<WebClientWebSocketSession> session = new AtomicReference<>();
-          Mono<Void> lifecycle =
-              delegate.execute(
-                  uri,
-                  headers,
-                  springSession -> {
-                    WebClientWebSocketSession wsSession =
-                        new WebClientWebSocketSession(
-                            springSession, pingInterval, maxIdleDuration, inboundBufferCapacity);
-                    session.set(wsSession);
-                    sink.success(wsSession);
-                    // completing when the session terminates releases the upgraded connection
-                    return wsSession.lifecycle();
-                  });
-          Disposable subscription =
-              lifecycle.subscribe(
-                  nil -> {},
-                  error -> {
-                    WebClientWebSocketSession wsSession = session.get();
-                    if (wsSession != null) {
-                      // a failure after delivery terminates the live session, which also surfaces
-                      // it through inbound and completion
-                      wsSession.terminate(
-                          new WebSocketClose(WebSocketCloseStatus.ABNORMAL_CLOSURE, null, error));
-                    } else {
-                      sink.error(toHandshakeException(error, uri));
-                    }
-                  });
-          // cancelling before the first element aborts the handshake; the session stays open when
-          // the handshake already delivered it
-          sink.onCancel(subscription::dispose);
-        });
+    return Mono.<WebSocketSession>create(sink -> {
+      AtomicReference<WebClientWebSocketSession> session = new AtomicReference<>();
+      Mono<Void> lifecycle =
+          delegate.execute(
+              uri,
+              headers,
+              springSession -> {
+                WebClientWebSocketSession wsSession =
+                    new WebClientWebSocketSession(
+                        springSession, pingInterval, maxIdleDuration, inboundBufferCapacity);
+                session.set(wsSession);
+                sink.success(wsSession);
+                // completing when the session terminates releases the upgraded connection
+                return wsSession.lifecycle();
+              });
+      Disposable subscription =
+          lifecycle.subscribe(
+              nil -> {},
+              error -> {
+                WebClientWebSocketSession wsSession = session.get();
+                if (wsSession != null) {
+                  // a failure after delivery terminates the live session, which also surfaces
+                  // it through inbound and completion
+                  wsSession.terminate(
+                      new WebSocketClose(WebSocketCloseStatus.ABNORMAL_CLOSURE, null, error));
+                } else {
+                  sink.error(toHandshakeException(error));
+                }
+              });
+      // cancelling before the first element aborts the handshake; the session stays open when
+      // the handshake already delivered it
+      sink.onCancel(subscription::dispose);
+    });
   }
 
   private static HttpHeaders toSpringHeaders(Request request) {
@@ -155,9 +154,11 @@ public class WebClientWebSocketClient implements feign.kotlin.WebSocketClient {
     return URI.create(normalized);
   }
 
-  private static WebSocketHandshakeException toHandshakeException(Throwable error, URI uri) {
+  private static WebSocketHandshakeException toHandshakeException(Throwable error) {
     return new WebSocketHandshakeException(
-        "WebSocket handshake to " + uri + " failed: " + error, handshakeStatusCode(error), error);
+        "WebSocket handshake failed (" + error.getClass().getSimpleName() + ")",
+        handshakeStatusCode(error),
+        null);
   }
 
   /**
@@ -186,10 +187,21 @@ public class WebClientWebSocketClient implements feign.kotlin.WebSocketClient {
     return null;
   }
 
+  private static WebSocketClient defaultDelegate() {
+    try {
+      return new ReactorNettyWebSocketClient();
+    } catch (LinkageError error) {
+      throw new IllegalStateException(
+          "No default WebSocket transport is available. Supply a Spring WebSocketClient delegate "
+              + "or add reactor-netty-http to the runtime classpath.",
+          error);
+    }
+  }
+
   /** Builds a {@link WebClientWebSocketClient} with validated settings. */
   public static class Builder {
 
-    private WebSocketClient delegate = new ReactorNettyWebSocketClient();
+    private WebSocketClient delegate;
     private Duration pingInterval;
     private Duration maxIdleDuration;
     private int inboundBufferCapacity = 128;

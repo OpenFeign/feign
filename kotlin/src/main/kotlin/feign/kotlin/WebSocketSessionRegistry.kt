@@ -23,11 +23,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 
 /** Owns the reusable WebSocket sessions created by one [CoroutineFeign] proxy. */
 @Experimental
-class WebSocketSessionRegistry : AutoCloseable {
+class WebSocketSessionRegistry {
   internal val sessions = ConcurrentHashMap<Any, CompletableFuture<WebSocketSession>>()
   private val closed = AtomicBoolean()
   private val shutdownScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -77,8 +76,4 @@ class WebSocketSessionRegistry : AutoCloseable {
     }
   }
 
-  /** Suitable for Spring bean destruction; blocks only the caller performing shutdown. */
-  override fun close() {
-    runBlocking { closeAll() }
-  }
 }

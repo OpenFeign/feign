@@ -38,7 +38,7 @@ import feign.Experimental
  * ```
  *
  * Cancelling the coroutine that collects `inbound` closes the connection in both directions.
- * Each invocation opens a new connection. [Sse] and [WebSocket] are mutually exclusive per method;
+ * Each invocation opens a new connection unless [shared] is true. [Sse] and [WebSocket] are mutually exclusive per method;
  * one interface may contain both kinds of methods. Methods without [WebSocket] keep the regular
  * buffered coroutine behavior.
  */
@@ -46,4 +46,7 @@ import feign.Experimental
 @MustBeDocumented
 @Retention(AnnotationRetention.RUNTIME)
 @Target(AnnotationTarget.FUNCTION)
-annotation class WebSocket
+annotation class WebSocket(
+    /** Reuse the in-flight or open session for identical calls on the same Feign proxy. */
+    val shared: Boolean = false,
+)

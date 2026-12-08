@@ -163,7 +163,7 @@ conversion omitted for brevity):
 
 ```kotlin
 override fun handle(client: WebSocketSession): Mono<Void> = mono {
-  val upstream = liveApi.connect() // singleton proxy reuses its open upstream session
+  val upstream = liveApi.connect() // dials a new upstream unless @WebSocket(shared = true)
   try {
     coroutineScope {
       val upstreamToClient = launch {
@@ -183,7 +183,7 @@ override fun handle(client: WebSocketSession): Mono<Void> = mono {
 ```
 
 In a production handler, use `session.copy()` when each downstream client must have its own
-upstream connection; the default API call intentionally shares one upstream session across callers.
+upstream connection; session reuse is opt-in per API method with `@WebSocket(shared = true)`.
 The relay test above demonstrates the complete two-way arrangement and cleanup. While both sockets
 are idle, the suspended coroutine and reactive subscriptions do not pin a caller thread; the
 transport's shared event loops continue to multiplex socket I/O.
@@ -197,8 +197,9 @@ for the session lifecycle and signature requirements.
 Inject Spring's reactive `WebSocketClient` into the WebSocket adapter. A `WebClient` itself is
 HTTP-only and cannot perform the WebSocket upgrade; when using Reactor Netty, configure both it and
 the `WebSocketClient` from the same `HttpClient` to share event-loop resources. Put the target host
-in `application.yml`; declare the Feign proxy and session registry as singleton beans. The registry's
-`close` destruction method gracefully closes sessions and cancels handshakes during shutdown.
+in `application.yml`; declare the Feign proxy and session registry as singleton beans. Close the registry from the application's graceful-shutdown coroutine with the suspend
+`closeAll()` method; this gracefully closes sessions and cancels handshakes without blocking a
+transport event loop.
 
 ```yaml
 remote:
@@ -213,7 +214,7 @@ data class LiveProperties(var baseUrl: String = "")
 @Configuration
 @EnableConfigurationProperties(LiveProperties::class)
 class LiveClientConfiguration {
-  @Bean(destroyMethod = "close")
+  @Bean
   fun liveSessions() = WebSocketSessionRegistry()
 
   @Bean
