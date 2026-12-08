@@ -34,6 +34,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.Test
+import org.reactivestreams.Publisher
 import org.springframework.core.io.buffer.DataBuffer
 import org.springframework.core.io.buffer.DataBufferFactory
 import org.springframework.core.io.buffer.DefaultDataBufferFactory
@@ -73,7 +74,7 @@ class WebClientWebSocketSessionTest {
 
         override fun receive(): Flux<SpringWebSocketMessage> = inboundSubject.asFlux()
 
-        override fun send(messages: org.reactivestreams.Publisher<SpringWebSocketMessage>): Mono<Void> =
+        override fun send(messages: Publisher<SpringWebSocketMessage>): Mono<Void> =
             Flux.from(messages).doOnNext { sent.add(it) }.then()
 
         override fun isOpen(): Boolean = open
@@ -128,7 +129,7 @@ class WebClientWebSocketSessionTest {
     }
 
     @Test
-    fun `health check pings are sent on the configured interval`() = runBlocking {
+    fun `health check pings are sent on the configured interval`(): Unit = runBlocking {
         val spring = FakeSpringSession()
         val session = newSession(spring, pingInterval = Duration.ofMillis(50))
         val lifecycle = session.lifecycle().subscribe()
@@ -143,7 +144,7 @@ class WebClientWebSocketSessionTest {
     }
 
     @Test
-    fun `no health check pings are sent when disabled`() = runBlocking {
+    fun `no health check pings are sent when disabled`(): Unit = runBlocking {
         val spring = FakeSpringSession()
         val session = newSession(spring)
         val lifecycle = session.lifecycle().subscribe()
@@ -156,7 +157,7 @@ class WebClientWebSocketSessionTest {
     }
 
     @Test
-    fun `a quiet session is closed by the idle policy with going away`() = runBlocking {
+    fun `a quiet session is closed by the idle policy with going away`(): Unit = runBlocking {
         val spring = FakeSpringSession()
         val session = newSession(spring, maxIdleDuration = Duration.ofMillis(300))
         val lifecycle = session.lifecycle().subscribe()
@@ -173,7 +174,7 @@ class WebClientWebSocketSessionTest {
     }
 
     @Test
-    fun `inbound activity keeps the session open beyond the idle duration`() = runBlocking {
+    fun `inbound activity keeps the session open beyond the idle duration`(): Unit = runBlocking {
         val spring = FakeSpringSession()
         val session = newSession(spring, maxIdleDuration = Duration.ofMillis(400))
         val lifecycle = session.lifecycle().subscribe()
@@ -196,7 +197,7 @@ class WebClientWebSocketSessionTest {
     }
 
     @Test
-    fun `inbound text and binary messages are relayed to the collector`() = runBlocking {
+    fun `inbound text and binary messages are relayed to the collector`(): Unit = runBlocking {
         val spring = FakeSpringSession()
         val session = newSession(spring)
         val received = Channel<WebSocketMessage>(capacity = 4)
@@ -213,7 +214,7 @@ class WebClientWebSocketSessionTest {
     }
 
     @Test
-    fun `inbound overflow terminates the session when nobody collects`() = runBlocking {
+    fun `inbound overflow terminates the session when nobody collects`(): Unit = runBlocking {
         val spring = FakeSpringSession()
         val session = newSession(spring, inboundBufferCapacity = 1)
 
@@ -227,7 +228,7 @@ class WebClientWebSocketSessionTest {
     }
 
     @Test
-    fun `peer clean close completes inbound and completion carries the peer status`() = runBlocking {
+    fun `peer clean close completes inbound and completion carries the peer status`(): Unit = runBlocking {
         val spring = FakeSpringSession()
         spring.peerCloseStatus = Mono.just(CloseStatus(1000, "done"))
         val session = newSession(spring)
@@ -252,7 +253,7 @@ class WebClientWebSocketSessionTest {
     }
 
     @Test
-    fun `peer abnormal close errors inbound with websocket closed exception`() = runBlocking {
+    fun `peer abnormal close errors inbound with websocket closed exception`(): Unit = runBlocking {
         val spring = FakeSpringSession()
         spring.peerCloseStatus = Mono.just(CloseStatus(1011, "boom"))
         val session = newSession(spring)
@@ -277,7 +278,7 @@ class WebClientWebSocketSessionTest {
     }
 
     @Test
-    fun `cancelling inbound collection terminates the session`() = runBlocking {
+    fun `cancelling inbound collection terminates the session`(): Unit = runBlocking {
         val spring = FakeSpringSession()
         val session = newSession(spring)
         val firstMessage = CompletableDeferred<Unit>()
@@ -296,7 +297,7 @@ class WebClientWebSocketSessionTest {
     }
 
     @Test
-    fun `outgoing messages are written through the transport in order`() = runBlocking {
+    fun `outgoing messages are written through the transport in order`(): Unit = runBlocking {
         val spring = FakeSpringSession()
         val session = newSession(spring)
         val lifecycle = session.lifecycle().subscribe()

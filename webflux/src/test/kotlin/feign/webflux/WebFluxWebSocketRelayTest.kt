@@ -50,6 +50,7 @@ import okhttp3.WebSocketListener as ClientSocketListener
 import org.assertj.core.api.Assertions.assertThat
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
+import reactor.core.publisher.Mono
 import reactor.netty.DisposableServer
 import reactor.netty.http.server.HttpServer
 import reactor.netty.http.websocket.WebsocketInbound
@@ -124,7 +125,7 @@ class WebFluxWebSocketRelayTest {
                         val completion =
                             outbound
                                 .sendObject(session.inbound.asFlux().map(::toNettyFrame))
-                                .then() as reactor.core.publisher.Mono<Void>
+                                .then() as Mono<Void>
                         completion.awaitSingleOrNull()
                     }
                     // downstream to upstream: collect ends when the downstream client goes away,

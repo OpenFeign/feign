@@ -47,9 +47,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlin.coroutines.EmptyCoroutineContext
 import reactor.core.Disposable
 import reactor.core.publisher.Mono
 import reactor.core.publisher.Sinks
+import org.springframework.core.io.buffer.DataBuffer
 import org.springframework.web.reactive.socket.CloseStatus
 import org.springframework.web.reactive.socket.WebSocketMessage as SpringWebSocketMessage
 import org.springframework.web.reactive.socket.WebSocketSession as SpringWebSocketSession
@@ -128,7 +130,7 @@ internal class WebClientWebSocketSession(
       spring
           .send(drainOutbound().asFlux().map { frame -> toSpringMessage(frame) })
           .doOnError { terminate(WebSocketClose(WebSocketCloseStatus.ABNORMAL_CLOSURE, null, it)) }
-          .then(termination.asMono(kotlin.coroutines.EmptyCoroutineContext))
+          .then(termination.asMono(EmptyCoroutineContext))
           .then()
 
   /**
@@ -331,5 +333,5 @@ internal class WebClientWebSocketSession(
 }
 
 /** Returns the remaining bytes of a received data buffer without disturbing shared buffers. */
-private fun org.springframework.core.io.buffer.DataBuffer.readAllBytes(): ByteArray =
+private fun DataBuffer.readAllBytes(): ByteArray =
     ByteArray(readableByteCount()).also { read(it) }

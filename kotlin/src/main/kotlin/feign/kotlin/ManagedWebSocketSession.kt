@@ -155,7 +155,7 @@ internal class ManagedWebSocketSession(
     }
     if (targets == null) {
       delegate.close(
-          WebSocketCloseStatus.POLICY_VIOLATION,
+          WebSocketCloseStatus.INTERNAL_ERROR,
           "No WebSocket listeners consumed messages within the bounded buffer")
       return
     }

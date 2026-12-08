@@ -15,6 +15,7 @@
  */
 package feign.webflux
 
+import java.io.ByteArrayOutputStream
 import java.io.EOFException
 import java.io.InputStream
 import java.io.OutputStream
@@ -23,6 +24,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.security.MessageDigest
 import java.util.Base64
+import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.LinkedBlockingQueue
@@ -104,7 +106,7 @@ class WsTestConnection(private val socket: Socket, autoPong: Boolean) : AutoClos
     private val received = ConcurrentLinkedQueue<WireFrame>()
     private val arrivalQueue = LinkedBlockingQueue<WireFrame>()
     private val closeCodeFromClient = LinkedBlockingQueue<Int>()
-    private val clientDisconnect = java.util.concurrent.CompletableFuture<Boolean>()
+    private val clientDisconnect = CompletableFuture<Boolean>()
     private val requestHeaders = CopyOnWriteArrayList<Pair<String, String>>()
     private val writeLock = Any()
 
@@ -235,7 +237,7 @@ class WsTestConnection(private val socket: Socket, autoPong: Boolean) : AutoClos
     }
 
     private fun writeFrame(opcode: Int, payload: ByteArray) {
-        val header = java.io.ByteArrayOutputStream()
+        val header = ByteArrayOutputStream()
         header.write(0x80 or opcode) // FIN + opcode, server frames are never masked
         val length = payload.size
         if (length < 126) {

@@ -225,7 +225,7 @@ class CoroutineWebSocketTest {
     }
 
     @Test
-    fun `listeners fan out concurrently while caller sends independently`() = runBlocking {
+    fun `listeners fan out concurrently while caller sends independently`(): Unit = runBlocking {
         val fake = FakeSession()
         val api = newChatApi(RecordingWebSocketClient { _, _ -> Mono.just(fake) })
         val session = api.chat("room")
@@ -253,7 +253,25 @@ class CoroutineWebSocketTest {
     }
 
     @Test
-    fun `close resolves completion and terminates the session`() = runBlocking {
+    fun `overflowing the pending buffer without listeners closes with internal error`(): Unit = runBlocking {
+        val fake = FakeSession()
+        val api = newChatApi(RecordingWebSocketClient { _, _ -> Mono.just(fake) })
+        val session = api.chat("room")
+        val listener = session.listen(this) {}
+        fake.awaitInboundSubscribers(1)
+        listener.cancel()
+        awaitUntil("listener removed") { session.listenerCount == 0 }
+
+        repeat(WebSocketSession.DEFAULT_LISTENER_BUFFER_CAPACITY + 1) {
+            fake.tryEmit(WebSocketMessage.text("unread-$it"))
+        }
+
+        val close = withTimeout(5_000) { session.completion.await() }
+        assertThat(close.status).isEqualTo(WebSocketCloseStatus.INTERNAL_ERROR)
+    }
+
+    @Test
+    fun `close resolves completion and terminates the session`(): Unit = runBlocking {
         val api = newChatApi(RecordingWebSocketClient { _, _ -> Mono.just(FakeSession()) })
 
         val session = api.chat("room")
@@ -278,7 +296,7 @@ class CoroutineWebSocketTest {
     }
 
     @Test
-    fun `connection sharing is opt in`() = runBlocking {
+    fun `connection sharing is opt in`(): Unit = runBlocking {
         val client = RecordingWebSocketClient { _, _ -> Mono.just(FakeSession()) }
         val api = newChatApi(client)
 
@@ -333,7 +351,7 @@ class CoroutineWebSocketTest {
     }
 
     @Test
-    fun `a per-request options argument reaches the client`() = runBlocking {
+    fun `a per-request options argument reaches the client`(): Unit = runBlocking {
         val client = RecordingWebSocketClient { _, _ -> Mono.just(FakeSession()) }
         val api = newChatApi(client)
 
@@ -344,7 +362,7 @@ class CoroutineWebSocketTest {
     }
 
     @Test
-    fun `cancelling the handshake await aborts the dial`() = runBlocking {
+    fun `cancelling the handshake await aborts the dial`(): Unit = runBlocking {
         val client = RecordingWebSocketClient { _, _ ->
             Flux.never<WebSocketSession>().doOnCancel { dialAborted.incrementAndGet() }
         }
@@ -363,7 +381,7 @@ class CoroutineWebSocketTest {
     }
 
     @Test
-    fun `handshake failure with an http status goes through the error decoder`() = runBlocking {
+    fun `handshake failure with an http status goes through the error decoder`(): Unit = runBlocking {
         val client = RecordingWebSocketClient { _, _ ->
             Flux.error(WebSocketHandshakeException("handshake rejected", 404))
         }
@@ -384,7 +402,7 @@ class CoroutineWebSocketTest {
     }
 
     @Test
-    fun `handshake failure with an http status falls back to a feign exception`() = runBlocking {
+    fun `handshake failure with an http status falls back to a feign exception`(): Unit = runBlocking {
         val client = RecordingWebSocketClient { _, _ ->
             Flux.error(WebSocketHandshakeException("handshake rejected", 503))
         }
@@ -396,7 +414,7 @@ class CoroutineWebSocketTest {
     }
 
     @Test
-    fun `handshake failure without a status surfaces as websocket handshake exception`() =
+    fun `handshake failure without a status surfaces as websocket handshake exception`(): Unit =
         runBlocking {
             val client = RecordingWebSocketClient { _, _ ->
                 Flux.error(WebSocketHandshakeException("connection refused"))
@@ -465,22 +483,23 @@ class CoroutineWebSocketTest {
     }
 
     @Test
-    fun `the caller thread stays available while the session is idle`() = runBlocking {
+    fun `the caller thread stays available while the session is idle`(): Unit = runBlocking {
         val api = newChatApi(RecordingWebSocketClient { _, _ -> Mono.just(FakeSession()) })
         val singleThread = newSingleThreadContext("ws-caller-thread")
         try {
             withTimeout(10_000) {
                 withContext(singleThread) {
                     val session = api.chat("room")
-                    assertThat(Thread.currentThread().name).isEqualTo("ws-caller-thread")
+                    val callerThread = Thread.currentThread()
+                    assertThat(callerThread.name).startsWith("ws-caller-thread")
 
                     // independent work runs on the same single thread while the session is open
-                    val done = CompletableDeferred<String>()
+                    val done = CompletableDeferred<Thread>()
                     launch(singleThread) {
                         repeat(100) { yield() }
-                        done.complete(Thread.currentThread().name)
+                        done.complete(Thread.currentThread())
                     }
-                    assertThat(done.await()).isEqualTo("ws-caller-thread")
+                    assertThat(done.await()).isSameAs(callerThread)
                     assertThat(session.isOpen).isTrue()
                 }
             }
