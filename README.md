@@ -1413,6 +1413,18 @@ public class Example {
 }
 ```
 
+Header values that an interceptor adds are sent as they are. By default, query values that an interceptor adds are still
+parsed as templates. `template.query("fwd", "{name}")` sends `fwd={name}`, and `{}` fails with "an expression is
+required". Call `literalQueriesAfterResolve(true)` to send them as encoded literals instead. With that, `{name}` goes out
+as `fwd=%7Bname%7D` and `{}` as `fwd=%7B%7D`:
+
+```java
+Bank bank = Feign.builder()
+             .literalQueriesAfterResolve(true)
+             .requestInterceptor(template -> template.query("fwd", "{name}"))
+             .target(Bank.class, "https://api.examplebank.com");
+```
+
 #### Request Interceptors and Retries
 
 When a request is retried, the interceptor runs again on the same `RequestTemplate`, and

@@ -250,7 +250,7 @@ public abstract class Feign {
                 MethodInfo::new,
                 responseInterceptorChain(),
                 new RequestTemplateFactoryResolver(
-                    encoder, queryMapEncoder, emptyQueryValueStrategy)),
+                    encoder, queryMapEncoder, emptyQueryValueStrategy, literalQueriesAfterResolve)),
             invocationHandlerFactory,
             () -> null);
       }
@@ -276,7 +276,8 @@ public abstract class Feign {
               logger,
               logLevel,
               propagationPolicy,
-              new RequestTemplateFactoryResolver(encoder, queryMapEncoder, emptyQueryValueStrategy),
+              new RequestTemplateFactoryResolver(
+                  encoder, queryMapEncoder, emptyQueryValueStrategy, literalQueriesAfterResolve),
               options);
       return new ReflectiveFeign<>(
           contract, methodHandlerFactory, invocationHandlerFactory, () -> null);

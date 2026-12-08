@@ -33,6 +33,7 @@ final class RequestTemplateFactoryResolver {
   private final Encoder encoder;
   private final QueryMapEncoder queryMapEncoder;
   private final EmptyQueryValueStrategy emptyQueryValueStrategy;
+  private final boolean literalQueriesAfterResolve;
 
   RequestTemplateFactoryResolver(Encoder encoder, QueryMapEncoder queryMapEncoder) {
     this(encoder, queryMapEncoder, StandardEmptyQueryValueStrategy.BARE);
@@ -42,12 +43,29 @@ final class RequestTemplateFactoryResolver {
       Encoder encoder,
       QueryMapEncoder queryMapEncoder,
       EmptyQueryValueStrategy emptyQueryValueStrategy) {
+    this(encoder, queryMapEncoder, emptyQueryValueStrategy, false);
+  }
+
+  RequestTemplateFactoryResolver(
+      Encoder encoder,
+      QueryMapEncoder queryMapEncoder,
+      EmptyQueryValueStrategy emptyQueryValueStrategy,
+      boolean literalQueriesAfterResolve) {
     this.encoder = checkNotNull(encoder, "encoder");
     this.queryMapEncoder = checkNotNull(queryMapEncoder, "queryMapEncoder");
     this.emptyQueryValueStrategy = emptyQueryValueStrategy;
+    this.literalQueriesAfterResolve = literalQueriesAfterResolve;
   }
 
   public RequestTemplate.Factory resolve(Target<?> target, MethodMetadata md) {
+    RequestTemplate.Factory factory = factoryFor(target, md);
+    if (!literalQueriesAfterResolve) {
+      return factory;
+    }
+    return argv -> factory.create(argv).literalQueriesAfterResolve(true);
+  }
+
+  private RequestTemplate.Factory factoryFor(Target<?> target, MethodMetadata md) {
     if (!md.formParams().isEmpty() && md.template().bodyTemplate() == null) {
       return new BuildFormEncodedTemplateFromArgs(
           md, encoder, queryMapEncoder, target, emptyQueryValueStrategy);

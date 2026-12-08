@@ -262,7 +262,7 @@ public final class AsyncFeign<C> {
               methodInfoResolver,
               responseInterceptorChain(),
               new RequestTemplateFactoryResolver(
-                  encoder, queryMapEncoder, emptyQueryValueStrategy));
+                  encoder, queryMapEncoder, emptyQueryValueStrategy, literalQueriesAfterResolve));
       final ReflectiveFeign<C> feign =
           new ReflectiveFeign<>(
               contract, methodHandlerFactory, invocationHandlerFactory, defaultContextSupplier);
