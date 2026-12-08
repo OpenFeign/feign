@@ -37,5 +37,5 @@ runs:
         GPG_PASSPHRASE: ${{ inputs.gpg-passphrase }}
       run: >
         ./mvnw -ntp -B -nsu -s .github/settings.xml -P release,jdk28-modules
-        -pl -:feign-benchmark,-:feign-vertx4-test,-:feign-vertx5-test,-:feign-example-github,-:feign-example-github-with-coroutine,-:feign-example-wikipedia,-:feign-example-wikipedia-with-springboot
+        -pl -:feign-benchmark,-:feign-vertx4-test,-:feign-vertx5-test,-:feign-cdi5-test,-:feign-example-github,-:feign-example-github-with-coroutine,-:feign-example-wikipedia,-:feign-example-wikipedia-with-springboot
         -DskipTests=true deploy
