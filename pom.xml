@@ -112,6 +112,7 @@
     <module>slf4j</module>
     <module>spring</module>
     <module>spring-bean</module>
+    <module>spring-bean6-test</module>
     <module>spring4</module>
     <module>soap</module>
     <module>soap-jakarta</module>

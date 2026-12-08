@@ -1,7 +1,7 @@
 Feign Spring Bean
 =================
 
-This module registers Feign interfaces as Spring beans, so you can inject them by type. It needs Java 17. It is built and tested against Spring Framework 7.1 and Spring Boot 4.2, and only uses APIs that Spring Framework 6 also has. It works with Spring Boot, but doesn't need it.
+This module registers Feign interfaces as Spring beans, so you can inject them by type. It needs Java 17. It is built against Spring Framework 7.1 and Spring Boot 4.2, and its tests also run on Spring Framework 6.2 and Spring Boot 3.5. It works with Spring Boot, but doesn't need it.
 
 Add the dependency:
 
