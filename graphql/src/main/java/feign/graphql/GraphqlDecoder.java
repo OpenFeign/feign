@@ -209,21 +209,19 @@ public class GraphqlDecoder implements Decoder {
   private CompletableFuture<Object> futureOf(Subscription subscription, Type elementType) {
     var future = new CompletableFuture<>();
     // Cancelling must reach the socket, or a cancelled future leaks the connection and its worker.
-    future.whenComplete(
-        (ignored, error) -> {
-          if (future.isCancelled()) {
-            subscription.unsubscribe();
-          }
-        });
+    future.whenComplete((ignored, error) -> {
+      if (future.isCancelled()) {
+        subscription.unsubscribe();
+      }
+    });
     try {
-      executor.execute(
-          () -> {
-            try {
-              future.complete(first(subscription, elementType, 0).orElse(null));
-            } catch (Throwable e) {
-              future.completeExceptionally(e);
-            }
-          });
+      executor.execute(() -> {
+        try {
+          future.complete(first(subscription, elementType, 0).orElse(null));
+        } catch (Throwable e) {
+          future.completeExceptionally(e);
+        }
+      });
     } catch (RejectedExecutionException e) {
       subscription.unsubscribe();
       future.completeExceptionally(e);
@@ -234,14 +232,13 @@ public class GraphqlDecoder implements Decoder {
   private Stream<Object> elements(Subscription subscription, Type elementType, long timeoutMillis) {
     return subscription
         .payloads(timeoutMillis)
-        .map(
-            payload -> {
-              try {
-                return unwrap(payload, elementType, 200, subscription.request());
-              } catch (IOException e) {
-                throw new UncheckedIOException(e);
-              }
-            });
+        .map(payload -> {
+          try {
+            return unwrap(payload, elementType, 200, subscription.request());
+          } catch (IOException e) {
+            throw new UncheckedIOException(e);
+          }
+        });
   }
 
   private Flow.Publisher<Object> publish(Subscription subscription, Type elementType) {
@@ -257,18 +254,17 @@ public class GraphqlDecoder implements Decoder {
         return;
       }
       try {
-        executor.execute(
-            () -> {
-              try (var elements = elements(subscription, elementType, 0)) {
-                var iterator = elements.iterator();
-                while (iterator.hasNext() && publisher.hasSubscribers()) {
-                  publisher.submit(iterator.next());
-                }
-                publisher.close();
-              } catch (Throwable e) {
-                publisher.closeExceptionally(e);
-              }
-            });
+        executor.execute(() -> {
+          try (var elements = elements(subscription, elementType, 0)) {
+            var iterator = elements.iterator();
+            while (iterator.hasNext() && publisher.hasSubscribers()) {
+              publisher.submit(iterator.next());
+            }
+            publisher.close();
+          } catch (Throwable e) {
+            publisher.closeExceptionally(e);
+          }
+        });
       } catch (RejectedExecutionException e) {
         // A subscriber must always get a terminal signal; stranding it is worse than failing it.
         subscription.unsubscribe();

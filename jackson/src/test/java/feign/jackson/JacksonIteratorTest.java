@@ -106,13 +106,12 @@ class JacksonIteratorTest {
   @Test
   void unmodifiable() throws IOException {
     assertThatExceptionOfType(UnsupportedOperationException.class)
-        .isThrownBy(
-            () -> {
-              JacksonIterator<String> it = iterator(String.class, "[\"test\"]");
+        .isThrownBy(() -> {
+          JacksonIterator<String> it = iterator(String.class, "[\"test\"]");
 
-              assertThat(it).toIterable().containsExactly("test");
-              it.remove();
-            });
+          assertThat(it).toIterable().containsExactly("test");
+          it.remove();
+        });
   }
 
   @Test

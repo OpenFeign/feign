@@ -32,11 +32,10 @@ class ReactiveDelegatingContractTest {
   @Test
   void onlyReactiveReturnTypesSupported() {
     assertThatExceptionOfType(IllegalArgumentException.class)
-        .isThrownBy(
-            () -> {
-              Contract contract = new ReactiveDelegatingContract(new DefaultContract());
-              contract.parseAndValidateMetadata(TestSynchronousService.class);
-            });
+        .isThrownBy(() -> {
+          Contract contract = new ReactiveDelegatingContract(new DefaultContract());
+          contract.parseAndValidateMetadata(TestSynchronousService.class);
+        });
   }
 
   @Test
@@ -54,11 +53,10 @@ class ReactiveDelegatingContractTest {
   @Test
   void streamsAreNotSupported() {
     assertThatExceptionOfType(IllegalArgumentException.class)
-        .isThrownBy(
-            () -> {
-              Contract contract = new ReactiveDelegatingContract(new DefaultContract());
-              contract.parseAndValidateMetadata(StreamsService.class);
-            });
+        .isThrownBy(() -> {
+          Contract contract = new ReactiveDelegatingContract(new DefaultContract());
+          contract.parseAndValidateMetadata(StreamsService.class);
+        });
   }
 
   public interface TestSynchronousService {

@@ -30,10 +30,9 @@ class GitHubExampleIT {
   void runMain() throws Exception {
     final String jar =
         Arrays.stream(new File("target").listFiles())
-            .filter(
-                file ->
-                    file.getName().startsWith("feign-example-github-with-coroutine")
-                        && file.getName().endsWith(".jar"))
+            .filter(file ->
+                file.getName().startsWith("feign-example-github-with-coroutine")
+                    && file.getName().endsWith(".jar"))
             .findFirst()
             .map(File::getAbsolutePath)
             .get();

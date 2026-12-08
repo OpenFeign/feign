@@ -80,14 +80,13 @@ public final class StreamDecoder implements Decoder {
         (Iterator<?>) iteratorDecoder.decode(response, new IteratorParameterizedType(streamType));
 
     return StreamSupport.stream(Spliterators.spliteratorUnknownSize(iterator, 0), false)
-        .onClose(
-            () -> {
-              if (iterator instanceof Closeable) {
-                ensureClosed((Closeable) iterator);
-              } else {
-                ensureClosed(response);
-              }
-            });
+        .onClose(() -> {
+          if (iterator instanceof Closeable) {
+            ensureClosed((Closeable) iterator);
+          } else {
+            ensureClosed(response);
+          }
+        });
   }
 
   public static boolean isStream(Type type) {

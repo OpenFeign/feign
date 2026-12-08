@@ -385,15 +385,14 @@ public final class RequestTemplate implements Serializable {
   }
 
   private void rebuildQueries() {
-    this.queries.replaceAll(
-        (key, queryTemplate) ->
-            QueryTemplate.create(
-                queryTemplate.getName(),
-                queryTemplate.getDeclaredValues(),
-                charset,
-                collectionFormat,
-                decodeSlash,
-                emptyQueryValueStrategy));
+    this.queries.replaceAll((key, queryTemplate) ->
+        QueryTemplate.create(
+            queryTemplate.getName(),
+            queryTemplate.getDeclaredValues(),
+            charset,
+            collectionFormat,
+            decodeSlash,
+            emptyQueryValueStrategy));
   }
 
   /**
@@ -762,16 +761,15 @@ public final class RequestTemplate implements Serializable {
    */
   public Map<String, Collection<String>> queries() {
     Map<String, Collection<String>> queryMap = new LinkedHashMap<>();
-    this.queries.forEach(
-        (key, queryTemplate) -> {
-          if (queryTemplate.isDropped()) {
-            return;
-          }
-          List<String> values = new ArrayList<>(queryTemplate.getValues());
+    this.queries.forEach((key, queryTemplate) -> {
+      if (queryTemplate.isDropped()) {
+        return;
+      }
+      List<String> values = new ArrayList<>(queryTemplate.getValues());
 
-          /* add the expanded collection, but lock it */
-          queryMap.put(key, Collections.unmodifiableList(values));
-        });
+      /* add the expanded collection, but lock it */
+      queryMap.put(key, Collections.unmodifiableList(values));
+    });
 
     return Collections.unmodifiableMap(queryMap);
   }
@@ -927,15 +925,14 @@ public final class RequestTemplate implements Serializable {
    */
   public Map<String, Collection<String>> headers() {
     Map<String, Collection<String>> headerMap = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-    this.headers.forEach(
-        (key, headerTemplate) -> {
-          List<String> values = new ArrayList<>(headerTemplate.getValues());
+    this.headers.forEach((key, headerTemplate) -> {
+      List<String> values = new ArrayList<>(headerTemplate.getValues());
 
-          /* add the expanded collection, but only if it has values */
-          if (!values.isEmpty()) {
-            headerMap.put(key, values);
-          }
-        });
+      /* add the expanded collection, but only if it has values */
+      if (!values.isEmpty()) {
+        headerMap.put(key, values);
+      }
+    });
     return headerMap;
   }
 

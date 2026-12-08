@@ -256,7 +256,8 @@ class MultiEncoderTest {
               - SelfDeclaringJsonEncoder
               - RecordingEncoder when Content-Type is XML
             Register an encoder that accepts it, or add a catch-all\
-             (EncoderPredicate.any()) last.""");
+             (EncoderPredicate.any()) last.\
+            """);
   }
 
   @Test
@@ -356,7 +357,8 @@ class MultiEncoderTest {
               - SelfDeclaringJsonEncoder
               - MultiEncoder:
                 - SelfDeclaringJsonEncoder
-                - RecordingEncoder when Content-Type is XML""");
+                - RecordingEncoder when Content-Type is XML\
+            """);
   }
 
   @Test

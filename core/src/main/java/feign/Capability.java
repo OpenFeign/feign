@@ -60,16 +60,15 @@ public interface Capability {
         .filter(method -> method.getName().equals("enrich"))
         .filter(method -> method.getReturnType().isAssignableFrom(capabilityToEnrich))
         .findFirst()
-        .map(
-            method -> {
-              try {
-                return method.invoke(capability, target);
-              } catch (IllegalAccessException
-                  | IllegalArgumentException
-                  | InvocationTargetException e) {
-                throw new RuntimeException("Unable to enrich " + target, e);
-              }
-            })
+        .map(method -> {
+          try {
+            return method.invoke(capability, target);
+          } catch (IllegalAccessException
+              | IllegalArgumentException
+              | InvocationTargetException e) {
+            throw new RuntimeException("Unable to enrich " + target, e);
+          }
+        })
         .orElse(target);
   }
 

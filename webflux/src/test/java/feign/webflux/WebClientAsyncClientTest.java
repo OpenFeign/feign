@@ -177,11 +177,10 @@ class WebClientAsyncClientTest {
     TestApi api =
         AsyncFeign.<TestApi>builder()
             .client(new WebClientAsyncClient<>())
-            .decoder(
-                (response, type) -> {
-                  decodingThread.set(Thread.currentThread());
-                  return new Decoder.Default().decode(response, type);
-                })
+            .decoder((response, type) -> {
+              decodingThread.set(Thread.currentThread());
+              return new Decoder.Default().decode(response, type);
+            })
             .target(TestApi.class, server.url("/").toString());
 
     Thread callerThread = Thread.currentThread();

@@ -56,14 +56,9 @@ class RequestInterceptorRetryTest {
     return Feign.builder()
         .decoder(new StringDecoder())
         .retryer(new DefaultRetryer(1, 1, 2))
-        .errorDecoder(
-            (_, response) ->
-                new RetryableException(
-                    response.status(),
-                    "retry",
-                    HttpMethod.POST,
-                    NO_RETRY_AFTER,
-                    response.request()))
+        .errorDecoder((_, response) ->
+            new RetryableException(
+                response.status(), "retry", HttpMethod.POST, NO_RETRY_AFTER, response.request()))
         .requestInterceptor(interceptor)
         .target(Api.class, "http://localhost:" + server.getPort());
   }
@@ -90,10 +85,11 @@ class RequestInterceptorRetryTest {
     AtomicInteger invocations = new AtomicInteger();
 
     String response =
-        api(template -> {
-              template.header("X-Checksum", Collections.emptyList());
-              template.header("X-Checksum", "c-" + invocations.incrementAndGet());
-            })
+        api(
+                template -> {
+                  template.header("X-Checksum", Collections.emptyList());
+                  template.header("X-Checksum", "c-" + invocations.incrementAndGet());
+                })
             .post();
 
     assertThat(response).isEqualTo("success!");

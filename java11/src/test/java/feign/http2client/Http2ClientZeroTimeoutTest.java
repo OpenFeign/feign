@@ -72,17 +72,16 @@ class Http2ClientZeroTimeoutTest {
 
   static Stream<Arguments> zeroAndPositiveTimeouts() {
     return Stream.of(Mode.values())
-        .flatMap(
-            mode ->
-                Stream.of(
-                    Arguments.of(mode, "zero read timeout", POSITIVE_TIMEOUT_MILLIS, 0),
-                    Arguments.of(mode, "zero connect timeout", 0, POSITIVE_TIMEOUT_MILLIS),
-                    Arguments.of(mode, "zero connect and read timeout", 0, 0),
-                    Arguments.of(
-                        mode,
-                        "positive connect and read timeout",
-                        POSITIVE_TIMEOUT_MILLIS,
-                        POSITIVE_TIMEOUT_MILLIS)));
+        .flatMap(mode ->
+            Stream.of(
+                Arguments.of(mode, "zero read timeout", POSITIVE_TIMEOUT_MILLIS, 0),
+                Arguments.of(mode, "zero connect timeout", 0, POSITIVE_TIMEOUT_MILLIS),
+                Arguments.of(mode, "zero connect and read timeout", 0, 0),
+                Arguments.of(
+                    mode,
+                    "positive connect and read timeout",
+                    POSITIVE_TIMEOUT_MILLIS,
+                    POSITIVE_TIMEOUT_MILLIS)));
   }
 
   @AfterEach

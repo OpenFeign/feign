@@ -189,20 +189,18 @@ class RetryTest {
   void postWhoseDecodeFailsAfterAResponseIsNotResent() {
     Api api =
         Feign.builder()
-            .client(
-                (request, options) -> {
-                  calls.incrementAndGet();
-                  return Response.builder()
-                      .status(200)
-                      .headers(Collections.emptyMap())
-                      .request(request)
-                      .body("success!", UTF_8)
-                      .build();
-                })
-            .decoder(
-                (response, type) -> {
-                  throw new IllegalStateException(new ConnectException("from the decoder"));
-                })
+            .client((request, options) -> {
+              calls.incrementAndGet();
+              return Response.builder()
+                  .status(200)
+                  .headers(Collections.emptyMap())
+                  .request(request)
+                  .body("success!", UTF_8)
+                  .build();
+            })
+            .decoder((response, type) -> {
+              throw new IllegalStateException(new ConnectException("from the decoder"));
+            })
             .retryPolicy(
                 RetryPolicy.builder()
                     .backoff(Duration.ZERO, Duration.ZERO, 1)
@@ -245,11 +243,10 @@ class RetryTest {
   void retryPolicyDoesNotRetryAnErrorFromASyncClient() {
     Api api =
         Feign.builder()
-            .client(
-                (request, options) -> {
-                  calls.incrementAndGet();
-                  throw new LinkageError("fatal");
-                })
+            .client((request, options) -> {
+              calls.incrementAndGet();
+              throw new LinkageError("fatal");
+            })
             .retryPolicy(retryingAnyFailureUpTo(3))
             .target(Api.class, "http://localhost:0");
 
