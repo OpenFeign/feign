@@ -123,6 +123,8 @@ public class CoroutineFeign<C> {
             new DefaultClient(null, null), LazyInitializedExecutorService.instance);
     private MethodInfoResolver methodInfoResolver = KotlinMethodInfo::createInstance;
     private SseClient sseClient;
+    private WebSocketClient webSocketClient;
+    private WebSocketSessionRegistry webSocketSessionRegistry = new WebSocketSessionRegistry();
 
     @Deprecated
     public CoroutineBuilder<C> defaultContextSupplier(Supplier<C> supplier) {
@@ -149,6 +151,38 @@ public class CoroutineFeign<C> {
     @Experimental
     public CoroutineBuilder<C> sseClient(SseClient sseClient) {
       this.sseClient = Objects.requireNonNull(sseClient, "sseClient must not be null");
+      return this;
+    }
+
+    /**
+     * Registers the client that opens {@link WebSocket} sessions, for example {@code
+     * feign-webflux}'s {@code WebClientWebSocketClient}. The buffered {@link AsyncClient} set
+     * through {@link #client(AsyncClient)} keeps handling all other methods unchanged.
+     *
+     * <p>You must register one if your interface has {@code @WebSocket} methods. Like the SSE
+     * client, a WebSocket client does not receive the request context from {@link
+     * #defaultContextSupplier(AsyncContextSupplier)}; if a handshake needs that context, resolve it
+     * in a {@link feign.RequestInterceptor} that does not depend on the calling thread, because
+     * interceptors run when the method is invoked.
+     */
+    @Experimental
+    public CoroutineBuilder<C> webSocketClient(WebSocketClient webSocketClient) {
+      this.webSocketClient =
+          Objects.requireNonNull(webSocketClient, "webSocketClient must not be null");
+      return this;
+    }
+
+    /**
+     * Sets the lifecycle owner for reusable {@link WebSocketSession}s. Call the registry's suspend
+     * {@code closeAll()} from the application graceful-shutdown coroutine to close sessions and
+     * cancel pending handshakes without blocking a transport thread.
+     */
+    @Experimental
+    public CoroutineBuilder<C> webSocketSessionRegistry(
+        WebSocketSessionRegistry webSocketSessionRegistry) {
+      this.webSocketSessionRegistry =
+          Objects.requireNonNull(
+              webSocketSessionRegistry, "webSocketSessionRegistry must not be null");
       return this;
     }
 
@@ -199,7 +233,9 @@ public class CoroutineFeign<C> {
               .client((AsyncClient<Object>) client)
               .decoder(decoder)
               .errorDecoder(errorDecoder)
-              .contract(new SseContract(contract, sseClient != null))
+              .contract(
+                  new WebSocketContract(
+                      new SseContract(contract, sseClient != null), webSocketClient != null))
               .retryer(retryer)
               .logger(logger)
               .encoder(encoder)
@@ -220,6 +256,15 @@ public class CoroutineFeign<C> {
       if (sseClient != null) {
         asyncBuilder.methodInterceptor(
             new SseMethodInterceptor(sseClient, options, errorDecoder, requestInterceptors));
+      }
+      if (webSocketClient != null) {
+        asyncBuilder.methodInterceptor(
+            new WebSocketMethodInterceptor(
+                webSocketClient,
+                options,
+                errorDecoder,
+                requestInterceptors,
+                webSocketSessionRegistry));
       }
       AsyncFeign<C> asyncFeign = (AsyncFeign<C>) asyncBuilder.build();
       return new CoroutineFeign<>(asyncFeign);

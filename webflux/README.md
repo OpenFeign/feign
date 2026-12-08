@@ -108,25 +108,134 @@ Behavior notes for the streaming client:
 - There is no automatic reconnection, and no `Last-Event-ID` tracking or replay. The event
   `retry` and `id` fields are exposed exactly as received.
 
-## Spring configuration
+## WebSocket sessions
 
-A Spring-managed `WebClient.Builder` can be passed to the adapter so its connector, filters,
-codecs and other settings are reused. For a Reactor Netty connector, Spring Boot's default shared
-resources let the client share the application's event-loop resources.
+`WebClientWebSocketClient` implements the `WebSocketClient` SPI from
+[`feign-kotlin`](../kotlin/README.md). A method annotated with `@WebSocket` returns a live,
+full-duplex `WebSocketSession`: register a `listen(scope) { ... }` callback for inbound messages,
+then use the returned session's suspending `send` method whenever the application needs to write.
+The hot inbound `Flow<WebSocketMessage>` remains available for Reactor/Flow composition; use either
+inbound consumption style per session. Spring's reactive `WebSocketClient`
+performs the upgrade and keeps socket I/O on its reactive transport; a quiet, open connection does
+not park a calling coroutine thread. Event-loop callbacks must remain short and non-blocking.
 
 ```kotlin
-@Configuration
-class GitHubClientConfiguration {
-  @Bean
-  fun gitHubApi(builder: WebClient.Builder): GitHubApi {
-    @Suppress("UNCHECKED_CAST")
-    return CoroutineFeign.builder<GitHubApi>()
-      .client(WebClientAsyncClient<Any>(builder) as AsyncClient<GitHubApi>)
-      .decoder(JacksonDecoder())
-      .target(GitHubApi::class.java, "https://api.github.com")
+val api = CoroutineFeign.builder<ChatApi>()
+  .client(WebClientAsyncClient<Any>())
+  .webSocketClient(
+    WebClientWebSocketClient.builder()
+      .pingInterval(Duration.ofSeconds(20)) // optional health-check ping; disabled by default
+      .maxIdleDuration(Duration.ofMinutes(2)) // optional inbound-idle close; disabled by default
+      .build())
+  .target(ChatApi::class.java, "https://chat.example.com")
+```
+
+The builder also accepts a Spring `WebSocketClient` via `delegate(...)`, and lets applications set
+the bounded inbound buffer capacity. `pingInterval` sends periodic ping frames; `maxIdleDuration`
+closes a connection after no inbound activity for the configured duration. Both policies are
+optional. Health-check pings and idle expiry use shared asynchronous scheduling, not a thread per
+connection. WebSocket `Request.Options` read timeouts do not bound a session's lifetime; configure
+the handshake connect timeout on the underlying transport.
+
+For Reactor Netty, applications can share the same `HttpClient` (and therefore its event-loop
+resources) between `WebClientAsyncClient` and the WebSocket transport:
+
+```kotlin
+val httpClient = HttpClient.create()
+val webClient = WebClient.builder()
+  .clientConnector(ReactorClientHttpConnector(httpClient))
+  .build()
+val webSocketClient = WebClientWebSocketClient.builder()
+  .delegate(ReactorNettyWebSocketClient(httpClient))
+  .build()
+```
+
+A WebFlux server can relay a downstream WebSocket to an upstream Feign WebSocket in one
+Flow/Reactor composition. Use the session's `inbound` flow for the upstream-to-downstream direction
+and bridge the server's inbound publisher to `session.send` for the reverse direction. Tie both
+subscriptions and the upstream session to the server handler's cancellation/lifecycle. Feign
+provides the outbound client session, not a server endpoint abstraction. The executable in-process
+relay test is [WebFluxWebSocketRelayTest](src/test/kotlin/feign/webflux/WebFluxWebSocketRelayTest.kt);
+it verifies both frame directions and that an idle relay does not occupy its caller thread.
+
+For example, the core of a Spring WebFlux `WebSocketHandler` can be structured as follows (frame
+conversion omitted for brevity):
+
+```kotlin
+override fun handle(client: WebSocketSession): Mono<Void> = mono {
+  val upstream = liveApi.connect() // dials a new upstream unless @WebSocket(shared = true)
+  try {
+    coroutineScope {
+      val upstreamToClient = launch {
+        client.send(upstream.inbound.asFlux().map(::toSpringFrame)).awaitSingleOrNull()
+      }
+      client.receive().asFlow()
+        .map(::toFeignMessage)
+        .collect { upstream.send(it) }
+      upstreamToClient.cancelAndJoin()
+      upstream.close()
+    }
+  } finally {
+    if (upstream.isOpen) upstream.close()
   }
+  null
 }
 ```
+
+In a production handler, use `session.copy()` when each downstream client must have its own
+upstream connection; session reuse is opt-in per API method with `@WebSocket(shared = true)`.
+The relay test above demonstrates the complete two-way arrangement and cleanup. While both sockets
+are idle, the suspended coroutine and reactive subscriptions do not pin a caller thread; the
+transport's shared event loops continue to multiplex socket I/O.
+
+`@Sse` and `@WebSocket` are mutually exclusive on an individual method, but separate methods in
+one Feign interface may use both clients. See the [`feign-kotlin` API guide](../kotlin/README.md#websocket-sessions)
+for the session lifecycle and signature requirements.
+
+## Spring configuration
+
+Inject Spring's reactive `WebSocketClient` into the WebSocket adapter. A `WebClient` itself is
+HTTP-only and cannot perform the WebSocket upgrade; when using Reactor Netty, configure both it and
+the `WebSocketClient` from the same `HttpClient` to share event-loop resources. Put the target host
+in `application.yml`; declare the Feign proxy and session registry as singleton beans. Close the registry from the application's graceful-shutdown coroutine with the suspend
+`closeAll()` method; this gracefully closes sessions and cancels handshakes without blocking a
+transport event loop.
+
+```yaml
+remote:
+  live:
+    base-url: wss://stream.example.com
+```
+
+```kotlin
+@ConfigurationProperties("remote.live")
+data class LiveProperties(var baseUrl: String = "")
+
+@Configuration
+@EnableConfigurationProperties(LiveProperties::class)
+class LiveClientConfiguration {
+  @Bean
+  fun liveSessions() = WebSocketSessionRegistry()
+
+  @Bean
+  fun liveApi(
+    webSocketClient: org.springframework.web.reactive.socket.client.WebSocketClient,
+    properties: LiveProperties,
+    liveSessions: WebSocketSessionRegistry,
+  ): LiveApi = CoroutineFeign.builder<LiveApi>()
+    .webSocketClient(WebClientWebSocketClient(webSocketClient))
+    .webSocketSessionRegistry(liveSessions)
+    .target(LiveApi::class.java, properties.baseUrl)
+}
+
+// Application services inject the singleton LiveApi and connect/send/listen through it.
+```
+
+`@FeignClient` belongs to the separate Spring Cloud OpenFeign integration and does not currently
+create a `CoroutineFeign` WebSocket proxy. The configuration bean above is the supported Spring
+integration pattern in this PR: URL resolution and singleton lifecycle stay in Spring, while the
+interface remains a regular Feign contract. Configure the injected `WebSocketClient` from your
+shared `HttpClient`, for example `ReactorNettyWebSocketClient(httpClient)`, as shown earlier.
 
 ## Reusing WebClient configuration
 
