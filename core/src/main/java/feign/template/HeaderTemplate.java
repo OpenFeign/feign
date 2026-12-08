@@ -25,6 +25,7 @@ import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.stream.Collectors;
 import java.util.stream.StreamSupport;
@@ -70,12 +71,22 @@ public final class HeaderTemplate {
    * @return a new Header Template with the values added.
    */
   public static HeaderTemplate append(HeaderTemplate headerTemplate, Iterable<String> values) {
-    LinkedHashSet<String> headerValues = new LinkedHashSet<>(headerTemplate.getValues());
-    headerValues.addAll(
-        StreamSupport.stream(values.spliterator(), false)
-            .filter(Util::isNotBlank)
-            .collect(Collectors.toCollection(LinkedHashSet::new)));
-    return create(headerTemplate.getName(), headerValues);
+    Set<String> seen = new LinkedHashSet<>();
+    List<Template> kept = new ArrayList<>();
+    for (Template template : headerTemplate.values) {
+      if (seen.add(stripCrlf(template.toString()))) {
+        kept.add(template);
+      }
+    }
+    HeaderTemplate appended =
+        create(
+            headerTemplate.getName(),
+            StreamSupport.stream(values.spliterator(), false)
+                .filter(Util::isNotBlank)
+                .filter(seen::add)
+                .collect(Collectors.toList()));
+    appended.values.addAll(0, kept);
+    return appended;
   }
 
   /**

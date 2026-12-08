@@ -84,6 +84,7 @@
 
   <modules>
     <module>core</module>
+    <module>cdi</module>
     <module>gson</module>
     <module>http-cache</module>
     <module>httpclient</module>
@@ -232,6 +233,7 @@
     <httpclient5.version>5.6.5</httpclient5.version>
     <javapoet.version>1.13.0</javapoet.version>
     <hystrix-core.version>1.5.18</hystrix-core.version>
+    <jakarta.enterprise.cdi-api.version>4.1.0</jakarta.enterprise.cdi-api.version>
     <jakarta.ws.rs-api-3.version>3.1.0</jakarta.ws.rs-api-3.version>
     <jakarta.ws.rs-api-4.version>4.0.0</jakarta.ws.rs-api-4.version>
     <jakarta.xml.bind-api.version>4.0.5</jakarta.xml.bind-api.version>
@@ -265,6 +267,7 @@
     <spring.version>7.1.0</spring.version>
     <undertow-core.version>2.4.4.Final</undertow-core.version>
     <utils-java.version>1.18.0</utils-java.version>
+    <weld-se.version>6.0.4.Final</weld-se.version>
   </properties>
 
   <dependencyManagement>
@@ -281,6 +284,12 @@
         <version>${project.version}</version>
         <type>test-jar</type>
         <scope>test</scope>
+      </dependency>
+
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>feign-cdi</artifactId>
+        <version>${project.version}</version>
       </dependency>
 
       <dependency>
