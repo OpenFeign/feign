@@ -91,17 +91,15 @@ class QueryMapEncoderTest extends AbstractFeignVertxTest {
     Future<Bill> billFuture = client.makeOrder(order);
 
     /* Then */
-    billFuture.onComplete(
-        res ->
-            testContext.verify(
-                () -> {
-                  if (res.succeeded()) {
-                    assertThat(res.result()).isEqualTo(bill);
-                    testContext.completeNow();
-                  } else {
-                    testContext.failNow(res.cause());
-                  }
-                }));
+    billFuture.onComplete(res ->
+        testContext.verify(() -> {
+          if (res.succeeded()) {
+            assertThat(res.result()).isEqualTo(bill);
+            testContext.completeNow();
+          } else {
+            testContext.failNow(res.cause());
+          }
+        }));
   }
 
   class CustomQueryMapEncoder implements QueryMapEncoder {

@@ -51,17 +51,16 @@ class BridgeMethodTest {
     CrudApi<String> api =
         (CrudApi<String>)
             Feign.builder()
-                .client(
-                    (request, options) -> {
-                      captured.set(request);
-                      return Response.builder()
-                          .status(200)
-                          .reason("OK")
-                          .request(request)
-                          .headers(Collections.emptyMap())
-                          .body("ok", Util.UTF_8)
-                          .build();
-                    })
+                .client((request, options) -> {
+                  captured.set(request);
+                  return Response.builder()
+                      .status(200)
+                      .reason("OK")
+                      .request(request)
+                      .headers(Collections.emptyMap())
+                      .body("ok", Util.UTF_8)
+                      .build();
+                })
                 .target(UserApi.class, "http://localhost:1");
 
     assertThat(api.get("1")).isEqualTo("ok");

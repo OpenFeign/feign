@@ -77,23 +77,22 @@ public class Metrics5CapabilityTest
         tags.length % 2 == 0, "tags must contain key-value pairs %s", Arrays.toString(tags));
 
     return getFeignMetrics().entrySet().stream()
-        .filter(
-            entry -> {
-              MetricName name = entry.getKey();
-              if (!name.getKey().endsWith(suffix)) {
+        .filter(entry -> {
+          MetricName name = entry.getKey();
+          if (!name.getKey().endsWith(suffix)) {
+            return false;
+          }
+
+          for (int i = 0; i < tags.length; i += 2) {
+            if (name.getTags().containsKey(tags[i])) {
+              if (!name.getTags().get(tags[i]).equals(tags[i + 1])) {
                 return false;
               }
+            }
+          }
 
-              for (int i = 0; i < tags.length; i += 2) {
-                if (name.getTags().containsKey(tags[i])) {
-                  if (!name.getTags().get(tags[i]).equals(tags[i + 1])) {
-                    return false;
-                  }
-                }
-              }
-
-              return true;
-            })
+          return true;
+        })
         .findAny()
         .map(Entry::getValue)
         .orElse(null);

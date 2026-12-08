@@ -29,10 +29,9 @@ class PropagateFirstIOExceptionTest {
   @Test
   void propagatesNestedIOE() throws IOException {
     assertThatExceptionOfType(IOException.class)
-        .isThrownBy(
-            () -> {
-              RibbonClient.propagateFirstIOException(new ClientException(new IOException()));
-            });
+        .isThrownBy(() -> {
+          RibbonClient.propagateFirstIOException(new ClientException(new IOException()));
+        });
   }
 
   @Test
@@ -53,11 +52,10 @@ class PropagateFirstIOExceptionTest {
   @Test
   void propagatesDoubleNestedIOE() throws IOException {
     assertThatExceptionOfType(ConnectException.class)
-        .isThrownBy(
-            () -> {
-              RibbonClient.propagateFirstIOException(
-                  new ClientException(new RuntimeException(new ConnectException())));
-            });
+        .isThrownBy(() -> {
+          RibbonClient.propagateFirstIOException(
+              new ClientException(new RuntimeException(new ConnectException())));
+        });
   }
 
   @Test

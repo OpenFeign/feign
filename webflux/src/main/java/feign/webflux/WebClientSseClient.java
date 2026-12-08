@@ -87,11 +87,10 @@ public class WebClientSseClient implements SseClient {
     if (!response.statusCode().is2xxSuccessful()) {
       return response
           .toEntity(byte[].class)
-          .flatMapMany(
-              entity ->
-                  Flux.error(
-                      new SseErrorResponseException(
-                          WebClientExchanges.toFeignResponse(entity, request))));
+          .flatMapMany(entity ->
+              Flux.error(
+                  new SseErrorResponseException(
+                      WebClientExchanges.toFeignResponse(entity, request))));
     }
     return response.bodyToFlux(STRING_SSE_TYPE).map(WebClientSseClient::toSseEvent);
   }

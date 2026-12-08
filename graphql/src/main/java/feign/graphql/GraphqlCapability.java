@@ -95,13 +95,11 @@ public class GraphqlCapability implements Capability {
    */
   private static Executor defaultExecutor() {
     var threads = new AtomicLong();
-    return Executors.newCachedThreadPool(
-        runnable -> {
-          var thread =
-              new Thread(runnable, "feign-graphql-subscription-" + threads.incrementAndGet());
-          thread.setDaemon(true);
-          return thread;
-        });
+    return Executors.newCachedThreadPool(runnable -> {
+      var thread = new Thread(runnable, "feign-graphql-subscription-" + threads.incrementAndGet());
+      thread.setDaemon(true);
+      return thread;
+    });
   }
 
   @Override

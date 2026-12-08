@@ -11,7 +11,16 @@ Feign is a Java to HTTP client binder inspired by [Retrofit](https://github.com/
 ---
 ### Why Feign and not X?
 
-Feign uses tools like Jersey and CXF to write Java clients for ReST or SOAP services. Furthermore, Feign allows you to write your own code on top of http libraries such as Apache HC. Feign connects your code to http APIs with minimal overhead and code via customizable decoders and error handling, which can be written to any text-based http API.
+Feign is a declarative HTTP client: you describe an API as a Java interface, and Feign generates the implementation that builds, sends, and decodes the requests. You write (and unit-test) the interface your application actually depends on, and mock it in tests like any other interface.
+
+When comparing Feign to the alternatives:
+
+- **Plain HTTP toolkits (OkHttp, Apache HttpClient, UniRest)** - these libraries provide the transport: connections, pooling, and low-level request/response objects. Feign does not replace them; it runs on top of a pluggable [`Client`](#client) (Apache HttpClient, OkHttp, Google HTTP Client, or the Java 11 HttpClient). What Feign adds is the interface layer, templated URLs, retries, error handling, and pluggable encoders and decoders.
+- **Retrofit** - the closest relative (Feign was inspired by it). Retrofit is a fine choice, especially on Android. Feign focuses on server-side Java 8+ applications and integrates with the wider JVM ecosystem: `HystrixFeign` for circuit breaking, Micrometer and Dropwizard metrics, SLF4J logging, JAX-RS annotations via the `jaxrs` contract, async calls via `CompletableFuture`, and Spring Cloud OpenFeign for Spring applications.
+- **JAX-RS clients (Jersey, CXF)** - a JAX-RS runtime gives you both server and client tooling, and typed clients are built around the server-side annotation model. With Feign you write a plain interface - annotated with standard JAX-RS annotations if you like (`JAXRSContract`) - and get a working client without hosting a JAX-RS runtime.
+- **Akka HTTP Client** - a Scala toolkit built around the actor model. Feign serves the same need for Java teams that prefer interfaces and blocking or `CompletableFuture`-based calls.
+
+In short: choose Feign when you want HTTP API clients that are readable, mockable Java interfaces, with the transport, codec, metrics, and resilience layers selected from pluggable modules instead of baked in. Feign is limited to text-based APIs (JSON, XML, form data, ...); it is not a general-purpose HTTP toolkit.
 
 ### How does Feign work?
 

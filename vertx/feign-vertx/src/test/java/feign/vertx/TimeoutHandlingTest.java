@@ -74,19 +74,17 @@ class TimeoutHandlingTest extends AbstractFeignVertxTest {
     Future<Collection<Flavor>> flavorsFuture = client.getAvailableFlavors();
 
     /* Then */
-    flavorsFuture.onComplete(
-        res ->
-            testContext.verify(
-                () -> {
-                  if (res.succeeded()) {
-                    testContext.failNow("should timeout!");
-                  } else {
-                    assertThat(res.cause())
-                        .isInstanceOf(TimeoutException.class)
-                        .hasMessageContaining("timeout");
-                    testContext.completeNow();
-                  }
-                }));
+    flavorsFuture.onComplete(res ->
+        testContext.verify(() -> {
+          if (res.succeeded()) {
+            testContext.failNow("should timeout!");
+          } else {
+            assertThat(res.cause())
+                .isInstanceOf(TimeoutException.class)
+                .hasMessageContaining("timeout");
+            testContext.completeNow();
+          }
+        }));
   }
 
   @Test
@@ -107,19 +105,17 @@ class TimeoutHandlingTest extends AbstractFeignVertxTest {
     Future<Collection<Flavor>> flavorsFuture = client.getAvailableFlavors();
 
     /* Then */
-    flavorsFuture.onComplete(
-        res ->
-            testContext.verify(
-                () -> {
-                  if (res.succeeded()) {
-                    Collection<Flavor> flavors = res.result();
-                    assertThat(flavors)
-                        .hasSize(Flavor.values().length)
-                        .containsAll(Arrays.asList(Flavor.values()));
-                    testContext.completeNow();
-                  } else {
-                    testContext.failNow(res.cause());
-                  }
-                }));
+    flavorsFuture.onComplete(res ->
+        testContext.verify(() -> {
+          if (res.succeeded()) {
+            Collection<Flavor> flavors = res.result();
+            assertThat(flavors)
+                .hasSize(Flavor.values().length)
+                .containsAll(Arrays.asList(Flavor.values()));
+            testContext.completeNow();
+          } else {
+            testContext.failNow(res.cause());
+          }
+        }));
   }
 }
