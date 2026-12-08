@@ -109,6 +109,7 @@
     <module>sax</module>
     <module>slf4j</module>
     <module>spring</module>
+    <module>spring-bean</module>
     <module>spring4</module>
     <module>soap</module>
     <module>soap-jakarta</module>
@@ -245,6 +246,7 @@
     <jaxws-api.version>2.3.1</jaxws-api.version>
     <javax.validation-api.version>2.0.1.Final</javax.validation-api.version>
     <jakarta.validation-api.version>3.1.1</jakarta.validation-api.version>
+    <jakarta.servlet-api.version>6.1.0</jakarta.servlet-api.version>
     <hibernate-validator-javax.version>6.2.6.Final</hibernate-validator-javax.version>
     <hibernate-validator-jakarta.version>9.1.0.Final</hibernate-validator-jakarta.version>
     <jakarta.el-3.version>3.0.4</jakarta.el-3.version>
@@ -430,6 +432,12 @@
       <dependency>
         <groupId>${project.groupId}</groupId>
         <artifactId>feign-slf4j</artifactId>
+        <version>${project.version}</version>
+      </dependency>
+
+      <dependency>
+        <groupId>${project.groupId}</groupId>
+        <artifactId>feign-spring-bean</artifactId>
         <version>${project.version}</version>
       </dependency>
 

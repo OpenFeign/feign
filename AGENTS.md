@@ -46,6 +46,7 @@ Feign is a declarative HTTP client library with a modular design:
 - `webflux/` - Non-blocking `AsyncClient` (`WebClientAsyncClient`) based on Spring `WebClient`
 - `http-cache/` - Conditional revalidation (`ETag` / `Last-Modified` / `304 Not Modified`) via the `MethodInterceptor` extension point
 - `cdi/` - Jakarta CDI 4 portable extension that turns `@FeignClient` interfaces into injectable beans (Java 11)
+- `spring-bean/` - `@EnableFeignInterfaces` registers `@FeignInterface` interfaces as Spring beans, plus an optional Boot auto-config that backs off for Spring Cloud OpenFeign (Java 17)
 - `jdk-json/` - Codec for the JDK Simple JSON API (`jdk.incubator.json`, JEP 540). It only builds if you use `-Pjdk28-modules` and a JDK 28 toolchain.
 
 ### Key Design Patterns
