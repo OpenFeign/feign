@@ -69,7 +69,7 @@ public final class RequestTemplate implements Serializable {
   private transient Request.Body body;
   private boolean decodeSlash = true;
   private EmptyQueryValueStrategy emptyQueryValueStrategy = StandardEmptyQueryValueStrategy.BARE;
-  private boolean literalQueriesAfterResolve;
+  private boolean literalQueriesAfterResolve = true;
   private CollectionFormat collectionFormat = CollectionFormat.EXPLODED;
   private MethodMetadata methodMetadata;
   private Target<?> feignTarget;
@@ -391,7 +391,8 @@ public final class RequestTemplate implements Serializable {
   /**
    * Whether query values added once this template is resolved, by a {@link RequestInterceptor} for
    * example, are sent as literals: <code>{name}</code> goes out as <code>%7Bname%7D</code> instead
-   * of being parsed as an expression. Off by default.
+   * of being parsed as an expression. On by default since 14.0; pass {@code false} to parse them as
+   * templates, as Feign 13 does by default.
    *
    * @param literalQueriesAfterResolve to send those values as literals.
    * @return a RequestTemplate for chaining.

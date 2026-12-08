@@ -61,7 +61,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   protected InvocationHandlerFactory invocationHandlerFactory;
   protected boolean dismiss404;
   protected EmptyQueryValueStrategy emptyQueryValueStrategy = StandardEmptyQueryValueStrategy.BARE;
-  protected boolean literalQueriesAfterResolve;
+  protected boolean literalQueriesAfterResolve = true;
   protected boolean decodeErrorResponses;
   protected List<Capability> capabilities = new ArrayList<>();
 
@@ -287,8 +287,9 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   /**
    * Sends query values that a {@link RequestInterceptor} adds as literals, the same way header
    * values already are: <code>template.query("fwd", "{name}")</code> goes out as {@code
-   * fwd=%7Bname%7D} instead of being parsed as an expression, and <code>{}</code> no longer fails.
-   * Off by default, so those values stay templates.
+   * fwd=%7Bname%7D} instead of being parsed as an expression, and <code>{}</code> does not fail. On
+   * by default since 14.0; pass {@code false} to parse them as templates, as Feign 13 does by
+   * default.
    *
    * @since 13.20
    */
