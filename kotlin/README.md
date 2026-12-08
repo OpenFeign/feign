@@ -58,6 +58,69 @@ decoding happens on the thread that completes the future rather than on a
 dedicated pool thread. See `NonBlockingCoroutineFeignTest` for a runnable
 example.
 
+## WebSocket sessions
+
+Methods annotated with `@WebSocket` return a live, full-duplex `WebSocketSession`. A `CoroutineFeign`
+Each invocation opens an independent connection by default. Set `@WebSocket(shared = true)` to
+reuse the in-flight/open session for the same target, method, URL and handshake headers on that
+proxy. `session.copy()` always opens an independent connection with the same resolved handshake
+configuration. A closed or failed shared session is removed and the next API call reconnects.
+
+Register one or more callbacks once; each receives every incoming message in order, independently
+of sends initiated elsewhere. The callback jobs run in the supplied scope, and cancelling one
+unregisters only that callback. Per-listener queues are bounded (default 64); a slow callback
+backpressures fan-out instead of causing unbounded memory growth or silently dropping frames.
+`listenerCount` and `toString()` expose how many callbacks are currently registered. Use either
+`listen(scope) { ... }` or collect `inbound` for a session, not both.
+
+```kotlin
+interface LiveApi {
+    @RequestLine("GET /live")
+    @WebSocket(shared = true)
+    suspend fun connect(): WebSocketSession
+}
+
+// A singleton Spring bean can hold this Feign proxy; endpoint comes from application config.
+val api = CoroutineFeign.builder()
+    .webSocketClient(WebClientWebSocketClient(webSocketClient))
+    .webSocketSessionRegistry(sessionRegistry)
+    .target(LiveApi::class.java, properties.baseUrl)
+
+val session = api.connect() // suspends through the handshake; repeated calls reuse this session because sharing is opted in
+val listening = session.listen(applicationScope) { message -> handleIncoming(message) }
+
+// Send independently from any application-owned coroutine.
+applicationScope.launch { session.send(WebSocketMessage.text("hello")) }
+
+// When explicitly creating another simultaneous connection:
+val anotherSession = session.copy()
+```
+
+For Spring, inject Spring's reactive `WebSocketClient` (not `WebClient`, which is HTTP-only),
+declare the Feign proxy once as a singleton `@Bean`, and read the target URL from `application.yml`;
+callers inject that API rather than invoking `target(...)`. The registry can also
+be closed from the application graceful-shutdown coroutine with `sessionRegistry.closeAll()`;
+this suspend cleanup also cancels pending handshakes without blocking an event-loop thread. Spring Cloud's `@FeignClient` is not part of OpenFeign's `CoroutineFeign` API;
+this module currently uses a normal Kotlin interface plus a Spring configuration bean.
+
+The WebSocket transport is event-driven: while idle, no caller/coroutine thread is parked waiting
+for a frame. Reactor Netty's shared event loop handles I/O readiness and short callbacks. Handlers
+run in the dispatcher of the scope supplied to `listen`, so use an application dispatcher for
+CPU/blocking work and keep event-loop callbacks short.
+
+`WebSocketSession` also exposes `isOpen`, a terminal `completion`, and an explicit `close` with a
+status and optional reason. Outbound sends are ordered and suspend under bounded backpressure. A
+transport error ends the session and is available from `completion`.
+
+`@Sse` and `@WebSocket` select different streaming protocols and cannot be applied to the same
+method. An interface may declare both kinds of methods; each needs its corresponding client
+registered (`sseClient` and `webSocketClient`). Unannotated methods keep the normal buffered
+coroutine behavior. `WebSocket` methods must be `suspend` and return `WebSocketSession`.
+
+The `WebSocketClient` SPI receives the fully resolved Feign `Request`, including encoded body,
+headers, target and request interceptors. `feign-webflux` supplies `WebClientWebSocketClient`;
+see its [WebFlux usage and transport settings](../webflux/README.md#websocket-sessions).
+
 ## Server-Sent Events (SSE) streaming
 
 Methods with the `@Sse` annotation return a `Flow<SseEvent>`. They run as live streams: events

@@ -112,6 +112,8 @@ public class CoroutineFeign {
             new DefaultClient(null, null), LazyInitializedExecutorService.instance);
     private MethodInfoResolver methodInfoResolver = KotlinMethodInfo::createInstance;
     private SseClient sseClient;
+    private WebSocketClient webSocketClient;
+    private WebSocketSessionRegistry webSocketSessionRegistry = new WebSocketSessionRegistry();
 
     public CoroutineBuilder client(AsyncClient client) {
       this.client = client;
@@ -129,6 +131,35 @@ public class CoroutineFeign {
     @Experimental
     public CoroutineBuilder sseClient(SseClient sseClient) {
       this.sseClient = Objects.requireNonNull(sseClient, "sseClient must not be null");
+      return this;
+    }
+
+    /**
+     * Registers the client that opens {@link WebSocket} sessions, for example {@code
+     * feign-webflux}'s {@code WebClientWebSocketClient}. The buffered {@link AsyncClient} set
+     * through {@link #client(AsyncClient)} keeps handling all other methods unchanged.
+     *
+     * <p>You must register one if your interface has {@code @WebSocket} methods. Request
+     * interceptors run when the method is invoked, so they must not depend on the calling thread.
+     */
+    @Experimental
+    public CoroutineBuilder webSocketClient(WebSocketClient webSocketClient) {
+      this.webSocketClient =
+          Objects.requireNonNull(webSocketClient, "webSocketClient must not be null");
+      return this;
+    }
+
+    /**
+     * Sets the lifecycle owner for reusable {@link WebSocketSession}s. Call the registry's suspend
+     * {@code closeAll()} from the application graceful-shutdown coroutine to close sessions and
+     * cancel pending handshakes without blocking a transport thread.
+     */
+    @Experimental
+    public CoroutineBuilder webSocketSessionRegistry(
+        WebSocketSessionRegistry webSocketSessionRegistry) {
+      this.webSocketSessionRegistry =
+          Objects.requireNonNull(
+              webSocketSessionRegistry, "webSocketSessionRegistry must not be null");
       return this;
     }
 
@@ -153,7 +184,9 @@ public class CoroutineFeign {
               .asyncClient(client)
               .decoder(decoder)
               .errorDecoder(errorDecoder)
-              .contract(new SseContract(contract, sseClient != null))
+              .contract(
+                  new WebSocketContract(
+                      new SseContract(contract, sseClient != null), webSocketClient != null))
               .retryPolicy(retryPolicy)
               .logger(logger)
               .encoder(encoder)
@@ -181,6 +214,15 @@ public class CoroutineFeign {
       if (sseClient != null) {
         feignBuilder.methodInterceptor(
             new SseMethodInterceptor(sseClient, options, errorDecoder, requestInterceptors));
+      }
+      if (webSocketClient != null) {
+        feignBuilder.methodInterceptor(
+            new WebSocketMethodInterceptor(
+                webSocketClient,
+                options,
+                errorDecoder,
+                requestInterceptors,
+                webSocketSessionRegistry));
       }
       return new CoroutineFeign(feignBuilder.build());
     }

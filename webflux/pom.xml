@@ -94,7 +94,16 @@
       <groupId>org.jetbrains.kotlin</groupId>
       <artifactId>kotlin-stdlib-jdk8</artifactId>
       <version>${kotlin.version}</version>
-      <scope>test</scope>
+      <!-- compile scope: the WebSocket session adapter is written in Kotlin -->
+      <optional>true</optional>
+    </dependency>
+    <dependency>
+      <groupId>org.jetbrains.kotlinx</groupId>
+      <artifactId>kotlinx-coroutines-reactor</artifactId>
+      <version>${kotlinx.coroutines.version}</version>
+      <!-- compile scope: the WebSocket session adapter runs on coroutines and bridges to the
+           reactive transport through these extensions -->
+      <optional>true</optional>
     </dependency>
     <dependency>
       <groupId>com.squareup.okhttp3</groupId>
@@ -105,13 +114,27 @@
 
   <build>
     <plugins>
-      <!-- Compiles the Kotlin tests exercising the CoroutineFeign integration. Main sources
-           and the Java tests are compiled by maven-compiler-plugin, as usual. -->
+      <!-- Compiles the Kotlin WebSocket session adapter (main) and the Kotlin tests exercising
+           the CoroutineFeign integration. The Java sources are compiled by maven-compiler-plugin,
+           with its default executions replaced so both compilers cooperate. -->
       <plugin>
         <groupId>org.jetbrains.kotlin</groupId>
         <artifactId>kotlin-maven-plugin</artifactId>
         <version>${kotlin.version}</version>
         <executions>
+          <execution>
+            <id>compile</id>
+            <goals>
+              <goal>compile</goal>
+            </goals>
+            <configuration>
+              <sourceDirs>
+                <sourceDir>${project.basedir}/src/main/kotlin</sourceDir>
+                <sourceDir>${project.basedir}/src/main/java</sourceDir>
+              </sourceDirs>
+              <jvmTarget>17</jvmTarget>
+            </configuration>
+          </execution>
           <execution>
             <id>test-compile</id>
             <goals>
@@ -123,6 +146,36 @@
               </sourceDirs>
               <jvmTarget>17</jvmTarget>
             </configuration>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <groupId>org.apache.maven.plugins</groupId>
+        <artifactId>maven-compiler-plugin</artifactId>
+        <executions>
+          <!-- Replacing default-compile as it is treated specially by maven -->
+          <execution>
+            <id>default-compile</id>
+            <phase>none</phase>
+          </execution>
+          <!-- Replacing default-testCompile as it is treated specially by maven -->
+          <execution>
+            <id>default-testCompile</id>
+            <phase>none</phase>
+          </execution>
+          <execution>
+            <id>java-compile</id>
+            <goals>
+              <goal>compile</goal>
+            </goals>
+            <phase>compile</phase>
+          </execution>
+          <execution>
+            <id>java-test-compile</id>
+            <goals>
+              <goal>testCompile</goal>
+            </goals>
+            <phase>test-compile</phase>
           </execution>
         </executions>
       </plugin>
