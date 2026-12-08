@@ -22,6 +22,7 @@ import feign.Headers;
 import feign.jackson.jr.JacksonJrCodec;
 import feign.json.JsonCodec;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -154,7 +155,7 @@ class GraphqlCodecTest {
     Map<String, Object> dashboard = jsonApi().dashboard();
 
     assertThat(dashboard.keySet()).containsExactlyInAnyOrder("books", "reviews");
-    assertThat((Map<String, Object>) ((java.util.List<?>) dashboard.get("books")).get(0))
+    assertThat((Map<String, Object>) ((List<?>) dashboard.get("books")).get(0))
         .containsEntry("title", "Dune");
   }
 
