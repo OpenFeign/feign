@@ -31,6 +31,10 @@ updates:
         update-types: ["version-update:semver-major"]
       - dependency-name: "org.jboss.weld.se:weld-se-core"
         update-types: ["version-update:semver-major"]
+      - dependency-name: "org.springframework:*"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "org.springframework.boot:*"
+        update-types: ["version-update:semver-major"]
 
   # Jersey 2.x for jaxrs2
   - package-ecosystem: "maven"

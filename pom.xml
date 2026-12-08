@@ -111,6 +111,7 @@
     <module>slf4j</module>
     <module>spring</module>
     <module>spring-bean</module>
+    <module>spring-bean6-test</module>
     <module>spring4</module>
     <module>soap</module>
     <module>soap-jakarta</module>
@@ -176,6 +177,7 @@
     <slf4j.version>2.0.20</slf4j.version>
     <json.version>20260814</json.version>
     <springboot.version>4.2.0</springboot.version>
+    <springboot-3.version>3.5.16</springboot-3.version>
     <reactor.version>3.9.0</reactor.version>
     <kotlinx.coroutines.version>1.11.0</kotlinx.coroutines.version>
 
@@ -267,6 +269,7 @@
     <spring-cloud-dependencies.version>2026.0.0</spring-cloud-dependencies.version>
     <spring-cloud-starter-openfeign.version>5.1.0</spring-cloud-starter-openfeign.version>
     <spring.version>7.1.0</spring.version>
+    <spring-6.version>6.2.19</spring-6.version>
     <undertow-core.version>2.4.4.Final</undertow-core.version>
     <utils-java.version>1.18.0</utils-java.version>
     <weld-se.version>6.0.4.Final</weld-se.version>
