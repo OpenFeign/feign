@@ -532,32 +532,25 @@ public class Http2Client implements Client, AsyncClient {
     }
   }
 
-  private HttpClient getOrCreateClient(Options options) {
-    if (doesClientConfigurationDiffer(options)) {
-      // create a new client from the existing one - but with connectTimeout and followRedirect
-      // settings from options
-      final int clientKey = createClientKey(options);
+  HttpClient getOrCreateClient(Options options) {
+    if (!doesClientConfigurationDiffer(options)) {
+      return client;
+    }
 
-      SoftReference<HttpClient> requestScopedSoftReference = clients.get(clientKey);
-      HttpClient requestScoped =
-          requestScopedSoftReference == null ? null : requestScopedSoftReference.get();
-
-      if (requestScoped == null) {
-        java.net.http.HttpClient.Builder builder =
-            newClientBuilder(options)
-                .sslContext(client.sslContext())
-                .sslParameters(client.sslParameters())
-                .version(client.version());
-        client.authenticator().ifPresent(builder::authenticator);
-        client.cookieHandler().ifPresent(builder::cookieHandler);
-        client.executor().ifPresent(builder::executor);
-        client.proxy().ifPresent(builder::proxy);
-        requestScoped = builder.build();
-        clients.put(clientKey, new SoftReference<>(requestScoped));
-      }
+    final int clientKey = createClientKey(options);
+    HttpClient requestScoped = findCachedClient(clientKey);
+    if (requestScoped != null) {
       return requestScoped;
     }
-    return client;
+
+    synchronized (clients) {
+      requestScoped = findCachedClient(clientKey);
+      if (requestScoped == null) {
+        requestScoped = createClientCopyWithOptions(options);
+        clients.put(clientKey, new SoftReference<>(requestScoped));
+      }
+    }
+    return requestScoped;
   }
 
   private boolean doesClientConfigurationDiffer(Options options) {
@@ -691,6 +684,24 @@ public class Http2Client implements Client, AsyncClient {
                 .map(value -> Arrays.asList(entry.getKey(), value))
                 .flatMap(List::stream))
         .toArray(String[]::new);
+  }
+
+  private HttpClient createClientCopyWithOptions(Options options) {
+    HttpClient.Builder builder =
+        newClientBuilder(options)
+            .sslContext(client.sslContext())
+            .sslParameters(client.sslParameters())
+            .version(client.version());
+    client.authenticator().ifPresent(builder::authenticator);
+    client.cookieHandler().ifPresent(builder::cookieHandler);
+    client.executor().ifPresent(builder::executor);
+    client.proxy().ifPresent(builder::proxy);
+    return builder.build();
+  }
+
+  private HttpClient findCachedClient(int clientKey) {
+    SoftReference<HttpClient> requestScopedSoftReference = clients.get(clientKey);
+    return requestScopedSoftReference == null ? null : requestScopedSoftReference.get();
   }
 
   /**
