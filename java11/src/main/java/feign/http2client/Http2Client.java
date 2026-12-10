@@ -501,18 +501,16 @@ public class Http2Client implements Client, AsyncClient<Object> {
       return client;
     }
 
-    // create a new client from the existing one - but with connectTimeout and followRedirect
-    // settings from options
     final int clientKey = createClientKey(options);
-    HttpClient requestScoped = cachedClient(clientKey);
+    HttpClient requestScoped = findCachedClient(clientKey);
     if (requestScoped != null) {
       return requestScoped;
     }
 
     synchronized (clients) {
-      requestScoped = cachedClient(clientKey);
+      requestScoped = findCachedClient(clientKey);
       if (requestScoped == null) {
-        requestScoped = buildRequestScopedClient(options);
+        requestScoped = createClientCopyWithOptions(options);
         clients.put(clientKey, new SoftReference<>(requestScoped));
       }
     }
@@ -634,8 +632,8 @@ public class Http2Client implements Client, AsyncClient<Object> {
         .toArray(String[]::new);
   }
 
-  HttpClient buildRequestScopedClient(Options options) {
-    java.net.http.HttpClient.Builder builder =
+  private HttpClient createClientCopyWithOptions(Options options) {
+    HttpClient.Builder builder =
         newClientBuilder(options)
             .sslContext(client.sslContext())
             .sslParameters(client.sslParameters())
@@ -647,7 +645,7 @@ public class Http2Client implements Client, AsyncClient<Object> {
     return builder.build();
   }
 
-  private HttpClient cachedClient(int clientKey) {
+  private HttpClient findCachedClient(int clientKey) {
     SoftReference<HttpClient> requestScopedSoftReference = clients.get(clientKey);
     return requestScopedSoftReference == null ? null : requestScopedSoftReference.get();
   }
