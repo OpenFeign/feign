@@ -17,7 +17,6 @@ package feign;
 
 import static feign.Util.*;
 import static java.lang.String.format;
-import static java.util.regex.Pattern.CASE_INSENSITIVE;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
@@ -27,13 +26,10 @@ import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
 import java.nio.charset.Charset;
-import java.nio.charset.IllegalCharsetNameException;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Optional;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 
 /** Origin exception type for all Http Apis. */
 public class FeignException extends RuntimeException {
@@ -500,17 +496,9 @@ public class FeignException extends RuntimeException {
               " during [%s] to [%s] [%s]",
               response.request().httpMethod(), response.request().url(), methodKey));
 
-      result.append(format(": [%s]", getBodyAsString(body, response.headers())));
+      result.append(format(": [%s]", getResponseBody(body, response.charset())));
 
       return result.toString();
-    }
-
-    private String getBodyAsString(byte[] body, Map<String, Collection<String>> headers) {
-      Charset charset = getResponseCharset(headers);
-      if (charset == null) {
-        charset = Util.UTF_8;
-      }
-      return getResponseBody(body, charset);
     }
 
     private String getResponseBody(byte[] body, Charset charset) {
@@ -532,30 +520,6 @@ public class FeignException extends RuntimeException {
       } catch (IOException e) {
         return e + ", failed to parse response";
       }
-    }
-
-    private static Charset getResponseCharset(Map<String, Collection<String>> headers) {
-
-      Collection<String> strings = headers.get("content-type");
-      if (strings == null || strings.isEmpty()) {
-        return null;
-      }
-
-      Pattern pattern = Pattern.compile(".*charset=\"?([^\\s|^;|^\"]+).*", CASE_INSENSITIVE);
-      Matcher matcher = pattern.matcher(strings.iterator().next());
-      if (!matcher.lookingAt()) {
-        return null;
-      }
-
-      String group = matcher.group(1);
-      try {
-        if (!Charset.isSupported(group)) {
-          return null;
-        }
-      } catch (IllegalCharsetNameException ex) {
-        return null;
-      }
-      return Charset.forName(group);
     }
   }
 }
