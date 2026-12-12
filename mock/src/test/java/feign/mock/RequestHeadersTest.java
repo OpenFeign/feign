@@ -17,6 +17,7 @@ package feign.mock;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashMap;
@@ -61,6 +62,28 @@ class RequestHeadersTest {
     assertThat(headers.sizeOf("header")).isEqualTo(3);
     assertThat(headers.fetch("other header")).contains("val2");
     assertThat(headers.sizeOf("other header")).isEqualTo(1);
+  }
+
+  @Test
+  void shouldAppendToFixedSizeHeaderValues() {
+    RequestHeaders headers =
+        RequestHeaders.builder()
+            .add("Accept", Arrays.asList("text/plain", "text/html"))
+            .add("Accept", "application/json")
+            .build();
+
+    assertThat(headers.fetch("Accept"))
+        .containsExactly("text/plain", "text/html", "application/json");
+  }
+
+  @Test
+  void appendingHeadersShouldNotModifyTheCallersCollection() {
+    Collection<String> values = new ArrayList<>(Arrays.asList("first"));
+    RequestHeaders headers =
+        RequestHeaders.builder().add("X-Tag", values).add("X-Tag", Arrays.asList("second")).build();
+
+    assertThat(values).containsExactly("first");
+    assertThat(headers.fetch("X-Tag")).containsExactly("first", "second");
   }
 
   @Test
