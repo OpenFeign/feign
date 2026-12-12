@@ -616,6 +616,21 @@ public class RequestTemplateTest {
   }
 
   @Test
+  void copyingATemplateRetainsDroppedQueryDeclarations() {
+    RequestTemplate original =
+        new RequestTemplate()
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.DROP)
+            .query("tag", "");
+
+    RequestTemplate copy = RequestTemplate.from(original);
+    assertThat(copy.queries()).isEmpty();
+    copy.emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP);
+
+    assertThat(copy.queryLine()).isEqualTo("?tag=");
+    assertThat(original.queryLine()).isEmpty();
+  }
+
+  @Test
   void resolvedEmptyExpressionIsKept() {
     RequestTemplate template =
         new RequestTemplate()
