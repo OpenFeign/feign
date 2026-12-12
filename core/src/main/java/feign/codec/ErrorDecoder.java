@@ -17,7 +17,6 @@ package feign.codec;
 
 import static feign.Util.checkNotNull;
 import static java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME;
-import static java.util.concurrent.TimeUnit.SECONDS;
 
 import feign.Response;
 import java.time.ZonedDateTime;
@@ -123,11 +122,14 @@ public interface ErrorDecoder {
       try {
         if (retryAfter.matches("^[0-9]+\\.?0*$")) {
           retryAfter = retryAfter.replaceAll("\\.0*$", "");
-          long deltaMillis = SECONDS.toMillis(Long.parseLong(retryAfter));
-          return currentTimeMillis() + deltaMillis;
+          long deltaMillis = Math.multiplyExact(Long.parseLong(retryAfter), 1000L);
+          return Math.addExact(currentTimeMillis(), deltaMillis);
         }
         return ZonedDateTime.parse(retryAfter, dateTimeFormatter).toInstant().toEpochMilli();
-      } catch (NumberFormatException | NullPointerException | DateTimeParseException ignored) {
+      } catch (NumberFormatException
+          | ArithmeticException
+          | NullPointerException
+          | DateTimeParseException ignored) {
         return null;
       }
     }
