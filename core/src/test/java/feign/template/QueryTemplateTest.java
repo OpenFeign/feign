@@ -34,6 +34,18 @@ class QueryTemplateTest {
   }
 
   @Test
+  void appendKeepsTheCharsetOfExistingAndNewValues() {
+    QueryTemplate original =
+        QueryTemplate.create("name", Collections.singletonList("café"), Util.ISO_8859_1);
+    QueryTemplate appended =
+        QueryTemplate.append(
+            original, Collections.singletonList("thé"), CollectionFormat.EXPLODED, true);
+
+    assertThat(original.expand(Collections.emptyMap())).isEqualTo("name=caf%E9");
+    assertThat(appended.expand(Collections.emptyMap())).isEqualTo("name=caf%E9&name=th%E9");
+  }
+
+  @Test
   void expandEmptyCollection() {
     QueryTemplate template =
         QueryTemplate.create("people", Collections.singletonList("{people}"), Util.UTF_8);

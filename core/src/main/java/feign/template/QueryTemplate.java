@@ -136,7 +136,7 @@ public final class QueryTemplate {
     return create(
         queryTemplate.getName(),
         queryValues,
-        StandardCharsets.UTF_8,
+        queryTemplate.name.getCharset(),
         collectionFormat,
         decodeSlash,
         queryTemplate.emptyValueStrategy);
