@@ -124,10 +124,13 @@ public interface ErrorDecoder {
         if (retryAfter.matches("^[0-9]+\\.?0*$")) {
           retryAfter = retryAfter.replaceAll("\\.0*$", "");
           long deltaMillis = SECONDS.toMillis(Long.parseLong(retryAfter));
-          return currentTimeMillis() + deltaMillis;
+          return Math.addExact(currentTimeMillis(), deltaMillis);
         }
         return ZonedDateTime.parse(retryAfter, dateTimeFormatter).toInstant().toEpochMilli();
-      } catch (NumberFormatException | NullPointerException | DateTimeParseException ignored) {
+      } catch (NumberFormatException
+          | ArithmeticException
+          | NullPointerException
+          | DateTimeParseException ignored) {
         return null;
       }
     }

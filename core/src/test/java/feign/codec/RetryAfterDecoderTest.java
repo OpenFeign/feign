@@ -57,6 +57,8 @@ class RetryAfterDecoderTest {
 
   @Test
   void overflowingRelativeSecondsFailsGracefully() {
+    assertThat(decoder.apply(Long.toString(Long.MAX_VALUE / 1000))).isNull();
+    assertThat(decoder.apply(Long.toString(Long.MAX_VALUE))).isNull();
     assertThat(decoder.apply("99999999999999999999")).isNull();
   }
 
