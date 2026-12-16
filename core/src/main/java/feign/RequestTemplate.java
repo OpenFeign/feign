@@ -144,7 +144,6 @@ public final class RequestTemplate implements Serializable {
             requestTemplate.methodMetadata,
             requestTemplate.feignTarget);
 
-    // queries() hides dropped parameters, but a different strategy can restore them on the copy.
     template.queries.putAll(requestTemplate.queries);
 
     if (!requestTemplate.headers().isEmpty()) {
