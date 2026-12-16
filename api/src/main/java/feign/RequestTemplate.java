@@ -145,9 +145,7 @@ public final class RequestTemplate implements Serializable {
             requestTemplate.methodMetadata,
             requestTemplate.feignTarget);
 
-    if (!requestTemplate.queries().isEmpty()) {
-      template.queries.putAll(requestTemplate.queries);
-    }
+    template.queries.putAll(requestTemplate.queries);
 
     if (!requestTemplate.headers().isEmpty()) {
       template.headers.putAll(requestTemplate.headers);

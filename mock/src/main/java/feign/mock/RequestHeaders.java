@@ -16,7 +16,6 @@
 package feign.mock;
 
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -32,24 +31,12 @@ public class RequestHeaders {
     private Builder() {}
 
     public Builder add(String key, Collection<String> values) {
-      if (!headers.containsKey(key)) {
-        headers.put(key, values);
-      } else {
-        Collection<String> previousValues = headers.get(key);
-        previousValues.addAll(values);
-        headers.put(key, previousValues);
-      }
+      headers.computeIfAbsent(key, ignored -> new ArrayList<>()).addAll(values);
       return this;
     }
 
     public Builder add(String key, String value) {
-      if (!headers.containsKey(key)) {
-        headers.put(key, new ArrayList<String>(Arrays.asList(value)));
-      } else {
-        final Collection<String> values = headers.get(key);
-        values.add(value);
-        headers.put(key, values);
-      }
+      headers.computeIfAbsent(key, ignored -> new ArrayList<>()).add(value);
       return this;
     }
 

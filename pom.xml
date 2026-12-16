@@ -172,7 +172,7 @@
 
     <okhttp3.version>5.5.1</okhttp3.version>
     <guava.version>33.8.0-jre</guava.version>
-    <googlehttpclient.version>2.2.0</googlehttpclient.version>
+    <googlehttpclient.version>2.2.1</googlehttpclient.version>
     <gson.version>2.15.0</gson.version>
     <moshi.version>1.15.2</moshi.version>
     <slf4j.version>2.0.20</slf4j.version>
@@ -182,14 +182,14 @@
     <kotlinx.coroutines.version>1.11.0</kotlinx.coroutines.version>
 
     <junit5.version>6.1.3</junit5.version>
-    <jackson.version>2.23.0</jackson.version>
+    <jackson.version>2.23.1</jackson.version>
     <jackson3.version>3.3.0</jackson3.version>
     <assertj.version>3.27.7</assertj.version>
     <mockito.version>5.25.0</mockito.version>
     <fastjson2.version>2.0.66.android8</fastjson2.version>
     <jsonassert.version>1.5.3</jsonassert.version>
 
-    <git-code-format-maven-plugin.version>6.3</git-code-format-maven-plugin.version>
+    <git-code-format-maven-plugin.version>6.4</git-code-format-maven-plugin.version>
     <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
     <maven-install-plugin.version>3.2.0</maven-install-plugin.version>
     <maven-source-plugin.version>3.4.0</maven-source-plugin.version>
@@ -200,7 +200,7 @@
     <maven-bundle-plugin.version>6.2.0</maven-bundle-plugin.version>
     <centralsync-maven-plugin.version>0.1.1</centralsync-maven-plugin.version>
     <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>
-    <maven-surefire-plugin.version>3.6.1</maven-surefire-plugin.version>
+    <maven-surefire-plugin.version>3.7.0</maven-surefire-plugin.version>
     <bom-generator.version>0.400.1</bom-generator.version>
     <bom.template.file.path>file://${project.basedir}/src/config/bom.xml</bom.template.file.path>
     <maven-scm-plugin.version>2.2.1</maven-scm-plugin.version>
@@ -212,7 +212,7 @@
     <maven-enforcer-plugin.version>3.7.0</maven-enforcer-plugin.version>
     <maven-toolchains-plugin.version>3.3.0</maven-toolchains-plugin.version>
     <maven-wrapper-plugin.version>3.3.4</maven-wrapper-plugin.version>
-    <maven.version>3.10.2</maven.version>
+    <maven.version>3.10.3</maven.version>
     <go-offline-maven-plugin.version>1.2.8</go-offline-maven-plugin.version>
     <sortpom-maven-plugin.version>4.0.0</sortpom-maven-plugin.version>
     <flatten-maven-plugin.version>1.10.1</flatten-maven-plugin.version>
@@ -231,16 +231,16 @@
     <commons-text.version>1.15.0</commons-text.version>
     <compile-testing.version>0.24.0</compile-testing.version>
     <graphql-java.version>26.2</graphql-java.version>
-    <handlebars.version>4.5.8</handlebars.version>
+    <handlebars.version>4.6.0</handlebars.version>
     <httpclient4.version>4.5.14</httpclient4.version>
-    <httpclient5.version>5.6.5</httpclient5.version>
+    <httpclient5.version>5.6.6</httpclient5.version>
     <javapoet.version>1.13.0</javapoet.version>
     <hystrix-core.version>1.5.18</hystrix-core.version>
     <jakarta.enterprise.cdi-api.version>4.1.0</jakarta.enterprise.cdi-api.version>
     <jakarta.cdi-api-5.version>5.0.0</jakarta.cdi-api-5.version>
     <jakarta.ws.rs-api-3.version>3.1.0</jakarta.ws.rs-api-3.version>
     <jakarta.ws.rs-api-4.version>4.0.0</jakarta.ws.rs-api-4.version>
-    <jakarta.xml.bind-api.version>4.0.5</jakarta.xml.bind-api.version>
+    <jakarta.xml.bind-api.version>4.0.6</jakarta.xml.bind-api.version>
     <jakarta.xml.soap-api.version>3.0.2</jakarta.xml.soap-api.version>
     <jakarta.xml.ws-api.version>4.0.3</jakarta.xml.ws-api.version>
     <javax.ws.rs-api.version>2.1.1</javax.ws.rs-api.version>
@@ -271,8 +271,8 @@
     <spring.version>7.1.0</spring.version>
     <undertow-core.version>2.4.4.Final</undertow-core.version>
     <utils-java.version>1.18.0</utils-java.version>
-    <weld-se.version>6.0.4.Final</weld-se.version>
-    <weld-se-7.version>7.0.0.Final</weld-se-7.version>
+    <weld-se.version>6.0.5.Final</weld-se.version>
+    <weld-se-7.version>6.0.5.Final</weld-se-7.version>
   </properties>
 
   <dependencyManagement>

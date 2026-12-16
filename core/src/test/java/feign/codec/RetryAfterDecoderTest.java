@@ -59,6 +59,20 @@ class RetryAfterDecoderTest {
     assertThat(decoder.apply("99999999999999999999")).isNull();
   }
 
+  @Test
+  void rejectsSecondsThatOverflowWhenConvertedToMillis() {
+    assertThat(decoder.apply(Long.toString(Long.MAX_VALUE))).isNull();
+  }
+
+  @Test
+  void acceptsTheLastRepresentableDelayButRejectsOneSecondMore() {
+    long now = decoder.currentTimeMillis();
+    long lastSeconds = (Long.MAX_VALUE - now) / 1000;
+
+    assertThat(decoder.apply(Long.toString(lastSeconds))).isEqualTo(now + lastSeconds * 1000);
+    assertThat(decoder.apply(Long.toString(lastSeconds + 1))).isNull();
+  }
+
   private Long parseDateTime(String text) {
     try {
       return ZonedDateTime.parse(text, RFC_1123_DATE_TIME).toInstant().toEpochMilli();

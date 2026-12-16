@@ -142,6 +142,9 @@ class FeignExceptionTest {
         "application/json;charset=\"UTF-16BE\"",
         "application/json; charset=UTF-16BE",
         "application/json; charset=\"UTF-16BE\"",
+        "application/json; charset = UTF-16BE",
+        "application/json; charset=UTF-16BE; note=\"charset=UTF-8\"",
+        "application/json; charset=UTF-16BE; xcharset=UTF-8",
         "application/json;charset=UTF-16BE"
       })
   void createFeignExceptionWithCorrectCharsetResponseButDifferentContentTypeFormats(

@@ -36,7 +36,30 @@ To compile Feign itself from a checkout, see [Building from source](HACKING.md#b
 
 This is a map with current key features provided by feign:
 
-![MindMap overview](http://www.plantuml.com/plantuml/proxy?cache=no&src=https://raw.githubusercontent.com/OpenFeign/feign/master/src/docs/overview-mindmap.iuml)
+```mermaid
+%%{init: {'theme': 'neutral'}}%%
+flowchart LR
+  %% Left Side: Serialization & Extensions
+  J1([Jackson]) & J2([Jackson 3]) & J3([Jackson Jr]) & J4([GSON]) & J5([Moshi]) & J6([Fastjson2]) & J7([JSON-java]) --- JSON([JSON])
+  X1([JAXB]) & X2([JAXB Jakarta]) & X3([Jackson JAXB]) & X4([Sax]) --- XML([XML])
+  F1([Form]) & F2([Form Spring]) --- Form([Form])
+  M_E1([Multi encoder - experimental]) & M_E2([Multi decoder - experimental]) --- Multi([Predicate-based])
+  JSON & XML & Form & Multi --- Enc([encoders/decoders]) --- Feign([Feign])
+
+  M1([Dropwizard Metrics 4]) & M2([Dropwizard Metrics 5]) & M3([Micrometer]) --- Metrics([metrics]) --- Feign
+
+  I1([RequestInterceptor]) & I2([ResponseInterceptor]) --- Inter([interceptors])
+  MI1([Bean Validation - JSR-303]) & MI2([Bean Validation - Jakarta]) & MI3([HTTP Cache - ETag / Last-Modified]) --- I3([MethodInterceptor]) --- Inter
+  Inter --- Feign
+
+  EX1([Hystrix]) & EX2([SLF4J]) & EX3([Mock]) & EX4([Annotation Error Decoder]) --- Extras([extras]) --- Feign
+
+  %% Right Side: Clients, Contracts & Languages
+  Feign --- Clients([clients]) --- C1([java.net.URL]) & C2([Apache HTTP]) & C3([Apache HC5]) & C4([Google HTTP]) & C5([Java 11 Http2]) & C6([OK Http]) & C7([Ribbon])
+  Feign --- Async([async clients]) --- A1([java.net.URL]) & A2([Apache HC5]) & A3([OkHttp]) & A4([Vertx]) & A5([Reactive Wrappers])
+  Feign --- Contracts([contracts]) --- CT1([Feign]) & CT2([JAX-RS]) & CT3([JAX-RS 2]) & CT4([JAX-RS 3 / Jakarta]) & CT5([JAX-RS 4]) & CT6([Spring]) & CT7([SOAP]) & CT8([SOAP Jakarta]) & CT9([Spring boot - 3rd party])
+  Feign --- Lang([language]) --- L1([Kotlin]) & L2([GraphQL])
+```
 
 # Roadmap
 ## Feign 11 and beyond

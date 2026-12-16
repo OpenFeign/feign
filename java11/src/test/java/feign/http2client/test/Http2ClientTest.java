@@ -92,6 +92,10 @@ public class Http2ClientTest extends AbstractClientTest {
 
     @RequestLine(value = "GET /?foo={multiFoo}", collectionFormat = CollectionFormat.CSV)
     Response getCSV(@Param("multiFoo") List<String> multiFoo);
+
+    @RequestLine("GET /")
+    @Headers("accept: text/plain")
+    Response getWithLowercaseAccept();
   }
 
   @Override
@@ -342,6 +346,19 @@ public class Http2ClientTest extends AbstractClientTest {
         .hasMethod("GET")
         .hasPath("/")
         .hasHeaders(entry("authorization", Collections.singletonList("token")));
+  }
+
+  @Test
+  void lowercaseAcceptHeaderIsNotJoinedByDefaultAccept() throws InterruptedException {
+    server.enqueue(new MockResponse.Builder().body("body").build());
+
+    TestInterface api =
+        newBuilder().target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    api.getWithLowercaseAccept();
+
+    RecordedRequest recordedRequest = server.takeRequest();
+    assertThat(recordedRequest.getHeaders().values("Accept")).containsExactly("text/plain");
   }
 
   @Override

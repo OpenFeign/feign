@@ -196,6 +196,37 @@ class UriTemplateRfc6570Test {
   }
 
   @Test
+  void mapWithOnlyUndefinedValuesIsUndefined() {
+    System.setProperty(Expressions.RFC6570_PROPERTY, "true");
+    Map<String, Object> variables = new LinkedHashMap<>();
+    variables.put("keys", Collections.singletonMap("unused", null));
+    variables.put("x", "1");
+
+    assertThat(UriTemplate.create("/a{;keys*,x}", StandardCharsets.UTF_8).expand(variables))
+        .isEqualTo("/a;x=1");
+    assertThat(UriTemplate.create("/a{;keys,x}", StandardCharsets.UTF_8).expand(variables))
+        .isEqualTo("/a;x=1");
+    assertThat(UriTemplate.create("/a{?keys*,x}", StandardCharsets.UTF_8).expand(variables))
+        .isEqualTo("/a?x=1");
+    assertThat(UriTemplate.create("/a{/keys*,x}", StandardCharsets.UTF_8).expand(variables))
+        .isEqualTo("/a/1");
+  }
+
+  @Test
+  void mapExpandsOnlyItsDefinedValues() {
+    System.setProperty(Expressions.RFC6570_PROPERTY, "true");
+    Map<String, Object> keys = new LinkedHashMap<>();
+    keys.put("a", null);
+    keys.put("b", "2");
+    Map<String, Object> variables = new LinkedHashMap<>();
+    variables.put("keys", keys);
+    variables.put("x", "1");
+
+    assertThat(UriTemplate.create("/a{;keys*,x}", StandardCharsets.UTF_8).expand(variables))
+        .isEqualTo("/a;b=2;x=1");
+  }
+
+  @Test
   void slashesFollowEncodeSlash() {
     System.setProperty(Expressions.RFC6570_PROPERTY, "true");
     Map<String, Object> variables = new LinkedHashMap<>();

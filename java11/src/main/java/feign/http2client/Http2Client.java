@@ -666,7 +666,9 @@ public class Http2Client implements Client, AsyncClient {
             .filter(headerName -> !DISALLOWED_HEADERS_SET.contains(headerName))
             .collect(Collectors.toMap(Function.identity(), headers::get));
 
-    filteredHeaders.computeIfAbsent("Accept", key -> List.of("*/*"));
+    if (filteredHeaders.keySet().stream().noneMatch("Accept"::equalsIgnoreCase)) {
+      filteredHeaders.put("Accept", List.of("*/*"));
+    }
 
     return filteredHeaders;
   }

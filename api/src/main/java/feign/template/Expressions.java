@@ -460,18 +460,23 @@ public final class Expressions {
 
     private String expandMap(String name, Map<?, ?> map, boolean explode, Charset charset) {
       StringJoiner joiner = new StringJoiner(explode ? this.operator.separator : ",");
+      boolean defined = false;
       for (Entry<?, ?> entry : map.entrySet()) {
         String key = this.encode(String.valueOf(entry.getKey()), charset);
         for (Object member : SimpleExpression.valuesOf(entry.getValue())) {
           if (member == null) {
             continue;
           }
+          defined = true;
           if (explode) {
             joiner.add(this.expandNameValuePair(key, member.toString(), charset));
           } else {
             joiner.add(key).add(this.encode(member.toString(), charset));
           }
         }
+      }
+      if (!defined) {
+        return null;
       }
       return (this.operator.named && !explode) ? name + "=" + joiner : joiner.toString();
     }
