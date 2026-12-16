@@ -612,7 +612,6 @@ public class Http2Client implements Client, AsyncClient<Object> {
             .filter(headerName -> !DISALLOWED_HEADERS_SET.contains(headerName))
             .collect(Collectors.toMap(Function.identity(), headers::get));
 
-    // header names are case-insensitive: don't add a second Accept next to "accept"
     if (filteredHeaders.keySet().stream().noneMatch("Accept"::equalsIgnoreCase)) {
       filteredHeaders.put("Accept", List.of("*/*"));
     }
