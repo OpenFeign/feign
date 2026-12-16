@@ -181,7 +181,7 @@
     <kotlinx.coroutines.version>1.11.0</kotlinx.coroutines.version>
 
     <junit5.version>6.1.3</junit5.version>
-    <jackson.version>2.23.0</jackson.version>
+    <jackson.version>2.23.1</jackson.version>
     <jackson3.version>3.3.0</jackson3.version>
     <assertj.version>3.27.7</assertj.version>
     <mockito.version>5.25.0</mockito.version>
