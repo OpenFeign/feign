@@ -126,6 +126,10 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
                     throwable instanceof CompletionException ? throwable.getCause() : throwable,
                     exchange);
             if (!resultFuture.isDone() && shouldRetry(retryer, failure, resultFuture)) {
+              if (resultFuture.isDone()) {
+                // cancelled while the retryer slept: do not send another attempt
+                return;
+              }
               if (methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
                 methodHandlerConfiguration
                     .getLogger()
