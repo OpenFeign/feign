@@ -110,6 +110,6 @@ maintainability of Feign itself. Feign has been going since 2012, without
 the need of full-time attention. This is largely because maintenance is
 low and approachable.
 
-A good example of a large integration is [spring-cloud-netflix](https://github.com/spring-cloud/spring-cloud-netflix/tree/master/spring-cloud-netflix-core/src/main/java/org/springframework/cloud/netflix/feign).
-Spring Cloud Netflix is sustainable as it has had several people
+A good example of a large integration is [spring-cloud-openfeign](https://github.com/spring-cloud/spring-cloud-openfeign).
+Spring Cloud OpenFeign is sustainable as it has had several people
 maintaining it, including Q&A support for years.
