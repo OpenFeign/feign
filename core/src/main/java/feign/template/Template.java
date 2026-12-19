@@ -133,7 +133,13 @@ public class Template {
     String resolved = null;
     String expanded = expression.expand(variables, this.encode.isEncodingRequired(), this.charset);
     if (expanded != null) {
-      if (!this.encodeSlash) {
+      /*
+       * Decoding is the counterpart of encoding. A template that does not encode its values, such
+       * as a header or body template, only pct-encodes collection members, so a %2F inside a scalar
+       * value is the caller's and is left as written.
+       */
+      if (!this.encodeSlash
+          && (this.encode.isEncodingRequired() || expression.expandsCollection(variables))) {
         logger.fine("Explicit slash decoding specified, decoding all slashes in uri");
         expanded = expanded.replaceAll("%2F", "/");
       }
