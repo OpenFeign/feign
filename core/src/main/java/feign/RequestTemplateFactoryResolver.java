@@ -211,6 +211,13 @@ final class RequestTemplateFactoryResolver {
             Object nextObject = iter.next();
             values.add(nextObject == null ? null : nextObject.toString());
           }
+        } else if (currValue != null && currValue.getClass().isArray()) {
+          /* arrays of primitives are not Object[], read them reflectively */
+          int length = Array.getLength(currValue);
+          for (int i = 0; i < length; i++) {
+            Object value = Array.get(currValue, i);
+            values.add(value == null ? null : value.toString());
+          }
         } else {
           values.add(currValue == null ? null : currValue.toString());
         }
