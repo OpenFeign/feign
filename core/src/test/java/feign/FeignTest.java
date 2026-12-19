@@ -1202,6 +1202,20 @@ public class FeignTest {
   }
 
   @Test
+  void headerParameterKeepsEncodedSlashes() throws Exception {
+    TestInterface api = new TestInterfaceBuilder().target("http://localhost:" + server.getPort());
+
+    server.enqueue(new MockResponse());
+    /* the value is a header value here, not a uri template, so its %2F is sent as written */
+    String url = "https://example.com/owners/a%2Fb/repositories";
+
+    api.supportComplexHttpHeaders(url);
+    assertThat(server.takeRequest())
+        .hasHeaders(MapEntry.entry("custom", Collections.singletonList(url)))
+        .hasPath("/settings");
+  }
+
+  @Test
   void decodeVoid() throws Exception {
     Decoder mockDecoder = mock(Decoder.class);
     server.enqueue(new MockResponse().setResponseCode(200).setBody("OK"));
