@@ -176,7 +176,7 @@
     <moshi.version>1.15.2</moshi.version>
     <slf4j.version>2.0.20</slf4j.version>
     <json.version>20261213</json.version>
-    <springboot.version>4.2.0</springboot.version>
+    <springboot.version>4.2.1</springboot.version>
     <reactor.version>3.9.0</reactor.version>
     <kotlinx.coroutines.version>1.11.0</kotlinx.coroutines.version>
 
