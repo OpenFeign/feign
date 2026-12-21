@@ -54,6 +54,27 @@ pass it to the constructor:
 new MicrometerObservationCapability(observationRegistry, new MyFeignObservationConvention());
 ```
 
+#### Recording the URL template on spans
+
+To include OpenTelemetry's [`url.template`](https://opentelemetry.io/docs/specs/semconv/registry/attributes/url/#url-template)
+on Feign client spans, register a tracing handler and opt in with
+`UrlTemplateFeignObservationConvention`:
+
+```java
+GitHub github = Feign.builder()
+                     .addCapability(new MicrometerObservationCapability(
+                         observationRegistry, UrlTemplateFeignObservationConvention.INSTANCE))
+                     .target(GitHub.class, "https://api.github.com");
+```
+
+For `GET /repos/{owner}/{repo}?page={page}`, the value is `/repos/{owner}/{repo}`.
+Feign reads the path from the method declaration before expanding parameters.
+If a `URI` argument supplies the entire URL, Feign omits the attribute.
+
+The template has bounded cardinality. The convention uses Micrometer's
+high-cardinality API so the default meter handler keeps the existing
+`http.url` tag without adding a second metric tag.
+
 #### Emitting the target host and port
 
 By default the observation does **not** carry the target host or port. If you

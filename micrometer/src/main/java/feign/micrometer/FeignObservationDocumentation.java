@@ -37,7 +37,21 @@ public enum FeignObservationDocumentation implements ObservationDocumentation {
     public KeyName[] getLowCardinalityKeyNames() {
       return HttpClientTags.values();
     }
+
+    @Override
+    public KeyName[] getHighCardinalityKeyNames() {
+      return HttpClientHighCardinalityTags.values();
+    }
   };
+
+  enum HttpClientHighCardinalityTags implements KeyName {
+    URL_TEMPLATE {
+      @Override
+      public String asString() {
+        return "url.template";
+      }
+    }
+  }
 
   enum HttpClientTags implements KeyName {
     STATUS {
