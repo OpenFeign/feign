@@ -16,8 +16,10 @@
 package feign.error;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import feign.Request;
+import feign.Response;
 import feign.codec.DefaultDecoder;
 import feign.error.AnnotationErrorDecoderExceptionConstructorsTest.TestClientInterfaceWithDifferentExceptionConstructors;
 import feign.error.AnnotationErrorDecoderExceptionConstructorsTest.TestClientInterfaceWithDifferentExceptionConstructors.DeclaredDefaultConstructorException;
@@ -44,6 +46,7 @@ import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
@@ -210,6 +213,45 @@ public class AnnotationErrorDecoderExceptionConstructorsTest
   public Object expectedRequest;
   public Object expectedBody;
   public Map<String, Collection<String>> expectedHeaders;
+
+  public static class ResponseAndBodyException extends Exception {
+    final int status;
+
+    @FeignExceptionConstructor
+    public ResponseAndBodyException(Response response, @ResponseBody String message) {
+      super(message);
+      status = response.status();
+    }
+  }
+
+  @Test
+  void passesResponseAlongsideDecodedBody() throws Exception {
+    ExceptionGenerator generator =
+        new ExceptionGenerator.Builder()
+            .withExceptionType(ResponseAndBodyException.class)
+            .withResponseBodyDecoder(new DefaultDecoder())
+            .build();
+
+    ResponseAndBodyException exception =
+        (ResponseAndBodyException) generator.createException(testResponse(409, "Conflict"));
+
+    assertThat(exception.status).isEqualTo(409);
+    assertThat(exception).hasMessage("Conflict");
+  }
+
+  public static class DuplicateResponseException extends Exception {
+    @FeignExceptionConstructor
+    public DuplicateResponseException(Response first, Response second) {}
+  }
+
+  @Test
+  void rejectsDuplicateResponseParameters() {
+    ExceptionGenerator.Builder builder =
+        new ExceptionGenerator.Builder().withExceptionType(DuplicateResponseException.class);
+    assertThatIllegalStateException()
+        .isThrownBy(builder::build)
+        .withMessageContaining("feign.Response");
+  }
 
   @MethodSource("data")
   @ParameterizedTest(
