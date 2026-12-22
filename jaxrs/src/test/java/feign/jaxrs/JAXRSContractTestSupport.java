@@ -264,6 +264,22 @@ public abstract class JAXRSContractTestSupport<E> {
   }
 
   @Test
+  void regexPathWithBracesOnMethod() throws Exception {
+    assertThat(
+            parseAndValidateMetadata(pathOnTypeClass(), "pathParamWithBracesInRegex", String.class)
+                .template())
+        .hasUrl("/base/regex/{param}");
+  }
+
+  @Test
+  void regexPathWithBracesOnType() throws Exception {
+    assertThat(
+            parseAndValidateMetadata(bracesInRegexPathOnTypeClass(), "get", String.class)
+                .template())
+        .hasUrl("/{baseparam}/resource");
+  }
+
+  @Test
   void withPathAndURIParams() throws Exception {
     final MethodMetadata md =
         parseAndValidateMetadata(
@@ -426,6 +442,8 @@ public abstract class JAXRSContractTestSupport<E> {
   protected abstract Class<?> pathOnTypeClass();
 
   protected abstract Class<?> complexPathOnTypeClass();
+
+  protected abstract Class<?> bracesInRegexPathOnTypeClass();
 
   protected abstract Class<?> withURIParamClass();
 

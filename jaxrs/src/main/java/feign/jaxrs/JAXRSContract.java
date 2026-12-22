@@ -25,6 +25,7 @@ import feign.Request;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
 import java.util.Collections;
+import java.util.regex.Pattern;
 import javax.ws.rs.*;
 
 /**
@@ -35,6 +36,14 @@ public class JAXRSContract extends DeclarativeContract {
 
   static final String ACCEPT = "Accept";
   static final String CONTENT_TYPE = "Content-Type";
+
+  /**
+   * A path parameter with optional whitespace around its name and an optional regex. As in the
+   * JAX-RS template grammar, the regex may hold one level of braces of its own, e.g. <code>
+   * {id: [0-9a-f]{24}}</code>.
+   */
+  private static final Pattern PATH_PARAM =
+      Pattern.compile("\\{\\s*([^{}]+?)\\s*(:(?:[^{}]|\\{[^{}]*\\})+)?\\}");
 
   // Protected so unittest can call us
   // XXX: Should parseAndValidateMetadata(Class, Method) be public instead? The old deprecated
@@ -63,7 +72,7 @@ public class JAXRSContract extends DeclarativeContract {
             // contract
             // should
             // strip these out appropriately.
-            pathValue = pathValue.replaceAll("\\{\\s*(.+?)\\s*(:.+?)?\\}", "\\{$1\\}");
+            pathValue = PATH_PARAM.matcher(pathValue).replaceAll("\\{$1\\}");
             data.template().uri(pathValue);
           }
         });
@@ -103,8 +112,7 @@ public class JAXRSContract extends DeclarativeContract {
           // contract
           // should
           // strip these out appropriately.
-          methodAnnotationValue =
-              methodAnnotationValue.replaceAll("\\{\\s*(.+?)\\s*(:.+?)?\\}", "\\{$1\\}");
+          methodAnnotationValue = PATH_PARAM.matcher(methodAnnotationValue).replaceAll("\\{$1\\}");
           data.template().uri(methodAnnotationValue, true);
         });
     super.registerMethodAnnotation(Consumes.class, this::handleConsumesAnnotation);
