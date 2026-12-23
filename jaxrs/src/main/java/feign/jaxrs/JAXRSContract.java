@@ -43,7 +43,7 @@ public class JAXRSContract extends DeclarativeContract {
    * {id: [0-9a-f]{24}}</code>.
    */
   private static final Pattern PATH_PARAM =
-      Pattern.compile("\\{\\s*([^{}]+?)\\s*(:(?:[^{}]|\\{[^{}]*\\})+)?\\}");
+      Pattern.compile("\\{\\s*([^{}]+?)\\s*(:(?:[^{}]++|\\{[^{}]*+\\})+)?\\}");
 
   // Protected so unittest can call us
   // XXX: Should parseAndValidateMetadata(Class, Method) be public instead? The old deprecated
