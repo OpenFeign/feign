@@ -20,8 +20,10 @@ import static feign.StandardEmptyQueryValueStrategy.KEEP;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.io.IOException;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,9 @@ class EmptyQueryValueTest {
 
     @RequestLine("GET /x?param={param}")
     Response param(@Param("param") String param);
+
+    @RequestLine("GET /x?param={param}")
+    Response params(@Param("param") List<String> params);
 
     @RequestLine("GET /x")
     Response queryMap(@QueryMap Map<String, Object> parameters);
@@ -129,6 +134,48 @@ class EmptyQueryValueTest {
     keeping().param(null);
 
     assertThat(client.url).isEqualTo("http://localhost/x");
+  }
+
+  @Test
+  void trailingEmptyParamValueIsKeptWhenEnabled() {
+    keeping().params(Arrays.asList("a", ""));
+
+    assertThat(client.url).isEqualTo("http://localhost/x?param=a&param=");
+  }
+
+  @Test
+  void paramValuesThatAreAllEmptyAreKeptWhenEnabled() {
+    keeping().params(Arrays.asList("", ""));
+
+    assertThat(client.url).isEqualTo("http://localhost/x?param=&param=");
+  }
+
+  @Test
+  void leadingAndInteriorEmptyParamValuesAreKeptWhenEnabled() {
+    keeping().params(Arrays.asList("", "a", "", "b"));
+
+    assertThat(client.url).isEqualTo("http://localhost/x?param=&param=a&param=&param=b");
+  }
+
+  @Test
+  void trailingEmptyParamValueIsDroppedByDefault() {
+    legacy().params(Arrays.asList("a", ""));
+
+    assertThat(client.url).isEqualTo("http://localhost/x?param=a");
+  }
+
+  @Test
+  void paramValuesThatAreAllEmptySendNoQueryByDefault() {
+    legacy().params(Arrays.asList("", ""));
+
+    assertThat(client.url).isEqualTo("http://localhost/x");
+  }
+
+  @Test
+  void trailingEmptyParamValueIsRemovedWhenDropping() {
+    dropping().params(Arrays.asList("a", ""));
+
+    assertThat(client.url).isEqualTo("http://localhost/x?param=a");
   }
 
   @Test
