@@ -132,7 +132,7 @@ Some modules define the same Maven property name (e.g., `jersey.version`, `vertx
 
 ## Consolidating master into 14.x
 
-`master` is the binary-compatible 13.x line. `14.x` is the breaking v14 line (`14.0-alpha1-SNAPSHOT`) and must periodically absorb `master`. Merge, never rebase: `git merge origin/master` on an up-to-date `14.x`. `master` is always an ancestor after each merge, so only new master commits come in.
+`master` is the binary-compatible 13.x line. `14.x` is the breaking v14 line and must periodically absorb `master`. Merge, never rebase: `git merge origin/master` on an up-to-date `14.x`. `master` is always an ancestor after each merge, so only new master commits come in.
 
 ### What differs on 14.x
 
@@ -227,6 +227,12 @@ The release script is at `scripts/release.sh`. It handles version updates, taggi
 When doing a patch release (e.g., 13.9.1 while pom is at 13.10-SNAPSHOT), pass both arguments so the next snapshot returns to the current development version:
 ```bash
 ./scripts/release.sh 13.9.1 13.10-SNAPSHOT
+```
+
+### Pre-releases on 14.x
+Run the script from a `14.x` checkout and always pass both arguments. The script cannot compute the next snapshot of a version with a qualifier: from `14.0-alpha2` it gives `14.00000001-SNAPSHOT`, and with no arguments it commits `prepare release 14.0` and sets `14.1-SNAPSHOT`.
+```bash
+./scripts/release.sh 14.0-alpha2 14.0-alpha3-SNAPSHOT
 ```
 
 ## Documentation Requirements
