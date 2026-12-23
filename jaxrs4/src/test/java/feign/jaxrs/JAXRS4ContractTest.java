@@ -240,6 +240,10 @@ class JAXRS4ContractTest extends JAXRSContractTestSupport<JAXRS3Contract> {
     @Path("regex/{param1:[0-9]*}/{  param2 : .+}")
     Response pathParamWithMultipleRegex(
         @PathParam("param1") String param1, @PathParam("param2") String param2);
+
+    @GET
+    @Path("regex/{param:[0-9a-f]{24}}")
+    Response pathParamWithBracesInRegex(@PathParam("param") String path);
   }
 
   @Path("/{baseparam: [0-9]+}")
@@ -249,6 +253,14 @@ class JAXRS4ContractTest extends JAXRSContractTestSupport<JAXRS3Contract> {
     @Path("regex/{param1:[0-9]*}/{  param2 : .+}")
     Response pathParamWithMultipleRegex(
         @PathParam("param1") String param1, @PathParam("param2") String param2);
+  }
+
+  @Path("/{baseparam: [0-9]{1,5}}")
+  interface BracesInRegexPathOnType {
+
+    @GET
+    @Path("resource")
+    Response get(@PathParam("baseparam") String baseparam);
   }
 
   interface WithURIParam {
@@ -398,6 +410,11 @@ class JAXRS4ContractTest extends JAXRSContractTestSupport<JAXRS3Contract> {
   @Override
   protected Class<?> complexPathOnTypeClass() {
     return ComplexPathOnType.class;
+  }
+
+  @Override
+  protected Class<?> bracesInRegexPathOnTypeClass() {
+    return BracesInRegexPathOnType.class;
   }
 
   @Override
