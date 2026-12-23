@@ -75,7 +75,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   protected boolean dismiss404;
   protected EmptyQueryValueStrategy emptyQueryValueStrategy = StandardEmptyQueryValueStrategy.BARE;
   protected boolean literalQueriesAfterResolve;
-  protected boolean keepEncodedSlashInHeadersAndBody;
+  protected boolean decodeSlashInHeadersAndBody = true;
   protected boolean decodeErrorResponses;
 
   /**
@@ -307,14 +307,14 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   }
 
   /**
-   * Sends a <code>%2F</code> in a {@link Param} value used in a {@link Headers} or {@link Body}
-   * template as written: {@code a%2Fb} goes out as {@code a%2Fb} instead of {@code a/b}. Off by
-   * default, so those values keep having their encoded slashes decoded.
+   * Whether a <code>%2F</code> in a {@link Param} value used in a {@link Headers} or {@link Body}
+   * template is decoded to a slash. On by default, so {@code a%2Fb} goes out as {@code a/b}; set it
+   * to {@code false} to send such values as written.
    *
    * @since 13.20
    */
-  public B keepEncodedSlashInHeadersAndBody(boolean keepEncodedSlashInHeadersAndBody) {
-    this.keepEncodedSlashInHeadersAndBody = keepEncodedSlashInHeadersAndBody;
+  public B decodeSlashInHeadersAndBody(boolean decodeSlashInHeadersAndBody) {
+    this.decodeSlashInHeadersAndBody = decodeSlashInHeadersAndBody;
     return thisB();
   }
 

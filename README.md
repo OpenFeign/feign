@@ -337,7 +337,7 @@ Result
 http://localhost:8080/test?param
 ```
 
-By default an empty value renders as a bare `param`, as it did in 13.x. Use `emptyQueryValueStrategy` on the builder
+By default an empty value renders as a bare `param`, as it did before 13.19. Use `emptyQueryValueStrategy` on the builder
 to pick another rendering. This applies to `@Param` expressions, request line literals such as `?param=`, `@QueryMap`
 entries and queries added by interceptors. `null` values always remove the parameter.
 
@@ -1451,11 +1451,11 @@ Bank bank = Feign.builder()
 #### Encoded Slashes in Header and Body Values
 
 A `%2F` in a `@Param` value used in a `@Headers` or `@Body` template is decoded by default, so `a%2Fb` is sent as
-`a/b`. Call `keepEncodedSlashInHeadersAndBody(true)` to send such values as written:
+`a/b`. Call `decodeSlashInHeadersAndBody(false)` to send such values as written:
 
 ```java
 Bank bank = Feign.builder()
-             .keepEncodedSlashInHeadersAndBody(true)
+             .decodeSlashInHeadersAndBody(false)
              .target(Bank.class, "https://api.examplebank.com");
 ```
 

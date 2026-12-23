@@ -34,7 +34,7 @@ final class RequestTemplateFactoryResolver {
   private final QueryMapEncoder queryMapEncoder;
   private final EmptyQueryValueStrategy emptyQueryValueStrategy;
   private final boolean literalQueriesAfterResolve;
-  private final boolean keepEncodedSlashInHeadersAndBody;
+  private final boolean decodeSlashInHeadersAndBody;
 
   RequestTemplateFactoryResolver(Encoder encoder, QueryMapEncoder queryMapEncoder) {
     this(encoder, queryMapEncoder, StandardEmptyQueryValueStrategy.BARE);
@@ -52,7 +52,7 @@ final class RequestTemplateFactoryResolver {
       QueryMapEncoder queryMapEncoder,
       EmptyQueryValueStrategy emptyQueryValueStrategy,
       boolean literalQueriesAfterResolve) {
-    this(encoder, queryMapEncoder, emptyQueryValueStrategy, literalQueriesAfterResolve, false);
+    this(encoder, queryMapEncoder, emptyQueryValueStrategy, literalQueriesAfterResolve, true);
   }
 
   RequestTemplateFactoryResolver(
@@ -60,17 +60,17 @@ final class RequestTemplateFactoryResolver {
       QueryMapEncoder queryMapEncoder,
       EmptyQueryValueStrategy emptyQueryValueStrategy,
       boolean literalQueriesAfterResolve,
-      boolean keepEncodedSlashInHeadersAndBody) {
+      boolean decodeSlashInHeadersAndBody) {
     this.encoder = checkNotNull(encoder, "encoder");
     this.queryMapEncoder = checkNotNull(queryMapEncoder, "queryMapEncoder");
     this.emptyQueryValueStrategy = emptyQueryValueStrategy;
     this.literalQueriesAfterResolve = literalQueriesAfterResolve;
-    this.keepEncodedSlashInHeadersAndBody = keepEncodedSlashInHeadersAndBody;
+    this.decodeSlashInHeadersAndBody = decodeSlashInHeadersAndBody;
   }
 
   public RequestTemplate.Factory resolve(Target<?> target, MethodMetadata md) {
     BuildTemplateByResolvingArgs factory = factoryFor(target, md);
-    factory.keepEncodedSlashInHeadersAndBody = keepEncodedSlashInHeadersAndBody;
+    factory.decodeSlashInHeadersAndBody = decodeSlashInHeadersAndBody;
     if (!literalQueriesAfterResolve) {
       return factory;
     }
@@ -96,7 +96,7 @@ final class RequestTemplateFactoryResolver {
     protected final MethodMetadata metadata;
     protected final Target<?> target;
     private final RequestTemplate template;
-    private boolean keepEncodedSlashInHeadersAndBody;
+    private boolean decodeSlashInHeadersAndBody = true;
     private final Map<Integer, Param.Expander> indexToExpander =
         new LinkedHashMap<Integer, Param.Expander>();
 
@@ -141,8 +141,8 @@ final class RequestTemplateFactoryResolver {
     @Override
     public RequestTemplate create(Object[] argv) {
       RequestTemplate mutable = RequestTemplate.from(template);
-      if (keepEncodedSlashInHeadersAndBody) {
-        mutable.keepEncodedSlashInHeadersAndBody(true);
+      if (!decodeSlashInHeadersAndBody) {
+        mutable.decodeSlashInHeadersAndBody(false);
       }
       mutable.feignTarget(target);
       if (metadata.urlIndex() != null) {

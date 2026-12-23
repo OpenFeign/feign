@@ -254,7 +254,7 @@ public abstract class Feign {
                     queryMapEncoder,
                     emptyQueryValueStrategy,
                     literalQueriesAfterResolve,
-                    keepEncodedSlashInHeadersAndBody)),
+                    decodeSlashInHeadersAndBody)),
             invocationHandlerFactory,
             () -> null);
       }
@@ -285,7 +285,7 @@ public abstract class Feign {
                   queryMapEncoder,
                   emptyQueryValueStrategy,
                   literalQueriesAfterResolve,
-                  keepEncodedSlashInHeadersAndBody),
+                  decodeSlashInHeadersAndBody),
               options);
       return new ReflectiveFeign<>(
           contract, methodHandlerFactory, invocationHandlerFactory, () -> null);

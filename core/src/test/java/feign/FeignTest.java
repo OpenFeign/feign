@@ -1243,7 +1243,7 @@ public class FeignTest {
   void headerParameterKeepsEncodedSlashes() throws Exception {
     TestInterface api =
         Feign.builder()
-            .keepEncodedSlashInHeadersAndBody(true)
+            .decodeSlashInHeadersAndBody(false)
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     server.enqueue(new MockResponse());
@@ -1274,7 +1274,7 @@ public class FeignTest {
   void bodyParameterKeepsEncodedSlashesWhenAsked() throws Exception {
     TestInterface api =
         Feign.builder()
-            .keepEncodedSlashInHeadersAndBody(true)
+            .decodeSlashInHeadersAndBody(false)
             .target(TestInterface.class, "http://localhost:" + server.getPort());
 
     server.enqueue(new MockResponse());
