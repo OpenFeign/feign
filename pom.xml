@@ -1077,6 +1077,8 @@
               <exclude>feign.FeignDefaults#retryPolicy()</exclude>
               <exclude>feign.hystrix.HystrixFeign$Builder#retryer(feign.Retryer)</exclude>
               <exclude>feign.VertxFeign$Builder#retryer(feign.Retryer)</exclude>
+              <exclude>feign.cdi.FeignClient#retryer()</exclude>
+              <exclude>feign.spring.bean.FeignInterface#retryer()</exclude>
               <!-- 14.0: AsyncFeign merged into Feign; AsyncClient has no context type parameter -->
               <exclude>feign.AsyncContextSupplier</exclude>
               <exclude>feign.AsyncFeign$AsyncBuilder</exclude>
