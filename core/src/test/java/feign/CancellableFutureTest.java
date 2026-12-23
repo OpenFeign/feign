@@ -75,10 +75,9 @@ class CancellableFutureTest {
     result.cancel(true);
     outerCancelled.countDown();
     firstCallFailure.join(TimeUnit.SECONDS.toMillis(5));
-    clientCalls.get(1).completeExceptionally(new IOException("second"));
 
     assertThat(result).isCancelled();
-    assertThat(clientCalls).hasSize(2);
+    assertThat(clientCalls).hasSize(1);
   }
 
   @Test
