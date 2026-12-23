@@ -19,6 +19,7 @@ Pull requests eventually need to resolve to a single commit. The commit log shou
 Feign code is formatted with [google-java-format](https://github.com/google/google-java-format), applied by the
 [git-code-format-maven-plugin](https://github.com/Cosium/git-code-format-maven-plugin). Running a Maven build installs a
 pre-commit hook that formats the files you change, and `mvn verify` fails if any file is not formatted.
+`mvn clean install -Pdev` formats every file for you.
 If you use IntelliJ IDEA, the [google-java-format plugin](https://plugins.jetbrains.com/plugin/8527-google-java-format)
 applies the same style in the editor.
 
