@@ -16,9 +16,12 @@ Pull requests eventually need to resolve to a single commit. The commit log shou
 
 ## Code Style
 
-When submitting code, please use the feign code format conventions. If you use Eclipse `m2eclipse` should take care of all settings automatically.
-You can also import formatter settings using the [`eclipse-java-style.xml`](https://github.com/OpenFeign/feign/blob/master/src/config/eclipse-java-style.xml) file.
-If using IntelliJ IDEA, you can use the [Eclipse Code Formatter Plugin](http://plugins.jetbrains.com/plugin/6546) to import the same file.
+Feign code is formatted with [google-java-format](https://github.com/google/google-java-format), applied by the
+[git-code-format-maven-plugin](https://github.com/Cosium/git-code-format-maven-plugin). Running a Maven build installs a
+pre-commit hook that formats the files you change, and `mvn verify` fails if any file is not formatted.
+`mvn clean install -Pdev` formats every file for you.
+If you use IntelliJ IDEA, the [google-java-format plugin](https://plugins.jetbrains.com/plugin/8527-google-java-format)
+applies the same style in the editor.
 
 ## License
 

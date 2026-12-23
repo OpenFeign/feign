@@ -32,4 +32,19 @@ class BodyTemplateTest {
         .isEqualToIgnoringCase(
             "{\"resize\": {\"method\": \"fit\",\"width\": 100,\"height\": 100}}");
   }
+
+  @Test
+  void bodyTemplatesKeepEncodedSlashesInExpandedValues() {
+    /* body values are not uri encoded, so a %2F in a value is the caller's and is sent as is */
+    BodyTemplate template = BodyTemplate.create("<path>{path}</path>");
+    assertThat(template.expand(Collections.singletonMap("path", "a%2Fb"), false))
+        .isEqualTo("<path>a%2Fb</path>");
+  }
+
+  @Test
+  void bodyTemplatesDecodeEncodedSlashesInExpandedValuesByDefault() {
+    BodyTemplate template = BodyTemplate.create("<path>{path}</path>");
+    assertThat(template.expand(Collections.singletonMap("path", "a%2Fb")))
+        .isEqualTo("<path>a/b</path>");
+  }
 }

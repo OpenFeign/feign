@@ -164,6 +164,59 @@ class QueryTemplateTest {
   }
 
   @Test
+  void expandedCollectionKeepsTrailingEmptyEntry() {
+    QueryTemplate template =
+        QueryTemplate.create(
+            "param",
+            Collections.singletonList("{param}"),
+            Util.UTF_8,
+            CollectionFormat.EXPLODED,
+            true,
+            StandardEmptyQueryValueStrategy.KEEP);
+    String expanded =
+        template.expand(Collections.singletonMap("param", Arrays.asList("value", "")));
+    assertThat(expanded).isEqualToIgnoringCase("param=value&param=");
+  }
+
+  @Test
+  void expandedCollectionOfEmptyEntriesIsKept() {
+    QueryTemplate template =
+        QueryTemplate.create(
+            "param",
+            Collections.singletonList("{param}"),
+            Util.UTF_8,
+            CollectionFormat.EXPLODED,
+            true,
+            StandardEmptyQueryValueStrategy.KEEP);
+    String expanded = template.expand(Collections.singletonMap("param", Arrays.asList("", "")));
+    assertThat(expanded).isEqualToIgnoringCase("param=&param=");
+  }
+
+  @Test
+  void expandedCollectionDropsTrailingEmptyEntryByDefault() {
+    QueryTemplate template =
+        QueryTemplate.create("param", Collections.singletonList("{param}"), Util.UTF_8);
+    String expanded =
+        template.expand(Collections.singletonMap("param", Arrays.asList("value", "")));
+    assertThat(expanded).isEqualToIgnoringCase("param=value");
+  }
+
+  @Test
+  void expandedCollectionDropsTrailingEmptyEntryWhenDropping() {
+    QueryTemplate template =
+        QueryTemplate.create(
+            "param",
+            Collections.singletonList("{param}"),
+            Util.UTF_8,
+            CollectionFormat.CSV,
+            true,
+            StandardEmptyQueryValueStrategy.DROP);
+    String expanded =
+        template.expand(Collections.singletonMap("param", Arrays.asList("value", "")));
+    assertThat(expanded).isEqualToIgnoringCase("param=value");
+  }
+
+  @Test
   void collectionFormat() {
     QueryTemplate template =
         QueryTemplate.create(

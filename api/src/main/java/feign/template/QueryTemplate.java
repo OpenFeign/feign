@@ -258,13 +258,42 @@ public final class QueryTemplate {
        * their commas belong to the value and are not separators.
        */
       if (hasCollectionExpression(template, variables)) {
-        expanded.addAll(Arrays.asList(result.split(",")));
+        expanded.addAll(this.collectionValues(name, result));
       } else {
         expanded.add(result);
       }
     }
 
     return this.queryString(name, Collections.unmodifiableList(expanded));
+  }
+
+  /**
+   * Split an expanded collection back into its values. Trailing empty values are removed, unless
+   * the {@link EmptyQueryValueStrategy} keeps them.
+   *
+   * @param name of the query parameter.
+   * @param expanded collection, a single comma separated value.
+   * @return the values of the collection.
+   */
+  private List<String> collectionValues(String name, String expanded) {
+    List<String> values = Arrays.asList(expanded.split(",", -1));
+    int end = values.size();
+    if (!expanded.isEmpty()) {
+      /* an empty expansion is a single empty value, not a value with a trailing separator */
+      while (end > 0 && values.get(end - 1).isEmpty()) {
+        end--;
+      }
+    }
+    List<String> kept = new ArrayList<>(values.subList(0, end));
+    if (end < values.size()) {
+      /* the strategy decides over the trailing empty values */
+      List<String> trailing =
+          this.emptyValueStrategy.apply(name, new ArrayList<>(values.subList(end, values.size())));
+      if (trailing != null) {
+        kept.addAll(trailing);
+      }
+    }
+    return kept;
   }
 
   /**

@@ -131,6 +131,24 @@ class JustHeaders extends Exception {
 }
 ```
 
+A single exception can handle several status codes. Add a `feign.Response` parameter
+to read the status alongside the decoded body:
+
+```java
+class ApiException extends Exception {
+    final int status;
+
+    @FeignExceptionConstructor
+    public ApiException(Response response, @ResponseBody String message) {
+        super(message);
+        this.status = response.status();
+    }
+}
+```
+
+Use the decoded parameter for the error message. The decoder may have already
+consumed the response stream by the time the constructor runs.
+
 If you want to have the body decoded, you'll need to pass a decoder at construction time (just as for normal responses):
 
 ```java

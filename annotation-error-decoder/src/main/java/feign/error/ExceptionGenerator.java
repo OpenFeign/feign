@@ -51,6 +51,7 @@ class ExceptionGenerator {
 
   private final Integer bodyIndex;
   private final Integer requestIndex;
+  private final Integer responseIndex;
   private final Integer headerMapIndex;
   private final Integer numOfParams;
   private final Type bodyType;
@@ -60,6 +61,7 @@ class ExceptionGenerator {
   ExceptionGenerator(
       Integer bodyIndex,
       Integer requestIndex,
+      Integer responseIndex,
       Integer headerMapIndex,
       Integer numOfParams,
       Type bodyType,
@@ -67,6 +69,7 @@ class ExceptionGenerator {
       Decoder bodyDecoder) {
     this.bodyIndex = bodyIndex;
     this.requestIndex = requestIndex;
+    this.responseIndex = responseIndex;
     this.headerMapIndex = headerMapIndex;
     this.numOfParams = numOfParams;
     this.bodyType = bodyType;
@@ -89,6 +92,10 @@ class ExceptionGenerator {
     if (requestIndex >= 0) {
       paramClasses[requestIndex] = Request.class;
       paramValues[requestIndex] = response.request();
+    }
+    if (responseIndex >= 0) {
+      paramClasses[responseIndex] = Response.class;
+      paramValues[responseIndex] = response;
     }
     if (headerMapIndex >= 0) {
       paramValues[headerMapIndex] = response.headers();
@@ -137,6 +144,7 @@ class ExceptionGenerator {
 
       Integer bodyIndex = -1;
       Integer requestIndex = -1;
+      Integer responseIndex = -1;
       Integer headerMapIndex = -1;
       Integer numOfParams = parameterTypes.length;
       Type bodyType = null;
@@ -164,6 +172,9 @@ class ExceptionGenerator {
                 "Cannot have two parameters either without annotations or with object of type"
                     + " feign.Request");
             requestIndex = i;
+          } else if (parameterTypes[i].equals(Response.class)) {
+            checkState(responseIndex == -1, "Cannot have two parameters of type feign.Response");
+            responseIndex = i;
           } else {
             checkState(
                 bodyIndex == -1,
@@ -179,6 +190,7 @@ class ExceptionGenerator {
           new ExceptionGenerator(
               bodyIndex,
               requestIndex,
+              responseIndex,
               headerMapIndex,
               numOfParams,
               bodyType,

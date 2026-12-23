@@ -62,6 +62,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   protected boolean dismiss404;
   protected EmptyQueryValueStrategy emptyQueryValueStrategy = StandardEmptyQueryValueStrategy.BARE;
   protected boolean literalQueriesAfterResolve = true;
+  protected boolean decodeSlashInHeadersAndBody = true;
   protected boolean decodeErrorResponses;
   protected List<Capability> capabilities = new ArrayList<>();
 
@@ -295,6 +296,18 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
    */
   public B literalQueriesAfterResolve(boolean literalQueriesAfterResolve) {
     this.literalQueriesAfterResolve = literalQueriesAfterResolve;
+    return thisB();
+  }
+
+  /**
+   * Whether a <code>%2F</code> in a {@link Param} value used in a {@link Headers} or {@link Body}
+   * template is decoded to a slash. On by default, so {@code a%2Fb} goes out as {@code a/b}; set it
+   * to {@code false} to send such values as written.
+   *
+   * @since 13.20
+   */
+  public B decodeSlashInHeadersAndBody(boolean decodeSlashInHeadersAndBody) {
+    this.decodeSlashInHeadersAndBody = decodeSlashInHeadersAndBody;
     return thisB();
   }
 

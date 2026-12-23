@@ -34,6 +34,7 @@ final class RequestTemplateFactoryResolver {
   private final QueryMapEncoder queryMapEncoder;
   private final EmptyQueryValueStrategy emptyQueryValueStrategy;
   private final boolean literalQueriesAfterResolve;
+  private final boolean decodeSlashInHeadersAndBody;
 
   RequestTemplateFactoryResolver(Encoder encoder, QueryMapEncoder queryMapEncoder) {
     this(encoder, queryMapEncoder, StandardEmptyQueryValueStrategy.BARE);
@@ -51,18 +52,29 @@ final class RequestTemplateFactoryResolver {
       QueryMapEncoder queryMapEncoder,
       EmptyQueryValueStrategy emptyQueryValueStrategy,
       boolean literalQueriesAfterResolve) {
+    this(encoder, queryMapEncoder, emptyQueryValueStrategy, literalQueriesAfterResolve, true);
+  }
+
+  RequestTemplateFactoryResolver(
+      Encoder encoder,
+      QueryMapEncoder queryMapEncoder,
+      EmptyQueryValueStrategy emptyQueryValueStrategy,
+      boolean literalQueriesAfterResolve,
+      boolean decodeSlashInHeadersAndBody) {
     this.encoder = checkNotNull(encoder, "encoder");
     this.queryMapEncoder = checkNotNull(queryMapEncoder, "queryMapEncoder");
     this.emptyQueryValueStrategy = emptyQueryValueStrategy;
     this.literalQueriesAfterResolve = literalQueriesAfterResolve;
+    this.decodeSlashInHeadersAndBody = decodeSlashInHeadersAndBody;
   }
 
   public RequestTemplate.Factory resolve(Target<?> target, MethodMetadata md) {
-    RequestTemplate.Factory factory = factoryFor(target, md);
+    BuildTemplateByResolvingArgs factory = factoryFor(target, md);
+    factory.decodeSlashInHeadersAndBody = decodeSlashInHeadersAndBody;
     return argv -> factory.create(argv).literalQueriesAfterResolve(literalQueriesAfterResolve);
   }
 
-  private RequestTemplate.Factory factoryFor(Target<?> target, MethodMetadata md) {
+  private BuildTemplateByResolvingArgs factoryFor(Target<?> target, MethodMetadata md) {
     if (!md.formParams().isEmpty() && md.template().bodyTemplate() == null) {
       return new BuildFormEncodedTemplateFromArgs(
           md, encoder, queryMapEncoder, target, emptyQueryValueStrategy);
@@ -81,6 +93,7 @@ final class RequestTemplateFactoryResolver {
     protected final MethodMetadata metadata;
     protected final Target<?> target;
     private final RequestTemplate template;
+    private boolean decodeSlashInHeadersAndBody = true;
     private final Map<Integer, Param.Expander> indexToExpander =
         new LinkedHashMap<Integer, Param.Expander>();
 
@@ -125,6 +138,9 @@ final class RequestTemplateFactoryResolver {
     @Override
     public RequestTemplate create(Object[] argv) {
       RequestTemplate mutable = RequestTemplate.from(template);
+      if (!decodeSlashInHeadersAndBody) {
+        mutable.decodeSlashInHeadersAndBody(false);
+      }
       mutable.feignTarget(target);
       if (metadata.urlIndex() != null) {
         int urlIndex = metadata.urlIndex();
@@ -207,6 +223,13 @@ final class RequestTemplateFactoryResolver {
           while (iter.hasNext()) {
             Object nextObject = iter.next();
             values.add(nextObject == null ? null : nextObject.toString());
+          }
+        } else if (currValue != null && currValue.getClass().isArray()) {
+          /* arrays of primitives are not Object[], read them reflectively */
+          int length = Array.getLength(currValue);
+          for (int i = 0; i < length; i++) {
+            Object value = Array.get(currValue, i);
+            values.add(value == null ? null : value.toString());
           }
         } else {
           values.add(currValue == null ? null : currValue.toString());

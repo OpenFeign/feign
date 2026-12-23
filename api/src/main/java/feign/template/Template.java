@@ -96,6 +96,10 @@ public class Template {
    * @return a fully qualified URI with the variables expanded.
    */
   public String expand(Map<String, ?> variables) {
+    return this.expand(variables, true);
+  }
+
+  String expand(Map<String, ?> variables, boolean decodeSlash) {
     if (variables == null) {
       throw new IllegalArgumentException("variable map is required.");
     }
@@ -105,7 +109,10 @@ public class Template {
     for (TemplateChunk chunk : this.templateChunks) {
       String expanded;
       if (chunk instanceof Expression) {
-        expanded = this.resolveExpression((Expression) chunk, variables);
+        expanded =
+            decodeSlash
+                ? this.resolveExpression((Expression) chunk, variables)
+                : this.resolveExpression((Expression) chunk, variables, false);
       } else {
         /* chunk is a literal value */
         expanded = chunk.getValue();
@@ -130,10 +137,23 @@ public class Template {
   }
 
   protected String resolveExpression(Expression expression, Map<String, ?> variables) {
+    return this.resolveExpression(expression, variables, true);
+  }
+
+  private String resolveExpression(
+      Expression expression, Map<String, ?> variables, boolean decodeSlash) {
     String resolved = null;
     String expanded = expression.expand(variables, this.encode.isEncodingRequired(), this.charset);
     if (expanded != null) {
-      if (!this.encodeSlash) {
+      /*
+       * Decoding is the counterpart of encoding. A template that does not encode its values, such
+       * as a header or body template, only pct-encodes collection members, so a %2F inside a scalar
+       * value is the caller's and is left as written when decodeSlash is off.
+       */
+      if (!this.encodeSlash
+          && (decodeSlash
+              || this.encode.isEncodingRequired()
+              || expression.expandsCollection(variables))) {
         logger.fine("Explicit slash decoding specified, decoding all slashes in uri");
         expanded = expanded.replaceAll("%2F", "/");
       }

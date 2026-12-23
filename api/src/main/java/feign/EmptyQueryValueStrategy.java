@@ -29,7 +29,8 @@ public interface EmptyQueryValueStrategy {
   /**
    * Select the values to render for a query parameter. Only called for parameters with at least one
    * value, a valueless {@code ?name} always renders as a bare {@code name}. Values that are not
-   * blank may still be unresolved expressions, such as {@code {param}}.
+   * blank may still be unresolved expressions, such as {@code {param}}. An expanded collection is
+   * passed here with its trailing empty values only, which are rendered when they are returned.
    *
    * <pre>
    * ["", "a"] -&gt; ["", "a"]  renders name=&amp;name=a

@@ -301,6 +301,30 @@ public class FeignTest {
   }
 
   @Test
+  void headerMapExpandsArrayValues() throws Exception {
+    server.enqueue(new MockResponse.Builder().build());
+
+    TestInterface api = new TestInterfaceBuilder().target("http://localhost:" + server.getPort());
+
+    /* an array holds several values of one header, like a list does */
+    Map<String, Object> headerMap = new LinkedHashMap<>();
+    headerMap.put("Custom-Header", new String[] {"fooValue", "barValue"});
+    headerMap.put("X-Count", new int[] {1, 2});
+    headerMap.put("X-List", Arrays.asList("a", "b"));
+    headerMap.put("X-Scalar", "plain");
+    headerMap.put("X-Empty", new String[0]);
+    api.headerMap(headerMap);
+
+    assertThat(server.takeRequest())
+        .hasHeaders(
+            entry("Custom-Header", Arrays.asList("fooValue", "barValue")),
+            entry("X-Count", Arrays.asList("1", "2")),
+            entry("X-List", Arrays.asList("a", "b")),
+            entry("X-Scalar", Arrays.asList("plain")))
+        .hasNoHeaderNamed("X-Empty");
+  }
+
+  @Test
   void headerMapWithJsonValueIsTreatedAsLiteral() throws Exception {
     server.enqueue(new MockResponse.Builder().build());
 
@@ -365,6 +389,20 @@ public class FeignTest {
 
     Map<String, Object> headerMap = new LinkedHashMap<>();
     headerMap.put("Content-Type", Arrays.asList("application/json", "text/plain"));
+    api.headerMap(headerMap);
+
+    assertThat(server.takeRequest())
+        .hasHeaders(entry("Content-Type", Collections.singletonList("application/json")));
+  }
+
+  @Test
+  void headerMapContentTypeWithArrayOnlyFirstValueSent() throws Exception {
+    server.enqueue(new MockResponse.Builder().build());
+
+    TestInterface api = new TestInterfaceBuilder().target("http://localhost:" + server.getPort());
+
+    Map<String, Object> headerMap = new LinkedHashMap<>();
+    headerMap.put("Content-Type", new String[] {"application/json", "text/plain"});
     api.headerMap(headerMap);
 
     assertThat(server.takeRequest())
@@ -1234,6 +1272,53 @@ public class FeignTest {
     assertThat(server.takeRequest())
         .hasHeaders(MapEntry.entry("custom", Collections.singletonList(complex)))
         .hasPath("/settings");
+  }
+
+  @Test
+  void headerParameterKeepsEncodedSlashes() throws Exception {
+    TestInterface api =
+        Feign.builder()
+            .decodeSlashInHeadersAndBody(false)
+            .target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    server.enqueue(new MockResponse.Builder().build());
+    /* the value is a header value here, not a uri template, so its %2F is sent as written */
+    String url = "https://example.com/owners/a%2Fb/repositories";
+
+    api.supportComplexHttpHeaders(url);
+    assertThat(server.takeRequest())
+        .hasHeaders(MapEntry.entry("custom", Collections.singletonList(url)))
+        .hasPath("/settings");
+  }
+
+  @Test
+  void headerParameterDecodesEncodedSlashesByDefault() throws Exception {
+    TestInterface api = new TestInterfaceBuilder().target("http://localhost:" + server.getPort());
+
+    server.enqueue(new MockResponse.Builder().build());
+
+    api.supportComplexHttpHeaders("https://example.com/owners/a%2Fb/repositories");
+    assertThat(server.takeRequest())
+        .hasHeaders(
+            MapEntry.entry(
+                "custom", Collections.singletonList("https://example.com/owners/a/b/repositories")))
+        .hasPath("/settings");
+  }
+
+  @Test
+  void bodyParameterKeepsEncodedSlashesWhenAsked() throws Exception {
+    TestInterface api =
+        Feign.builder()
+            .decodeSlashInHeadersAndBody(false)
+            .target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    server.enqueue(new MockResponse.Builder().build());
+
+    api.login("a%2Fb", "denominator", "password");
+    assertThat(server.takeRequest())
+        .hasBody(
+            "{\"customer_name\": \"a%2Fb\", \"user_name\": \"denominator\", \"password\":"
+                + " \"password\"}");
   }
 
   @Test

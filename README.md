@@ -349,7 +349,7 @@ Result
 http://localhost:8080/test?param
 ```
 
-By default an empty value renders as a bare `param`, as it did in 13.x. Use `emptyQueryValueStrategy` on the builder
+By default an empty value renders as a bare `param`, as it did before 13.19. Use `emptyQueryValueStrategy` on the builder
 to pick another rendering. This applies to `@Param` expressions, request line literals such as `?param=`, `@QueryMap`
 entries and queries added by interceptors. `null` values always remove the parameter.
 
@@ -728,7 +728,7 @@ contract whose interpretation should win first. `.contracts(...)` is shorthand f
 ### Client
 
 #### OkHttp
-[OkHttpClient](./okhttp) directs Feign's http requests to [OkHttp](http://square.github.io/okhttp/), which enables SPDY and better network control.
+[OkHttpClient](./okhttp) directs Feign's http requests to [OkHttp](https://github.com/lysine-dev/okhttp), which enables SPDY and better network control.
 
 To use OkHttp with Feign, add the OkHttp module to your classpath. Then, configure Feign to use the OkHttpClient:
 
@@ -1459,6 +1459,17 @@ change from Feign 13, which parsed those query values as templates (see `MIGRATI
 Bank bank = Feign.builder()
              .literalQueriesAfterResolve(false)
              .requestInterceptor(template -> template.query("fwd", "{name}"))
+             .target(Bank.class, "https://api.examplebank.com");
+```
+
+#### Encoded Slashes in Header and Body Values
+
+A `%2F` in a `@Param` value used in a `@Headers` or `@Body` template is decoded by default, so `a%2Fb` is sent as
+`a/b`. Call `decodeSlashInHeadersAndBody(false)` to send such values as written:
+
+```java
+Bank bank = Feign.builder()
+             .decodeSlashInHeadersAndBody(false)
              .target(Bank.class, "https://api.examplebank.com");
 ```
 
