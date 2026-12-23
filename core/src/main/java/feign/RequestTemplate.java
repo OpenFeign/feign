@@ -69,6 +69,7 @@ public final class RequestTemplate implements Serializable {
   private boolean decodeSlash = true;
   private EmptyQueryValueStrategy emptyQueryValueStrategy = StandardEmptyQueryValueStrategy.BARE;
   private boolean literalQueriesAfterResolve;
+  private boolean keepEncodedSlashInHeadersAndBody;
   private CollectionFormat collectionFormat = CollectionFormat.EXPLODED;
   private MethodMetadata methodMetadata;
   private Target<?> feignTarget;
@@ -151,6 +152,7 @@ public final class RequestTemplate implements Serializable {
     }
     template.resolved = requestTemplate.resolved;
     template.literalQueriesAfterResolve = requestTemplate.literalQueriesAfterResolve;
+    template.keepEncodedSlashInHeadersAndBody = requestTemplate.keepEncodedSlashInHeadersAndBody;
     return template;
   }
 
@@ -173,6 +175,7 @@ public final class RequestTemplate implements Serializable {
     this.decodeSlash = toCopy.decodeSlash;
     this.emptyQueryValueStrategy = toCopy.emptyQueryValueStrategy;
     this.literalQueriesAfterResolve = toCopy.literalQueriesAfterResolve;
+    this.keepEncodedSlashInHeadersAndBody = toCopy.keepEncodedSlashInHeadersAndBody;
     this.collectionFormat =
         (toCopy.collectionFormat != null) ? toCopy.collectionFormat : CollectionFormat.EXPLODED;
     this.uriTemplate = toCopy.uriTemplate;
@@ -264,7 +267,7 @@ public final class RequestTemplate implements Serializable {
       resolved.headers(Collections.emptyMap());
       for (HeaderTemplate headerTemplate : this.headers.values()) {
         /* resolve the header */
-        String header = headerTemplate.expand(variables);
+        String header = headerTemplate.expand(variables, this.keepEncodedSlashInHeadersAndBody);
         if (!header.isEmpty()) {
           /* append the header as a new literal as the value has already been expanded. */
           resolved.appendHeader(headerTemplate.getName(), Collections.singletonList(header), true);
@@ -273,7 +276,7 @@ public final class RequestTemplate implements Serializable {
     }
 
     if (this.bodyTemplate != null) {
-      resolved.body(this.bodyTemplate.expand(variables));
+      resolved.body(this.bodyTemplate.expand(variables, this.keepEncodedSlashInHeadersAndBody));
     }
 
     /* mark the new template resolved */
@@ -401,6 +404,25 @@ public final class RequestTemplate implements Serializable {
 
   public boolean literalQueriesAfterResolve() {
     return literalQueriesAfterResolve;
+  }
+
+  /**
+   * Whether a <code>%2F</code> in a scalar value expanded into a header or body template is sent as
+   * written. Off by default, so it is decoded to a slash. Collection members are pct-encoded with
+   * their slashes decoded again either way.
+   *
+   * @param keepEncodedSlashInHeadersAndBody to send those values as written.
+   * @return a RequestTemplate for chaining.
+   * @since 13.20
+   */
+  public RequestTemplate keepEncodedSlashInHeadersAndBody(
+      boolean keepEncodedSlashInHeadersAndBody) {
+    this.keepEncodedSlashInHeadersAndBody = keepEncodedSlashInHeadersAndBody;
+    return this;
+  }
+
+  public boolean keepEncodedSlashInHeadersAndBody() {
+    return keepEncodedSlashInHeadersAndBody;
   }
 
   private void rebuildQueries() {

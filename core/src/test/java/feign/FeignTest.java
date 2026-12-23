@@ -1240,6 +1240,53 @@ public class FeignTest {
   }
 
   @Test
+  void headerParameterKeepsEncodedSlashes() throws Exception {
+    TestInterface api =
+        Feign.builder()
+            .keepEncodedSlashInHeadersAndBody(true)
+            .target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    server.enqueue(new MockResponse());
+    /* the value is a header value here, not a uri template, so its %2F is sent as written */
+    String url = "https://example.com/owners/a%2Fb/repositories";
+
+    api.supportComplexHttpHeaders(url);
+    assertThat(server.takeRequest())
+        .hasHeaders(MapEntry.entry("custom", Collections.singletonList(url)))
+        .hasPath("/settings");
+  }
+
+  @Test
+  void headerParameterDecodesEncodedSlashesByDefault() throws Exception {
+    TestInterface api = new TestInterfaceBuilder().target("http://localhost:" + server.getPort());
+
+    server.enqueue(new MockResponse());
+
+    api.supportComplexHttpHeaders("https://example.com/owners/a%2Fb/repositories");
+    assertThat(server.takeRequest())
+        .hasHeaders(
+            MapEntry.entry(
+                "custom", Collections.singletonList("https://example.com/owners/a/b/repositories")))
+        .hasPath("/settings");
+  }
+
+  @Test
+  void bodyParameterKeepsEncodedSlashesWhenAsked() throws Exception {
+    TestInterface api =
+        Feign.builder()
+            .keepEncodedSlashInHeadersAndBody(true)
+            .target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    server.enqueue(new MockResponse());
+
+    api.login("a%2Fb", "denominator", "password");
+    assertThat(server.takeRequest())
+        .hasBody(
+            "{\"customer_name\": \"a%2Fb\", \"user_name\": \"denominator\", \"password\":"
+                + " \"password\"}");
+  }
+
+  @Test
   void decodeVoid() throws Exception {
     Decoder mockDecoder = mock(Decoder.class);
     server.enqueue(new MockResponse().setResponseCode(200).setBody("OK"));

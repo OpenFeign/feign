@@ -61,7 +61,21 @@ public final class BodyTemplate extends Template {
 
   @Override
   public String expand(Map<String, ?> variables) {
-    String expanded = super.expand(variables);
+    return this.expand(variables, false);
+  }
+
+  /**
+   * Expand the template.
+   *
+   * @param variables containing the values for expansion.
+   * @param keepEncodedSlash to leave a <code>%2F</code> in a scalar value as written instead of
+   *     decoding it to a slash.
+   * @return the expanded body.
+   * @since 13.20
+   */
+  @Override
+  public String expand(Map<String, ?> variables, boolean keepEncodedSlash) {
+    String expanded = super.expand(variables, keepEncodedSlash);
     if (this.json) {
       /* restore all start and end tokens */
       expanded = expanded.replaceAll(JSON_TOKEN_START_ENCODED, JSON_TOKEN_START);
