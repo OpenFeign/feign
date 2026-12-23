@@ -29,6 +29,23 @@ Sets the request method.
 Appends the value to `Target.url()`.  Can have tokens corresponding to `@PathParam` annotations.
 #### `@Produces`
 Adds all values into the `Accept` header.
+
+For example, `@Produces({"application/xml", "application/json"})` allows the server to return XML
+even when the client uses a JSON-only decoder. If every endpoint on this client supports JSON,
+use a request interceptor to replace the generated `Accept` values. Calling `header` alone appends
+a value and leaves XML as an option.
+
+```java
+Api api = Feign.builder()
+    .contract(new JAXRSContract())
+    .decoder(new JacksonDecoder())
+    .requestInterceptor(template -> {
+      template.removeHeader("Accept");
+      template.header("Accept", "application/json");
+    })
+    .target(Api.class, url);
+```
+
 #### `@Consumes`
 Adds the first value as the `Content-Type` header.
 ### Parameter Annotations
