@@ -23,6 +23,7 @@ import static org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE;
 import static org.springframework.http.MediaType.TEXT_PLAIN_VALUE;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 import org.apache.commons.text.StringEscapeUtils;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -115,6 +116,18 @@ public class Server {
               + StringEscapeUtils.escapeHtml4(new String(popa2.getBytes()));
     }
     return ResponseEntity.status(status).body(result);
+  }
+
+  @PostMapping(path = "/multipart/upload7", consumes = MULTIPART_FORM_DATA_VALUE)
+  public String upload7(
+      @RequestParam("files") List<MultipartFile> files, @RequestParam("other") MultipartFile other)
+      throws IOException {
+    var result = new StringBuilder();
+    for (var file : files) {
+      result.append(file.getOriginalFilename()).append('=').append(new String(file.getBytes()));
+      result.append(';');
+    }
+    return result.append(new String(other.getBytes())).toString();
   }
 
   @GetMapping(path = "/multipart/download/{fileId}", produces = MULTIPART_FORM_DATA_VALUE)

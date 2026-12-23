@@ -16,6 +16,7 @@
 package feign.form.spring;
 
 import static feign.form.ContentType.MULTIPART;
+import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
 
 import feign.RequestTemplate;
@@ -26,7 +27,10 @@ import feign.codec.PredicatedEncoder;
 import feign.form.FormEncoder;
 import feign.form.MultipartFormContentProcessor;
 import java.lang.reflect.Type;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import lombok.val;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -75,7 +79,7 @@ public class SpringFormEncoder extends FormEncoder {
       val files = (MultipartFile[]) object;
       val data = new HashMap<String, Object>(files.length, 1.F);
       for (val file : files) {
-        data.put(file.getName(), file);
+        addFile(data, file);
       }
       super.encode(data, MAP_STRING_WILDCARD, template);
     } else if (bodyType.equals(MultipartFile.class)) {
@@ -87,12 +91,30 @@ public class SpringFormEncoder extends FormEncoder {
       val data = new HashMap<String, Object>();
       for (val item : iterable) {
         val file = (MultipartFile) item;
-        data.put(file.getName(), file);
+        addFile(data, file);
       }
       super.encode(data, MAP_STRING_WILDCARD, template);
     } else {
       super.encode(object, bodyType, template);
     }
+  }
+
+  /**
+   * Files that share a form field name are collected in a list. A name used once keeps the bare
+   * file, so custom writers for {@link MultipartFile} still receive it.
+   */
+  private static void addFile(Map<String, Object> data, MultipartFile file) {
+    val name = file.getName();
+    val previous = data.get(name);
+    if (previous == null) {
+      data.put(name, file);
+      return;
+    }
+    val files =
+        new ArrayList<Object>(
+            previous instanceof List ? (List<?>) previous : singletonList(previous));
+    files.add(file);
+    data.put(name, files);
   }
 
   private boolean isMultipartFileCollection(Object object) {
