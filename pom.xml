@@ -176,8 +176,8 @@
     <moshi.version>1.15.2</moshi.version>
     <slf4j.version>2.0.20</slf4j.version>
     <json.version>20261213</json.version>
-    <springboot.version>4.2.0</springboot.version>
-    <reactor.version>3.9.0</reactor.version>
+    <springboot.version>4.2.1</springboot.version>
+    <reactor.version>3.9.1</reactor.version>
     <kotlinx.coroutines.version>1.11.0</kotlinx.coroutines.version>
 
     <junit5.version>6.1.3</junit5.version>
@@ -191,7 +191,7 @@
     <git-code-format-maven-plugin.version>6.4</git-code-format-maven-plugin.version>
     <maven-compiler-plugin.version>3.16.0</maven-compiler-plugin.version>
     <maven-install-plugin.version>3.2.0</maven-install-plugin.version>
-    <maven-source-plugin.version>3.4.0</maven-source-plugin.version>
+    <maven-source-plugin.version>3.5.0</maven-source-plugin.version>
     <maven-javadoc-plugin.version>3.12.0</maven-javadoc-plugin.version>
     <license-maven-plugin.version>5.1.2</license-maven-plugin.version>
     <maven-jar-plugin.version>3.5.1</maven-jar-plugin.version>
@@ -218,7 +218,7 @@
     <rewrite-maven-plugin.version>6.46.1</rewrite-maven-plugin.version>
     <rewrite-testing-frameworks.version>3.44.0</rewrite-testing-frameworks.version>
     <rewrite-migrate-java.version>3.42.1</rewrite-migrate-java.version>
-    <japicmp-maven-plugin.version>0.28.0</japicmp-maven-plugin.version>
+    <japicmp-maven-plugin.version>1.0.0</japicmp-maven-plugin.version>
     <java18-signature.version>1.0</java18-signature.version>
 
     <!-- Third-party dependency versions -->
@@ -265,9 +265,9 @@
     <really-executable-jar-maven-plugin.version>2.1.1</really-executable-jar-maven-plugin.version>
     <saaj-impl-1.version>1.5.3</saaj-impl-1.version>
     <saaj-impl-3.version>3.0.2</saaj-impl-3.version>
-    <spring-cloud-dependencies.version>2026.0.0</spring-cloud-dependencies.version>
-    <spring-cloud-starter-openfeign.version>5.1.0</spring-cloud-starter-openfeign.version>
-    <spring.version>7.1.0</spring.version>
+    <spring-cloud-dependencies.version>2026.0.1</spring-cloud-dependencies.version>
+    <spring-cloud-starter-openfeign.version>5.1.1</spring-cloud-starter-openfeign.version>
+    <spring.version>7.1.1</spring.version>
     <undertow-core.version>2.4.4.Final</undertow-core.version>
     <utils-java.version>1.18.0</utils-java.version>
     <weld-se.version>6.0.5.Final</weld-se.version>
