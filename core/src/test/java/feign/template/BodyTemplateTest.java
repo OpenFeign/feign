@@ -37,7 +37,14 @@ class BodyTemplateTest {
   void bodyTemplatesKeepEncodedSlashesInExpandedValues() {
     /* body values are not uri encoded, so a %2F in a value is the caller's and is sent as is */
     BodyTemplate template = BodyTemplate.create("<path>{path}</path>");
-    assertThat(template.expand(Collections.singletonMap("path", "a%2Fb")))
+    assertThat(template.expand(Collections.singletonMap("path", "a%2Fb"), true))
         .isEqualTo("<path>a%2Fb</path>");
+  }
+
+  @Test
+  void bodyTemplatesDecodeEncodedSlashesInExpandedValuesByDefault() {
+    BodyTemplate template = BodyTemplate.create("<path>{path}</path>");
+    assertThat(template.expand(Collections.singletonMap("path", "a%2Fb")))
+        .isEqualTo("<path>a/b</path>");
   }
 }

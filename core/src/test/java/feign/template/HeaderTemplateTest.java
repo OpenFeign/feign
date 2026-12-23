@@ -21,6 +21,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class HeaderTemplateTest {
@@ -79,8 +80,18 @@ class HeaderTemplateTest {
     /* header values are not uri encoded, so a %2F in a value is the caller's and is sent as is */
     HeaderTemplate headerTemplate =
         HeaderTemplate.create("location", Collections.singletonList("{url}"));
-    assertThat(headerTemplate.expand(Collections.singletonMap("url", "https://example.com/a%2Fb")))
+    assertThat(
+            headerTemplate.expand(
+                Collections.singletonMap("url", "https://example.com/a%2Fb"), true))
         .isEqualTo("https://example.com/a%2Fb");
+  }
+
+  @Test
+  void it_should_decode_encoded_slashes_in_expanded_values_by_default() {
+    HeaderTemplate headerTemplate =
+        HeaderTemplate.create("location", Collections.singletonList("{url}"));
+    assertThat(headerTemplate.expand(Collections.singletonMap("url", "https://example.com/a%2Fb")))
+        .isEqualTo("https://example.com/a/b");
   }
 
   @Test
@@ -88,8 +99,9 @@ class HeaderTemplateTest {
     /* collection members are pct-encoded and their slashes decoded again, as before */
     HeaderTemplate headerTemplate =
         HeaderTemplate.create("tags", Collections.singletonList("{tags}"));
-    assertThat(headerTemplate.expand(Collections.singletonMap("tags", Arrays.asList("a/b", "c d"))))
-        .isEqualTo("a/b,c%20d");
+    Map<String, ?> variables = Collections.singletonMap("tags", Arrays.asList("a/b", "c d"));
+    assertThat(headerTemplate.expand(variables, true)).isEqualTo("a/b,c%20d");
+    assertThat(headerTemplate.expand(variables)).isEqualTo("a/b,c%20d");
   }
 
   @Test

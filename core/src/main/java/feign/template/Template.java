@@ -96,6 +96,10 @@ public class Template {
    * @return a fully qualified URI with the variables expanded.
    */
   public String expand(Map<String, ?> variables) {
+    return this.expand(variables, false);
+  }
+
+  String expand(Map<String, ?> variables, boolean keepEncodedSlash) {
     if (variables == null) {
       throw new IllegalArgumentException("variable map is required.");
     }
@@ -105,7 +109,10 @@ public class Template {
     for (TemplateChunk chunk : this.templateChunks) {
       String expanded;
       if (chunk instanceof Expression) {
-        expanded = this.resolveExpression((Expression) chunk, variables);
+        expanded =
+            keepEncodedSlash
+                ? this.resolveExpression((Expression) chunk, variables, true)
+                : this.resolveExpression((Expression) chunk, variables);
       } else {
         /* chunk is a literal value */
         expanded = chunk.getValue();
@@ -130,16 +137,23 @@ public class Template {
   }
 
   protected String resolveExpression(Expression expression, Map<String, ?> variables) {
+    return this.resolveExpression(expression, variables, false);
+  }
+
+  private String resolveExpression(
+      Expression expression, Map<String, ?> variables, boolean keepEncodedSlash) {
     String resolved = null;
     String expanded = expression.expand(variables, this.encode.isEncodingRequired(), this.charset);
     if (expanded != null) {
       /*
        * Decoding is the counterpart of encoding. A template that does not encode its values, such
        * as a header or body template, only pct-encodes collection members, so a %2F inside a scalar
-       * value is the caller's and is left as written.
+       * value is the caller's and is left as written when keepEncodedSlash is set.
        */
       if (!this.encodeSlash
-          && (this.encode.isEncodingRequired() || expression.expandsCollection(variables))) {
+          && (!keepEncodedSlash
+              || this.encode.isEncodingRequired()
+              || expression.expandsCollection(variables))) {
         logger.fine("Explicit slash decoding specified, decoding all slashes in uri");
         expanded = expanded.replaceAll("%2F", "/");
       }

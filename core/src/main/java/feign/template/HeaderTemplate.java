@@ -171,10 +171,23 @@ public final class HeaderTemplate {
   }
 
   public String expand(Map<String, ?> variables) {
+    return this.expand(variables, false);
+  }
+
+  /**
+   * Expand the header values.
+   *
+   * @param variables containing the values for expansion.
+   * @param keepEncodedSlash to leave a <code>%2F</code> in a scalar value as written instead of
+   *     decoding it to a slash.
+   * @return the expanded header value.
+   * @since 13.20
+   */
+  public String expand(Map<String, ?> variables, boolean keepEncodedSlash) {
     List<String> expanded = new ArrayList<>();
     if (!this.values.isEmpty()) {
       for (Template template : this.values) {
-        String result = template.expand(variables);
+        String result = template.expand(variables, keepEncodedSlash);
 
         if (result == null) {
           /* ignore unresolved values */

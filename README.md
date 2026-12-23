@@ -1448,6 +1448,17 @@ Bank bank = Feign.builder()
              .target(Bank.class, "https://api.examplebank.com");
 ```
 
+#### Encoded Slashes in Header and Body Values
+
+A `%2F` in a `@Param` value used in a `@Headers` or `@Body` template is decoded by default, so `a%2Fb` is sent as
+`a/b`. Call `keepEncodedSlashInHeadersAndBody(true)` to send such values as written:
+
+```java
+Bank bank = Feign.builder()
+             .keepEncodedSlashInHeadersAndBody(true)
+             .target(Bank.class, "https://api.examplebank.com");
+```
+
 #### Request Interceptors and Retries
 
 When a request is retried, the interceptor runs again on the same `RequestTemplate`, and
