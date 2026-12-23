@@ -82,7 +82,7 @@ class HeaderTemplateTest {
         HeaderTemplate.create("location", Collections.singletonList("{url}"));
     assertThat(
             headerTemplate.expand(
-                Collections.singletonMap("url", "https://example.com/a%2Fb"), true))
+                Collections.singletonMap("url", "https://example.com/a%2Fb"), false))
         .isEqualTo("https://example.com/a%2Fb");
   }
 
@@ -100,7 +100,7 @@ class HeaderTemplateTest {
     HeaderTemplate headerTemplate =
         HeaderTemplate.create("tags", Collections.singletonList("{tags}"));
     Map<String, ?> variables = Collections.singletonMap("tags", Arrays.asList("a/b", "c d"));
-    assertThat(headerTemplate.expand(variables, true)).isEqualTo("a/b,c%20d");
+    assertThat(headerTemplate.expand(variables, false)).isEqualTo("a/b,c%20d");
     assertThat(headerTemplate.expand(variables)).isEqualTo("a/b,c%20d");
   }
 
