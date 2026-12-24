@@ -160,7 +160,8 @@ following low-cardinality key values:
 | Key | Value |
 | --- | ----- |
 | `http.method` | The HTTP method (`GET`, `POST`, ...). `UNKNOWN` if the request is null. |
-| `http.url` | The templated URL of the method. |
+| `http.url` (deprecated) | The templated URL of the method. |
+| [`url.template`](https://opentelemetry.io/docs/specs/semconv/registry/attributes/url/#url-template) | The templated URL of the method. |
 | `http.status_code` | The response status code, or `CLIENT_ERROR` if no response was received. |
 | `clientName` | The target interface FQN. |
 

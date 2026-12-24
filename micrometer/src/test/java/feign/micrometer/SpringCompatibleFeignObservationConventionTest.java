@@ -320,7 +320,7 @@ class SpringCompatibleFeignObservationConventionTest {
 
   @Test
   void defaultConventionStillEmitsLegacyFeignKeyNames() {
-    // Non-breaking guarantee: the default convention output is unchanged and does not adopt the
+    // Non-breaking guarantee: the default convention keeps Feign's key names and does not adopt the
     // Spring key names.
     TestClient feignClient =
         Feign.builder()
@@ -333,8 +333,12 @@ class SpringCompatibleFeignObservationConventionTest {
     TestObservationRegistryAssert.assertThat(observationRegistry)
         .hasSingleObservationThat()
         .hasBeenStopped()
-        .hasOnlyKeys("http.method", "http.url", "http.status_code", "clientName")
+        .hasLowCardinalityKeyValueWithKey("http.method")
+        .hasLowCardinalityKeyValueWithKey("http.url")
+        .hasLowCardinalityKeyValueWithKey("clientName")
         .hasLowCardinalityKeyValue("http.status_code", "200")
+        .doesNotHaveLowCardinalityKeyValueWithKey(METHOD)
+        .doesNotHaveLowCardinalityKeyValueWithKey(URI_TAG)
         .doesNotHaveLowCardinalityKeyValueWithKey(STATUS)
         .doesNotHaveLowCardinalityKeyValueWithKey(OUTCOME)
         .doesNotHaveLowCardinalityKeyValueWithKey(CLIENT_NAME)

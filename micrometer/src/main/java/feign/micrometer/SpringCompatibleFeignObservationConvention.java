@@ -36,12 +36,13 @@ import java.util.regex.Pattern;
  *
  * <p>Micrometer's Prometheus registry requires all meters with the same name to share the same set
  * of tag keys. The default {@link DefaultFeignObservationConvention} emits {@code http.method},
- * {@code http.url}, {@code http.status_code} and {@code clientName}, while Spring Framework (6.1+,
- * {@code DefaultClientRequestObservationConvention}) emits {@code method}, {@code uri}, {@code
- * status}, {@code client.name}, {@code exception} and {@code outcome}. When both kinds of clients
- * observe {@code http.client.requests} in the same application, whichever registers the meter first
- * wins and the other client's observations are silently dropped. This convention emits exactly the
- * Spring key set. The values follow Spring's rules where Feign exposes the same information:
+ * {@code http.url}, {@code url.template}, {@code http.status_code} and {@code clientName}, while
+ * Spring Framework (6.1+, {@code DefaultClientRequestObservationConvention}) emits {@code method},
+ * {@code uri}, {@code status}, {@code client.name}, {@code exception} and {@code outcome}. When
+ * both kinds of clients observe {@code http.client.requests} in the same application, whichever
+ * registers the meter first wins and the other client's observations are silently dropped. This
+ * convention emits exactly the Spring key set. The values follow Spring's rules where Feign exposes
+ * the same information:
  *
  * <ul>
  *   <li>{@code method}: the HTTP method name (or {@value KeyValue#NONE_VALUE} without a request);
