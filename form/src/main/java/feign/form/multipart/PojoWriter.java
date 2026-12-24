@@ -33,6 +33,8 @@ import lombok.val;
 @FieldDefaults(level = PRIVATE, makeFinal = true)
 public class PojoWriter extends AbstractWriter {
 
+  SingleParameterWriter parameterWriter = new SingleParameterWriter();
+
   Iterable<Writer> writers;
 
   @Override
@@ -43,6 +45,12 @@ public class PojoWriter extends AbstractWriter {
   @Override
   public void write(Output output, String boundary, String key, Object object)
       throws EncodeException {
+    if (object instanceof Enum) {
+      // The fields of an enum constant are not its value.
+      parameterWriter.write(output, boundary, key, object);
+      return;
+    }
+
     val map = toMap(object);
     for (val entry : map.entrySet()) {
       val writer = findApplicableWriter(entry.getValue());
