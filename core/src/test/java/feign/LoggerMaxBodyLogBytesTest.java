@@ -135,6 +135,30 @@ class LoggerMaxBodyLogBytesTest {
   }
 
   @Test
+  void responseBodyDecodedWithDeclaredCharset() throws Exception {
+    logger.logAndRebufferResponse(
+        CONFIG_KEY,
+        Level.FULL,
+        buildResponse("café", "text/plain; charset=ISO-8859-1", StandardCharsets.ISO_8859_1),
+        1);
+
+    assertThat(logger.messages).contains("café").doesNotContain("Binary data");
+  }
+
+  @Test
+  void responseBodyCutOnCharBoundaryOfDeclaredCharset() throws Exception {
+    logger
+        .setMaxBodyLogBytes(3)
+        .logAndRebufferResponse(
+            CONFIG_KEY,
+            Level.FULL,
+            buildResponse("abc", "text/plain; charset=UTF-16BE", StandardCharsets.UTF_16BE),
+            1);
+
+    assertThat(logger.messages).contains("a... (truncated, 6 bytes)");
+  }
+
+  @Test
   void negativeMaxBodyLogBytesRejected() {
     assertThatThrownBy(() -> logger.setMaxBodyLogBytes(-1))
         .isInstanceOf(IllegalArgumentException.class);
@@ -159,6 +183,17 @@ class LoggerMaxBodyLogBytesTest {
         .request(createPostRequest(null))
         .headers(Collections.<String, Collection<String>>emptyMap())
         .body(body, Util.UTF_8)
+        .build();
+  }
+
+  private static Response buildResponse(String body, String contentType, Charset charset) {
+    return Response.builder()
+        .status(200)
+        .request(createPostRequest(null))
+        .headers(
+            Collections.<String, Collection<String>>singletonMap(
+                "Content-Type", Collections.singletonList(contentType)))
+        .body(body.getBytes(charset))
         .build();
   }
 
