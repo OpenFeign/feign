@@ -287,13 +287,11 @@ public class DefaultClient implements Client {
 
   private boolean isGzip(Collection<String> contentEncodingValues) {
     return contentEncodingValues != null
-        && !contentEncodingValues.isEmpty()
-        && contentEncodingValues.contains(ENCODING_GZIP);
+        && contentEncodingValues.stream().anyMatch(ENCODING_GZIP::equalsIgnoreCase);
   }
 
   private boolean isDeflate(Collection<String> contentEncodingValues) {
     return contentEncodingValues != null
-        && !contentEncodingValues.isEmpty()
-        && contentEncodingValues.contains(ENCODING_DEFLATE);
+        && contentEncodingValues.stream().anyMatch(ENCODING_DEFLATE::equalsIgnoreCase);
   }
 }
