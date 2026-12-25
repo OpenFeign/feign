@@ -881,6 +881,54 @@ public class Example {
 }
 ```
 
+#### Server-sent events
+
+> This API is `@Experimental` and may change incompatibly, or be removed, in a future release.
+
+`SseDecoder` reads a `text/event-stream` response lazily, as `Stream<SseEvent>` through
+`StreamDecoder`, or as `Iterator<SseEvent>`. Each event is available as soon as the server has sent
+it, while the response is still open.
+
+```java
+interface Chat {
+  @RequestLine("GET /events")
+  @Headers("Accept: text/event-stream")
+  Stream<SseEvent> events();
+}
+
+public class Example {
+  public static void main(String[] args) {
+    Chat chat = Feign.builder()
+                     .decoder(StreamDecoder.create(SseDecoder.create()))
+                     .doNotCloseAfterDecode() // required, or the response is closed before it is read
+                     .target(Chat.class, "https://api.example.com");
+
+    try (Stream<SseEvent> events = chat.events()) {
+      events.forEach(event -> System.out.println(event.data()));
+    }
+  }
+}
+```
+
+For methods returning `Iterator<SseEvent>`, use `.decoder(SseDecoder.create())`. To support both in
+one client, use `StreamDecoder.create(SseDecoder.create(), SseDecoder.create())`.
+
+* `doNotCloseAfterDecode()` applies to every method of the client, so use a separate client for
+  streaming if your other decoders do not close the response themselves.
+* The caller must close the `Stream`. An `Iterator` that is not read to the end must be cast to
+  `Closeable` and closed.
+* With the default client, closing early does not wait for more events, but the connection may not be
+  reused. Other HTTP clients may read the rest of the response on close.
+* Read and close from the same thread. Closing while another thread waits for an event may block until
+  more data arrives or the read timeout expires.
+* `Logger.Level.HEADERS` and `Logger.Level.FULL` read the whole body before decoding, so no event
+  arrives until the server ends the stream. Use `NONE` or `BASIC`.
+* The read timeout applies between bytes, not to the whole stream. Set it longer than the longest
+  silence you expect from the server. A timeout while reading events is thrown as a `DecodeException`.
+* There is no automatic reconnect, and `Last-Event-ID` is not sent. `id()` and `retry()` are there if
+  you want to do it yourself.
+* Events without `data`, such as comments sent as heartbeats, are returned too, with a null `data()`.
+
 #### Multiple decoders
 
 > This API is `@Experimental` and may change incompatibly, or be removed, in a future release.
