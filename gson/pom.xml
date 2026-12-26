@@ -25,9 +25,9 @@
     <version>13.21-SNAPSHOT</version>
   </parent>
 
+  <description>Feign Gson</description>
   <artifactId>feign-gson</artifactId>
   <name>Feign Gson</name>
-  <description>Feign Gson</description>
 
   <dependencies>
     <dependency>
