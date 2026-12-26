@@ -17,3 +17,21 @@ when `.options(...)` is not set on `Feign.builder()`). This overrides `connectTi
 `socketTimeout`, and `redirectsEnabled` from the underlying `RequestConfig`, while preserving
 other `RequestConfig` settings. Configure timeouts and redirects via `Feign.builder().options(...)`
 or a per-call `Request.Options` parameter.
+
+## Redirects and credential headers
+
+When HttpClient follows a redirect to another origin (a different scheme, host or port), the
+`Authorization`, `Cookie` and `Proxy-Authorization` headers of the Feign request are not sent
+there, nor to any later hop of the same redirect chain. Redirects within the same origin keep
+every header. Cookies from the client's cookie store and credentials from its credentials
+provider are still applied by HttpClient per target.
+
+Limits:
+
+* Only those three headers are held back. Any other header, such as a custom API key header,
+  is forwarded to the redirect target.
+* This applies to clients created with `HttpClientBuilder` or `HttpClients`, including the one
+  `new ApacheHttpClient()` creates. The deprecated `DefaultHttpClient` family keeps forwarding
+  all headers, and a custom `HttpClient` implementation is covered only if it passes the
+  `HttpContext` it is called with on to such a client. Otherwise disable redirects through
+  `Request.Options` when the request carries credentials.
