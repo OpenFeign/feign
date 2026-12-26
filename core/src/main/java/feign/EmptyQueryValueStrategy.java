@@ -18,7 +18,7 @@ package feign;
 import java.util.List;
 
 /**
- * Decides how a query parameter with empty values is rendered. {@link
+ * Chooses how a query parameter with empty values is rendered. {@link
  * StandardEmptyQueryValueStrategy} provides the common choices.
  *
  * @see BaseBuilder#emptyQueryValueStrategy(EmptyQueryValueStrategy)
