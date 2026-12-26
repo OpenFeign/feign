@@ -8,6 +8,7 @@ Feign only supports processing java interfaces (not abstract or concrete classes
 ISE is raised when any annotation's value is empty or null.  Ex. `Path("")` raises an ISE.
 
 Here are a list of behaviors currently supported.
+When a mapping annotation declares several path values, they are alternative paths and the first one is used.
 ### Type Annotations
 #### `@RequestMapping`
 Appends the ```value``` to `Target.url()`.  Can have tokens corresponding to `@PathVariable` annotations.
