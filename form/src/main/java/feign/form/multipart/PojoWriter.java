@@ -46,7 +46,6 @@ public class PojoWriter extends AbstractWriter {
   public void write(Output output, String boundary, String key, Object object)
       throws EncodeException {
     if (object instanceof Enum) {
-      // The fields of an enum constant are not its value.
       parameterWriter.write(output, boundary, key, object);
       return;
     }
