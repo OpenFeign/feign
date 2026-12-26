@@ -118,9 +118,9 @@ jobs:
           if [ ! -s "$RUNNER_TEMP/format-fix/format.patch" ]; then
             where="The formatters produced no fix, so read the log of the check step."
           elif [ -n "$COMMENT_URL" ] && [ "$SUGGEST_OUTCOME" = success ]; then
-            where="The whole fix is posted at $COMMENT_URL, with inline suggestions where it touches lines in the pull request diff."
+            where="The fix for every file is posted at $COMMENT_URL, with inline suggestions where it touches lines in the pull request diff."
           elif [ -n "$COMMENT_URL" ]; then
-            where="The whole fix is posted at $COMMENT_URL. Posting inline suggestions failed."
+            where="The fix for every file is posted at $COMMENT_URL. Posting inline suggestions failed."
           elif [ "$FROM_FORK" = true ]; then
             where="This pull request comes from a fork, so this job cannot write to it. The fix is in the format-fix artifact of this run, and the Format suggestions workflow posts it on the pull request once this run completes."
           elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then

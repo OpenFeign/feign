@@ -90,7 +90,7 @@ build_body() {
   echo "$MARKER"
   echo "### Formatting fix for ${sha:0:7}"
   echo
-  echo "The \`format\` check found $((shown + omitted + unlisted)) file(s) to fix. GitHub only accepts suggestions on lines that are part of the pull request diff, so those lines get inline suggestions and the whole fix is here."
+  echo "The \`format\` check found $((shown + omitted + unlisted)) file(s) to fix. GitHub only accepts suggestions on lines that are part of the pull request diff, so those lines get inline suggestions and this comment covers every file."
   echo
   echo "On the pull request branch, either regenerate it:"
   echo
