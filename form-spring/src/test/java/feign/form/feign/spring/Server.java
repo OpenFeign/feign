@@ -118,7 +118,10 @@ public class Server {
     return ResponseEntity.status(status).body(result);
   }
 
-  @PostMapping(path = "/multipart/upload7", consumes = MULTIPART_FORM_DATA_VALUE)
+  @PostMapping(
+      path = "/multipart/upload7",
+      consumes = MULTIPART_FORM_DATA_VALUE,
+      produces = TEXT_PLAIN_VALUE)
   public String upload7(
       @RequestParam("files") List<MultipartFile> files, @RequestParam("other") MultipartFile other)
       throws IOException {
