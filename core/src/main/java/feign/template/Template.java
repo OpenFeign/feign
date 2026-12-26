@@ -115,7 +115,7 @@ public class Template {
                 : this.resolveExpression((Expression) chunk, variables, false);
       } else {
         /* chunk is a literal value */
-        expanded = chunk.getValue();
+        expanded = resolveLiteral(chunk.getValue());
       }
       if (expanded == null) {
         continue;
@@ -134,6 +134,10 @@ public class Template {
     }
 
     return resolved.toString();
+  }
+
+  String resolveLiteral(String value) {
+    return value;
   }
 
   protected String resolveExpression(Expression expression, Map<String, ?> variables) {
