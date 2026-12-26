@@ -245,6 +245,67 @@ public class RequestTemplateTest {
   }
 
   @Test
+  void changingSlashEncodingPreservesQueryCollectionFormats() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .uri("/items")
+            .query("keys", "{keys}")
+            .query("ids", Collections.singletonList("{ids}"), CollectionFormat.CSV);
+    Map<String, Object> values = mapOf("keys", asList("a/b", "c"), "ids", asList("1", "2"));
+
+    assertThat(template.decodeSlash(false).resolve(values).url())
+        .isEqualTo("/items?keys=a%2Fb&keys=c&ids=1%2C2");
+    assertThat(template.decodeSlash(true).resolve(values).url())
+        .isEqualTo("/items?keys=a/b&keys=c&ids=1%2C2");
+  }
+
+  @Test
+  void changingEmptyValueStrategyPreservesQueryCollectionFormats() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .uri("/items?tag=")
+            .query("ids", Collections.singletonList("{ids}"), CollectionFormat.CSV);
+    RequestTemplate copy =
+        RequestTemplate.from(template)
+            .emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP);
+    Map<String, Object> values = mapOf("ids", asList("1", "2"));
+
+    assertThat(copy.resolve(values).url()).isEqualTo("/items?tag=&ids=1%2C2");
+    assertThat(template.resolve(values).url()).isEqualTo("/items?tag&ids=1%2C2");
+  }
+
+  @Test
+  void rebuildingLiteralQueriesKeepsExplodedOverrideWithCsvDefault() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .collectionFormat(CollectionFormat.CSV)
+            .uri("/items")
+            .query("ids", asList("1", "2"))
+            .query("keys", asList("a", "b"), CollectionFormat.EXPLODED)
+            .query("tag", "");
+
+    assertThat(template.url()).isEqualTo("/items?ids=1%2C2&keys=a&keys=b&tag");
+    template.emptyQueryValueStrategy(StandardEmptyQueryValueStrategy.KEEP);
+    assertThat(template.url()).isEqualTo("/items?ids=1%2C2&keys=a&keys=b&tag=");
+  }
+
+  @Test
+  void replacingQueriesDoesNotRetainTheirCollectionFormats() {
+    RequestTemplate template =
+        new RequestTemplate()
+            .uri("/items")
+            .query("ids", Collections.singletonList("{ids}"), CollectionFormat.CSV);
+    RequestTemplate copy = RequestTemplate.from(template);
+    copy.query("ids", Collections.emptyList()).query("ids", "{ids}").decodeSlash(false);
+    Map<String, Object> values = mapOf("ids", asList("1", "2"));
+
+    assertThat(copy.resolve(values).url()).isEqualTo("/items?ids=1&ids=2");
+    assertThat(template.decodeSlash(false).resolve(values).url()).isEqualTo("/items?ids=1%2C2");
+    template.uri("/new?ids={ids}").decodeSlash(false);
+    assertThat(template.resolve(values).url()).isEqualTo("/new?ids=1&ids=2");
+  }
+
+  @Test
   void resolveTemplateWithHeaderSubstitutions() {
     RequestTemplate template =
         new RequestTemplate().method(HttpMethod.GET).header("Auth-Token", "{authToken}");
