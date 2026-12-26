@@ -43,5 +43,5 @@ public interface EmptyQueryValueStrategy {
    * @return the values to render, an empty list for a bare {@code name}, or {@literal null} to
    *     remove the parameter.
    */
-  List<String> apply(String name, List<String> values);
+  List<String>   apply(String name,List<String> values);
 }
