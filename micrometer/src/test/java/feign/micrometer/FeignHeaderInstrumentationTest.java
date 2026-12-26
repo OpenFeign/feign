@@ -121,6 +121,9 @@ class FeignHeaderInstrumentationTest {
     assertThat(tag)
         .as("Expect url to match path template: " + metricId)
         .isEqualTo("/customers/{customerId}/carts/{cartId}");
+    assertThat(metricId.getTag("url.template"))
+        .as("Expect 'url.template' to match the path template: " + metricId)
+        .isEqualTo("/customers/{customerId}/carts/{cartId}");
   }
 
   private void assertMetricIdIncludesStatus(Id metricId) {

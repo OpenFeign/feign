@@ -55,6 +55,8 @@ public class DefaultFeignObservationConvention implements FeignObservationConven
             getMethodString(context.getCarrier())),
         FeignObservationDocumentation.HttpClientTags.URI.withValue(
             requestTemplate.methodMetadata().template().url()),
+        FeignObservationDocumentation.HttpClientTags.URL_TEMPLATE.withValue(
+            requestTemplate.methodMetadata().template().url()),
         FeignObservationDocumentation.HttpClientTags.STATUS.withValue(
             getStatusValue(context.getResponse())),
         FeignObservationDocumentation.HttpClientTags.CLIENT_NAME.withValue(

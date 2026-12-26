@@ -52,10 +52,20 @@ public enum FeignObservationDocumentation implements ObservationDocumentation {
         return "http.method";
       }
     },
+    /**
+     * @deprecated Use {@link #URL_TEMPLATE} instead.
+     */
+    @Deprecated
     URI {
       @Override
       public String asString() {
         return "http.url";
+      }
+    },
+    URL_TEMPLATE {
+      @Override
+      public String asString() {
+        return "url.template";
       }
     },
     TARGET_SCHEME {
