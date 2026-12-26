@@ -42,10 +42,17 @@ jobs:
           fi
           echo "number=$pr" >> "$GITHUB_OUTPUT"
 
+      - name: Post the whole fix as one comment
+        if: steps.pr.outputs.number != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/format-fix-comment.sh post "${{ steps.pr.outputs.number }}" "$RUNNER_TEMP/format-fix/format.patch" "${{ github.event.workflow_run.head_sha }}" "${{ github.event.workflow_run.id }}"
+
       - uses: reviewdog/action-setup@v1
         if: steps.pr.outputs.number != ''
 
-      - name: Post the fix as review suggestions
+      - name: Post the fix inline where it touches the pull request diff
         if: steps.pr.outputs.number != ''
         env:
           REVIEWDOG_GITHUB_API_TOKEN: ${{ github.token }}

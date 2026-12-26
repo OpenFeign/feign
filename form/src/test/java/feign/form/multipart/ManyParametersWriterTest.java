@@ -117,6 +117,18 @@ class ManyParametersWriterTest {
     assertThat(body).contains("Content-Type: application/octet-stream");
   }
 
+  @Test
+  void enumConstantIsWrittenAsTextPart() {
+    String body =
+        new String(encodeMultipart(Map.<String, Object>of("status", Status.ACTIVE)), UTF_8);
+
+    assertThat(body).contains("name=\"status\"\r\n" + TEXT_PLAIN_CONTENT_TYPE_HEADER + "ACTIVE");
+  }
+
+  private enum Status {
+    ACTIVE
+  }
+
   private static String formatDelimitedTextPart(String name, String payload) {
     return "--"
         + FIXED_BOUNDARY

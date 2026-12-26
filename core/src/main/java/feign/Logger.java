@@ -15,7 +15,6 @@
  */
 package feign;
 
-import static feign.Util.UTF_8;
 import static feign.Util.ensureClosed;
 import static feign.Util.valuesOrEmpty;
 import static java.util.Objects.nonNull;
@@ -187,7 +186,8 @@ public abstract class Logger {
         byte[] bodyData = rebufferBody(response);
         bodyLength = bodyData.length;
         if (logLevel.atLeast(Level.FULL) && bodyLength > 0) {
-          String bodyText = decodeBodyOrNull(bodyData, UTF_8, CodingErrorAction.REPORT);
+          String bodyText =
+              decodeBodyOrNull(bodyData, response.charset(), CodingErrorAction.REPORT);
           log(configKey, "%s", bodyText != null ? bodyText : "Binary data");
         }
         log(configKey, "<--- END HTTP (%s-byte body)", bodyLength);

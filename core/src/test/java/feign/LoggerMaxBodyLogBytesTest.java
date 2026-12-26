@@ -27,6 +27,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class LoggerMaxBodyLogBytesTest {
 
@@ -135,6 +137,45 @@ class LoggerMaxBodyLogBytesTest {
   }
 
   @Test
+  void responseBodyDecodedWithDeclaredCharset() throws Exception {
+    logger.logAndRebufferResponse(
+        CONFIG_KEY,
+        Level.FULL,
+        buildResponse("café", "text/plain; charset=ISO-8859-1", StandardCharsets.ISO_8859_1),
+        1);
+
+    assertThat(logger.messages).contains("café").doesNotContain("Binary data");
+  }
+
+  @Test
+  void responseBodyCutOnCharBoundaryOfDeclaredCharset() throws Exception {
+    logger
+        .setMaxBodyLogBytes(3)
+        .logAndRebufferResponse(
+            CONFIG_KEY,
+            Level.FULL,
+            buildResponse("abc", "text/plain; charset=UTF-16BE", StandardCharsets.UTF_16BE),
+            1);
+
+    assertThat(logger.messages).contains("a... (truncated, 6 bytes)");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "text/plain",
+        "text/plain; charset=",
+        "text/plain; charset=not a charset!",
+        "text/plain; charset=x-unknown-99"
+      })
+  void responseBodyDecodedAsUtf8WithoutUsableCharset(String contentType) throws Exception {
+    logger.logAndRebufferResponse(
+        CONFIG_KEY, Level.FULL, buildResponse("café", contentType, StandardCharsets.UTF_8), 1);
+
+    assertThat(logger.messages).contains("café").doesNotContain("Binary data");
+  }
+
+  @Test
   void negativeMaxBodyLogBytesRejected() {
     assertThatThrownBy(() -> logger.setMaxBodyLogBytes(-1))
         .isInstanceOf(IllegalArgumentException.class);
@@ -159,6 +200,17 @@ class LoggerMaxBodyLogBytesTest {
         .request(createPostRequest(null))
         .headers(Collections.<String, Collection<String>>emptyMap())
         .body(body, Util.UTF_8)
+        .build();
+  }
+
+  private static Response buildResponse(String body, String contentType, Charset charset) {
+    return Response.builder()
+        .status(200)
+        .request(createPostRequest(null))
+        .headers(
+            Collections.<String, Collection<String>>singletonMap(
+                "Content-Type", Collections.singletonList(contentType)))
+        .body(body.getBytes(charset))
         .build();
   }
 

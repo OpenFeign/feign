@@ -50,6 +50,9 @@ class FeignBuilderAsyncClientTest {
 
     @RequestLine("GET /async")
     CompletableFuture<Void> asyncVoid();
+
+    @RequestLine("GET /argument")
+    CompletableFuture<String> asyncWithOptionsArgument(Request.Options options);
   }
 
   @AfterEach
@@ -253,5 +256,105 @@ class FeignBuilderAsyncClientTest {
     assertThat(client.executeAsync(response.request(), new Request.Options()).get())
         .isSameAs(response);
     assertThat(contexts).containsExactly(Optional.empty());
+  }
+
+  private static AsyncClient<Object> optionsCapturingAsyncClient(List<Request.Options> received) {
+    return (request, options, context) -> {
+      received.add(options);
+      return CompletableFuture.completedFuture(
+          Response.builder()
+              .status(200)
+              .reason("OK")
+              .request(request)
+              .body("ok", Util.UTF_8)
+              .build());
+    };
+  }
+
+  @Test
+  void asyncMethodResolvesPerMethodOptions() throws Exception {
+    Request.Options options = new Request.Options(10, TimeUnit.SECONDS, 60, TimeUnit.SECONDS, true);
+    List<Request.Options> received = new ArrayList<>();
+
+    MixedApi api =
+        Feign.builder()
+            .options(options)
+            .asyncClient(optionsCapturingAsyncClient(received))
+            .target(MixedApi.class, "http://localhost:0");
+
+    options.setMethodOptions(
+        "async", new Request.Options(1, TimeUnit.MILLISECONDS, 1, TimeUnit.MILLISECONDS, false));
+
+    assertThat(api.async().get(5, TimeUnit.SECONDS)).isEqualTo("ok");
+    assertThat(received).hasSize(1);
+    assertThat(received.get(0).readTimeoutMillis()).isEqualTo(1);
+    assertThat(received.get(0).connectTimeoutMillis()).isEqualTo(1);
+    assertThat(received.get(0).isFollowRedirects()).isFalse();
+  }
+
+  @Test
+  void syncMethodThroughAsyncClientResolvesPerMethodOptions() throws Exception {
+    Request.Options options = new Request.Options(10, TimeUnit.SECONDS, 60, TimeUnit.SECONDS, true);
+    List<Request.Options> received = new ArrayList<>();
+
+    MixedApi api =
+        Feign.builder()
+            .options(options)
+            .asyncClient(optionsCapturingAsyncClient(received))
+            .target(MixedApi.class, "http://localhost:0");
+
+    options.setMethodOptions(
+        "sync", new Request.Options(1, TimeUnit.MILLISECONDS, 1, TimeUnit.MILLISECONDS, true));
+
+    assertThat(api.sync()).isEqualTo("ok");
+    assertThat(received).hasSize(1);
+    assertThat(received.get(0).readTimeoutMillis()).isEqualTo(1);
+    assertThat(received.get(0).connectTimeoutMillis()).isEqualTo(1);
+  }
+
+  @Test
+  void methodOptionsOfAnotherMethodDoNotLeak() throws Exception {
+    Request.Options options = new Request.Options(10, TimeUnit.SECONDS, 60, TimeUnit.SECONDS, true);
+    List<Request.Options> received = new ArrayList<>();
+
+    MixedApi api =
+        Feign.builder()
+            .options(options)
+            .asyncClient(optionsCapturingAsyncClient(received))
+            .target(MixedApi.class, "http://localhost:0");
+
+    options.setMethodOptions(
+        "async", new Request.Options(1, TimeUnit.MILLISECONDS, 1, TimeUnit.MILLISECONDS, false));
+
+    assertThat(api.sync()).isEqualTo("ok");
+    assertThat(received).hasSize(1);
+    assertThat(received.get(0).readTimeoutMillis()).isEqualTo(60_000);
+    assertThat(received.get(0).isFollowRedirects()).isTrue();
+  }
+
+  @Test
+  void perCallOptionsArgumentWinsOverMethodOptions() throws Exception {
+    Request.Options options = new Request.Options(10, TimeUnit.SECONDS, 60, TimeUnit.SECONDS, true);
+    Request.Options perCall =
+        new Request.Options(2, TimeUnit.MILLISECONDS, 2, TimeUnit.MILLISECONDS, true);
+    // the argument is used as it is; a method-options entry on it is not looked up
+    perCall.setMethodOptions(
+        "asyncWithOptionsArgument",
+        new Request.Options(3, TimeUnit.MILLISECONDS, 3, TimeUnit.MILLISECONDS, false));
+    List<Request.Options> received = new ArrayList<>();
+
+    MixedApi api =
+        Feign.builder()
+            .options(options)
+            .asyncClient(optionsCapturingAsyncClient(received))
+            .target(MixedApi.class, "http://localhost:0");
+
+    options.setMethodOptions(
+        "asyncWithOptionsArgument",
+        new Request.Options(1, TimeUnit.MILLISECONDS, 1, TimeUnit.MILLISECONDS, false));
+
+    assertThat(api.asyncWithOptionsArgument(perCall).get(5, TimeUnit.SECONDS)).isEqualTo("ok");
+    assertThat(received).hasSize(1);
+    assertThat(received.get(0)).isSameAs(perCall);
   }
 }

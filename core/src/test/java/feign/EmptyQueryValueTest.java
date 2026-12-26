@@ -44,6 +44,9 @@ class EmptyQueryValueTest {
     @RequestLine("GET /x?param={param}")
     Response params(@Param("param") List<String> params);
 
+    @RequestLine(value = "GET /x?param={param}", collectionFormat = CollectionFormat.CSV)
+    Response csv(@Param("param") List<String> params);
+
     @RequestLine("GET /x")
     Response queryMap(@QueryMap Map<String, Object> parameters);
 
@@ -99,6 +102,13 @@ class EmptyQueryValueTest {
     parameters.put("name", "alice");
     parameters.put("empty", "");
     return parameters;
+  }
+
+  @Test
+  void droppingEmptyParametersPreservesInteriorCsvElements() {
+    dropping().csv(Arrays.asList("a", "", "b"));
+
+    assertThat(client.url).isEqualTo("http://localhost/x?param=a%2C%2Cb");
   }
 
   @Test
