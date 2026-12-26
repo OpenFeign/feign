@@ -535,7 +535,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
                   new RequestInterceptors(Arrays.asList(requestArray)),
                   RequestInterceptors.class,
                   capabilities);
-      clone.requestInterceptors = requestInterceptors.interceptors();
+      clone.requestInterceptors = new ArrayList<>(requestInterceptors.interceptors());
 
       // enrich each response interceptor, then enrich the list as a whole
       ResponseInterceptor[] responseArray =
@@ -562,7 +562,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
                   new ResponseInterceptors(Arrays.asList(responseArray)),
                   ResponseInterceptors.class,
                   capabilities);
-      clone.responseInterceptors = responseInterceptors.interceptors();
+      clone.responseInterceptors = new ArrayList<>(responseInterceptors.interceptors());
 
       // enrich each method interceptor, then enrich the list as a whole
       MethodInterceptor[] methodArray = clone.methodInterceptors.toArray(new MethodInterceptor[0]);
@@ -577,7 +577,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
                   new MethodInterceptors(Arrays.asList(methodArray)),
                   MethodInterceptors.class,
                   capabilities);
-      clone.methodInterceptors = methodInterceptors.interceptors();
+      clone.methodInterceptors = new ArrayList<>(methodInterceptors.interceptors());
 
       return clone;
     } catch (CloneNotSupportedException e) {
