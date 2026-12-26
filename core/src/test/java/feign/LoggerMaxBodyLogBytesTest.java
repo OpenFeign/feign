@@ -27,6 +27,8 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class LoggerMaxBodyLogBytesTest {
 
@@ -156,6 +158,21 @@ class LoggerMaxBodyLogBytesTest {
             1);
 
     assertThat(logger.messages).contains("a... (truncated, 6 bytes)");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "text/plain",
+        "text/plain; charset=",
+        "text/plain; charset=not a charset!",
+        "text/plain; charset=x-unknown-99"
+      })
+  void responseBodyDecodedAsUtf8WithoutUsableCharset(String contentType) throws Exception {
+    logger.logAndRebufferResponse(
+        CONFIG_KEY, Level.FULL, buildResponse("café", contentType, StandardCharsets.UTF_8), 1);
+
+    assertThat(logger.messages).contains("café").doesNotContain("Binary data");
   }
 
   @Test
