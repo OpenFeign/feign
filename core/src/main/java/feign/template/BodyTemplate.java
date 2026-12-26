@@ -75,12 +75,15 @@ public final class BodyTemplate extends Template {
    */
   @Override
   public String expand(Map<String, ?> variables, boolean decodeSlash) {
-    String expanded = super.expand(variables, decodeSlash);
-    if (this.json) {
-      /* restore all start and end tokens */
-      expanded = expanded.replaceAll(JSON_TOKEN_START_ENCODED, JSON_TOKEN_START);
-      expanded = expanded.replaceAll(JSON_TOKEN_END_ENCODED, JSON_TOKEN_END);
-    }
-    return expanded;
+    return super.expand(variables, decodeSlash);
+  }
+
+  @Override
+  String resolveLiteral(String value) {
+    return json
+        ? value
+            .replace(JSON_TOKEN_START_ENCODED, JSON_TOKEN_START)
+            .replace(JSON_TOKEN_END_ENCODED, JSON_TOKEN_END)
+        : value;
   }
 }

@@ -34,6 +34,16 @@ class BodyTemplateTest {
   }
 
   @Test
+  void jsonBodyPreservesEncodedBracesInParameterValues() {
+    BodyTemplate template = BodyTemplate.create("%7B\"link\": \"{link}\"%7D");
+    String link = "https://example.org/%7Bitem%7D%2Fdetails";
+    assertThat(template.expand(Collections.singletonMap("link", link)))
+        .isEqualTo("{\"link\": \"https://example.org/%7Bitem%7D/details\"}");
+    assertThat(template.expand(Collections.singletonMap("link", link), false))
+        .isEqualTo("{\"link\": \"https://example.org/%7Bitem%7D%2Fdetails\"}");
+  }
+
+  @Test
   void bodyTemplatesKeepEncodedSlashesInExpandedValues() {
     /* body values are not uri encoded, so a %2F in a value is the caller's and is sent as is */
     BodyTemplate template = BodyTemplate.create("<path>{path}</path>");
