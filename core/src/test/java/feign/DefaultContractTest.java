@@ -171,6 +171,16 @@ class DefaultContractTest {
   }
 
   @Test
+  void headerNamesAreTrimmed() throws Exception {
+    final MethodMetadata md = parseAndValidateMetadata(HeaderNamesContainWhitespaces.class, "get");
+
+    assertThat(md.template())
+        .hasHeaders(
+            entry("Accept", Collections.singletonList("application/json")),
+            entry("X-Trace", Collections.singletonList("on")));
+  }
+
+  @Test
   void withPathAndURIParam() throws Exception {
     final MethodMetadata md =
         parseAndValidateMetadata(
@@ -493,6 +503,13 @@ class DefaultContractTest {
     @RequestLine("POST /")
     @Body("<v01:getAccountsListOfUser/>")
     Response post();
+  }
+
+  @Headers({"Accept : application/json", " X-Trace: on"})
+  interface HeaderNamesContainWhitespaces {
+
+    @RequestLine("GET /")
+    Response get();
   }
 
   interface WithURIParam {

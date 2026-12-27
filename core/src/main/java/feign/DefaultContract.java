@@ -142,7 +142,7 @@ public class DefaultContract extends DeclarativeContract {
         new LinkedHashMap<String, Collection<String>>(input.length);
     for (final String header : input) {
       final int colon = header.indexOf(':');
-      final String name = header.substring(0, colon);
+      final String name = header.substring(0, colon).trim();
       if (!result.containsKey(name)) {
         result.put(name, new ArrayList<String>(1));
       }

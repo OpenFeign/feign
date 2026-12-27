@@ -126,6 +126,7 @@ public final class HeaderTemplate {
    * @param literal indicator. Will treat all values as literals instead of possible expressions.
    */
   private HeaderTemplate(String name, Iterable<String> values, Charset charset, boolean literal) {
+    validateName(name);
     this.name = name;
 
     for (String value : values) {
@@ -216,5 +217,24 @@ public final class HeaderTemplate {
    */
   private static String stripCrlf(String value) {
     return value.replace("\r", "").replace("\n", "");
+  }
+
+  /**
+   * Rejects a header name containing a colon or a control character, or starting with a space.
+   * Names are written to the header line verbatim, so such a name (for example a runtime
+   * {@code @HeaderMap} key {@code "Injected: evil"}) would be parsed by the receiving server as a
+   * different header than the one the caller named.
+   *
+   * @param name to validate.
+   */
+  private static void validateName(String name) {
+    boolean changesFraming = name.charAt(0) == ' ';
+    for (int i = 0; i < name.length() && !changesFraming; i++) {
+      char c = name.charAt(i);
+      changesFraming = c == ':' || Character.isISOControl(c);
+    }
+    if (changesFraming) {
+      throw new IllegalArgumentException("invalid header name: " + name);
+    }
   }
 }
