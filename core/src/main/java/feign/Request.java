@@ -26,6 +26,7 @@ import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
@@ -97,7 +98,7 @@ public final class Request implements Serializable {
       byte[] body,
       Charset charset) {
     checkNotNull(method, "httpMethod of %s", method);
-    final HttpMethod httpMethod = HttpMethod.valueOf(method.toUpperCase());
+    final HttpMethod httpMethod = HttpMethod.valueOf(method.toUpperCase(Locale.ROOT));
     return create(httpMethod, url, headers, body, charset, null);
   }
 
