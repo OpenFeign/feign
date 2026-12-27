@@ -120,7 +120,7 @@ public class Http2Client implements Client, AsyncClient {
    *
    * <ul>
    *   <li>Connect Timeout: 10 seconds, as {@link Request.Options#Options()} uses
-   *   <li>Follow all 3xx redirects
+   *   <li>Follow 3xx redirects, except from https to http ({@link Redirect#NORMAL})
    *   <li>HTTP 2
    * </ul>
    *
@@ -129,7 +129,7 @@ public class Http2Client implements Client, AsyncClient {
   public Http2Client() {
     this(
         HttpClient.newBuilder()
-            .followRedirects(Redirect.ALWAYS)
+            .followRedirects(Redirect.NORMAL)
             .version(Version.HTTP_2)
             .connectTimeout(Duration.ofMillis(10000))
             .build());
@@ -144,7 +144,7 @@ public class Http2Client implements Client, AsyncClient {
   }
 
   public Http2Client(Options options, Executor executor) {
-    this(newClientBuilder(options).version(Version.HTTP_2).build(), executor);
+    this(newClientBuilder(options, Redirect.NORMAL).version(Version.HTTP_2).build(), executor);
   }
 
   public Http2Client(HttpClient client, Executor executor) {
@@ -554,7 +554,7 @@ public class Http2Client implements Client, AsyncClient {
   }
 
   private boolean doesClientConfigurationDiffer(Options options) {
-    if ((client.followRedirects() == Redirect.ALWAYS) != options.isFollowRedirects()) {
+    if ((client.followRedirects() != Redirect.NEVER) != options.isFollowRedirects()) {
       return true;
     }
     return client
@@ -579,10 +579,11 @@ public class Http2Client implements Client, AsyncClient {
     return key;
   }
 
-  private static java.net.http.HttpClient.Builder newClientBuilder(Options options) {
+  private static java.net.http.HttpClient.Builder newClientBuilder(
+      Options options, Redirect followPolicy) {
     final java.net.http.HttpClient.Builder builder =
         HttpClient.newBuilder()
-            .followRedirects(options.isFollowRedirects() ? Redirect.ALWAYS : Redirect.NEVER);
+            .followRedirects(options.isFollowRedirects() ? followPolicy : Redirect.NEVER);
     // Omitting the timeout means unbounded; the JDK still rejects negative values.
     if (options.connectTimeoutMillis() != 0) {
       builder.connectTimeout(Duration.ofMillis(options.connectTimeoutMillis()));
@@ -689,8 +690,10 @@ public class Http2Client implements Client, AsyncClient {
   }
 
   private HttpClient createClientCopyWithOptions(Options options) {
+    Redirect followPolicy =
+        client.followRedirects() == Redirect.NEVER ? Redirect.NORMAL : client.followRedirects();
     HttpClient.Builder builder =
-        newClientBuilder(options)
+        newClientBuilder(options, followPolicy)
             .sslContext(client.sslContext())
             .sslParameters(client.sslParameters())
             .version(client.version());
