@@ -50,6 +50,9 @@ class HttpCacheInterceptorTest {
     @RequestLine("GET /things/{id}")
     String fetch(@Param("id") String id);
 
+    @RequestLine("GET /things/{id}")
+    Response fetchResponse(@Param("id") String id);
+
     @RequestLine("POST /things")
     String create(String body);
 
@@ -117,6 +120,23 @@ class HttpCacheInterceptorTest {
     server.takeRequest();
     RecordedRequest third304 = server.takeRequest();
     assertThat(third304.getHeader("If-None-Match")).isEqualTo("\"v2\"");
+  }
+
+  @Test
+  void responseReturnTypeBypassesCache() throws Exception {
+    server.enqueue(new MockResponse().setHeader("ETag", "\"v1\"").setBody("payload-1"));
+    server.enqueue(new MockResponse().setHeader("ETag", "\"v1\"").setBody("payload-1"));
+
+    Api api = api();
+    try (Response first = api.fetchResponse("42");
+        Response second = api.fetchResponse("42")) {
+      assertThat(second.status()).isEqualTo(200);
+      assertThat(Util.toString(second.body().asReader(Util.UTF_8))).isEqualTo("payload-1");
+    }
+
+    assertThat(store.size()).isZero();
+    server.takeRequest(); // first
+    assertThat(server.takeRequest().getHeader("If-None-Match")).isNull();
   }
 
   @Test
