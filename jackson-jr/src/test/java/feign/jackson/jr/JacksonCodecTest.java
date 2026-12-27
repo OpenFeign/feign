@@ -18,6 +18,7 @@ package feign.jackson.jr;
 import static feign.Util.UTF_8;
 import static feign.assertj.FeignAssertions.assertThat;
 import static java.util.Collections.singletonList;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.jr.ob.JSON;
@@ -26,7 +27,9 @@ import feign.Request.HttpMethod;
 import feign.RequestTemplate;
 import feign.Response;
 import feign.Util;
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.lang.reflect.Type;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
@@ -34,16 +37,21 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class JacksonCodecTest {
 
@@ -402,62 +410,63 @@ class JacksonCodecTest {
             new DataWrapper<>("Hello, World!")));
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"{\"a\":\"b\"}", ""})
+  void decoderClosesReader(String payload) throws Exception {
+    AtomicBoolean closed = new AtomicBoolean();
+
+    new JacksonJrDecoder().decode(closeTrackingResponse(payload, closed), Map.class);
+
+    assertThat(closed.get()).isTrue();
+  }
+
   @Test
-  void decoderClosesReaderOnSuccessEmptyAndError() throws Exception {
-    JacksonJrDecoder decoder = new JacksonJrDecoder();
-    for (String payload : new String[] {"{\"a\":\"b\"}", "", "{invalid"}) {
-      java.util.concurrent.atomic.AtomicBoolean closed =
-          new java.util.concurrent.atomic.AtomicBoolean(false);
-      Response.Body body =
-          new Response.Body() {
-            @Override
-            public Integer length() {
-              return payload.length();
-            }
+  void decoderClosesReaderOnMalformedJson() {
+    AtomicBoolean closed = new AtomicBoolean();
+    Response response = closeTrackingResponse("{invalid", closed);
 
-            @Override
-            public boolean isRepeatable() {
-              return false;
-            }
+    assertThatThrownBy(() -> new JacksonJrDecoder().decode(response, Map.class))
+        .isInstanceOf(IOException.class);
 
-            @Override
-            public java.io.InputStream asInputStream() {
-              return new java.io.ByteArrayInputStream(payload.getBytes(StandardCharsets.UTF_8));
-            }
+    assertThat(closed.get()).isTrue();
+  }
 
-            @Override
-            public java.io.Reader asReader(java.nio.charset.Charset charset) {
-              return new java.io.StringReader(payload) {
-                @Override
-                public void close() {
-                  closed.set(true);
-                  super.close();
-                }
-              };
-            }
+  @Test
+  void customTransformerCanReadLazily() throws Exception {
+    List<Integer> numbers = IntStream.range(0, 5000).boxed().collect(Collectors.toList());
+    AtomicBoolean closed = new AtomicBoolean();
+    Response response = closeTrackingResponse(JSON.std.asString(numbers), closed);
+    JacksonJrDecoder decoder =
+        new JacksonJrDecoder() {
+          @Override
+          protected Transformer findTransformer(Response response, Type type) {
+            return (mapper, reader) -> mapper.beanSequenceFrom(Integer.class, reader);
+          }
+        };
 
-            @Override
-            public void close() {}
-          };
-      Response response =
-          Response.builder()
-              .status(200)
-              .reason("OK")
-              .request(
-                  Request.create(
-                      HttpMethod.GET,
-                      "/v1/close",
-                      Collections.emptyMap(),
-                      Request.Body.empty(),
-                      null))
-              .body(body)
-              .build();
-      try {
-        decoder.decode(response, Map.class);
-      } catch (Exception ignored) {
-        // Expected for malformed JSON
-      }
-      assertThat(closed.get()).as("reader closed for payload: %s", payload).isTrue();
-    }
+    Iterator<?> decoded = (Iterator<?>) decoder.decode(response, Iterator.class);
+
+    assertThat(closed.get()).isFalse();
+    List<Object> values = new LinkedList<>();
+    decoded.forEachRemaining(values::add);
+    assertThat(values).isEqualTo(numbers);
+  }
+
+  private static Response closeTrackingResponse(String payload, AtomicBoolean closed) {
+    InputStream body =
+        new ByteArrayInputStream(payload.getBytes(UTF_8)) {
+          @Override
+          public void close() {
+            closed.set(true);
+          }
+        };
+    return Response.builder()
+        .status(200)
+        .reason("OK")
+        .request(
+            Request.create(
+                HttpMethod.GET, "/api", Collections.emptyMap(), Request.Body.empty(), null))
+        .body(body, null)
+        .build();
   }
 }
