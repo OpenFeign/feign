@@ -100,6 +100,33 @@ Port semantics:
 The `DefaultFeignObservationConvention` and its output are unchanged; this
 behavior is strictly opt-in.
 
+#### Emitting the OpenTelemetry `url.template` key
+
+OpenTelemetry deprecated `http.url` and defines
+[`url.template`](https://opentelemetry.io/docs/specs/semconv/registry/attributes/url/#url-template)
+for the low-cardinality URL template. To emit it, opt in with the bundled
+`UrlTemplateFeignObservationConvention`:
+
+```java
+GitHub github = Feign.builder()
+                     .addCapability(
+                         new MicrometerObservationCapability(
+                             observationRegistry,
+                             UrlTemplateFeignObservationConvention.INSTANCE))
+                     .target(GitHub.class, "https://api.github.com");
+```
+
+This adds the following low-cardinality key value on top of the defaults:
+
+| Key | Value |
+| --- | ----- |
+| `url.template` | The templated URL of the method, the same value as `http.url` (e.g. `/users/{id}?fields={fields}`). |
+
+`http.url` is still emitted. A new key on the `http.client.requests` meter
+changes the label set of its time series, which is why the
+`DefaultFeignObservationConvention` and its output are unchanged and this
+behavior is strictly opt-in.
+
 ## Metrics published by `MicrometerCapability`
 
 The capability instruments five stages of a Feign call. Each stage emits a
@@ -160,8 +187,7 @@ following low-cardinality key values:
 | Key | Value |
 | --- | ----- |
 | `http.method` | The HTTP method (`GET`, `POST`, ...). `UNKNOWN` if the request is null. |
-| `http.url` (deprecated) | The templated URL of the method. |
-| [`url.template`](https://opentelemetry.io/docs/specs/semconv/registry/attributes/url/#url-template) | The templated URL of the method. |
+| `http.url` | The templated URL of the method. |
 | `http.status_code` | The response status code, or `CLIENT_ERROR` if no response was received. |
 | `clientName` | The target interface FQN. |
 
