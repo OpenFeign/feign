@@ -10,6 +10,11 @@ updates:
     schedule:
       interval: "daily"
     open-pull-requests-limit: 100
+    groups:
+      maven-wrapper:
+        patterns:
+          - "org.apache.maven.plugins:maven-wrapper-plugin"
+          - "org.apache.maven.wrapper:*"
     ignore:
       # Jersey uses the same property name (jersey.version) in jaxrs2/3/4 at different majors.
       # Per-module entries below handle jersey updates independently.
