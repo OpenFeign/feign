@@ -53,9 +53,10 @@ public final class PojoUtil {
   public static Map<String, Object> toMap(@NonNull Object object) {
     final var result = new HashMap<String, Object>();
     final var type = object.getClass();
+    final var isRecord = isRecord(type);
     for (var field : type.getDeclaredFields()) {
       final var modifiers = field.getModifiers();
-      if (isFinal(modifiers) || isStatic(modifiers)) {
+      if (isStatic(modifiers) || isFinal(modifiers) && !isRecord) {
         continue;
       }
       field.setAccessible(true);
@@ -73,6 +74,12 @@ public final class PojoUtil {
       result.put(propertyKey, fieldValue);
     }
     return result;
+  }
+
+  /** All fields of a record are final. Compared by name, as this module targets Java 11. */
+  private static boolean isRecord(Class<?> type) {
+    final var superclass = type.getSuperclass();
+    return superclass != null && "java.lang.Record".equals(superclass.getName());
   }
 
   private PojoUtil() throws UnexpectedException {

@@ -74,27 +74,61 @@ jobs:
         run: |
           ./mvnw -ntp -B -o -Pjdk28-modules com.cosium.code:git-code-format-maven-plugin:format-code com.github.ekryd.sortpom:sortpom-maven-plugin:sort com.mycila:license-maven-plugin:format
           ./mvnw -ntp -B -o -N org.apache.maven.plugins:maven-wrapper-plugin:wrapper
-          mkdir -p format-fix
-          git diff > format-fix/format.patch
-          echo "${{ github.event.pull_request.number }}" > format-fix/pr-number
-          git diff --stat
+          mkdir -p "$RUNNER_TEMP/format-fix"
+          git add -A
+          git diff --cached > "$RUNNER_TEMP/format-fix/format.patch"
+          git diff --cached --stat
+          git reset -q
+          echo "${{ github.event.pull_request.number }}" > "$RUNNER_TEMP/format-fix/pr-number"
       - uses: actions/upload-artifact@v7
         if: steps.check.outcome == 'failure' && github.event_name == 'pull_request'
         with:
           name: format-fix
-          path: format-fix
+          path: ${{ runner.temp }}/format-fix
           retention-days: 7
-      - name: Suggest the fix on pull requests from this repository
+      - name: Post the whole fix as one comment on pull requests from this repository
+        id: comment
         if: steps.check.outcome == 'failure' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/format-fix-comment.sh post "${{ github.event.pull_request.number }}" "$RUNNER_TEMP/format-fix/format.patch" "${{ github.event.pull_request.head.sha }}" "$GITHUB_RUN_ID"
+      - name: Suggest the fix inline where it touches the diff of pull requests from this repository
+        id: suggest
+        if: steps.check.outcome == 'failure' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
         uses: reviewdog/action-suggester@v1
         with:
           tool_name: formatter
           filter_mode: diff_context
           fail_level: none
+      - name: Remove the fix comment of an earlier run from pull requests from this repository
+        if: steps.check.outcome == 'success' && github.event.pull_request.head.repo.full_name == github.repository
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/format-fix-comment.sh clear "${{ github.event.pull_request.number }}"
       - name: Fail on formatting problems
         if: steps.check.outcome == 'failure'
+        env:
+          COMMENT_URL: ${{ steps.comment.outputs.url }}
+          SUGGEST_OUTCOME: ${{ steps.suggest.outcome }}
+          FROM_FORK: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
         run: |
-          echo "::error::Formatting, pom ordering or license headers are off. Apply the suggestions posted on the pull request, or run: ./mvnw git-code-format:format-code sortpom:sort license:format && ./mvnw -N wrapper:wrapper"
+          if [ ! -s "$RUNNER_TEMP/format-fix/format.patch" ]; then
+            where="The formatters produced no fix, so read the log of the check step."
+          elif [ -n "$COMMENT_URL" ] && [ "$SUGGEST_OUTCOME" = success ]; then
+            where="The fix for every file is posted at $COMMENT_URL, with inline suggestions where it touches lines in the pull request diff."
+          elif [ -n "$COMMENT_URL" ]; then
+            where="The fix for every file is posted at $COMMENT_URL. Posting inline suggestions failed."
+          elif [ "$FROM_FORK" = true ]; then
+            where="This pull request comes from a fork, so this job cannot write to it. The fix is in the format-fix artifact of this run, and the Format suggestions workflow posts it on the pull request once this run completes."
+          elif [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            where="Posting the fix on the pull request failed. It is in the format-fix artifact of this run."
+          else
+            where="There is no pull request to post the fix on."
+          fi
+          echo "::error::Formatting, pom ordering, license headers or the Maven wrapper are off. $where To fix it locally run: ./mvnw git-code-format:format-code sortpom:sort license:format && ./mvnw -N wrapper:wrapper"
           exit 1
 
   test:

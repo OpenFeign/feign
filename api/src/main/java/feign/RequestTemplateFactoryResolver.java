@@ -35,6 +35,7 @@ final class RequestTemplateFactoryResolver {
   private final EmptyQueryValueStrategy emptyQueryValueStrategy;
   private final boolean literalQueriesAfterResolve;
   private final boolean decodeSlashInHeadersAndBody;
+  private final boolean decodeBracesInJsonBody;
 
   RequestTemplateFactoryResolver(Encoder encoder, QueryMapEncoder queryMapEncoder) {
     this(encoder, queryMapEncoder, StandardEmptyQueryValueStrategy.BARE);
@@ -61,16 +62,34 @@ final class RequestTemplateFactoryResolver {
       EmptyQueryValueStrategy emptyQueryValueStrategy,
       boolean literalQueriesAfterResolve,
       boolean decodeSlashInHeadersAndBody) {
+    this(
+        encoder,
+        queryMapEncoder,
+        emptyQueryValueStrategy,
+        literalQueriesAfterResolve,
+        decodeSlashInHeadersAndBody,
+        true);
+  }
+
+  RequestTemplateFactoryResolver(
+      Encoder encoder,
+      QueryMapEncoder queryMapEncoder,
+      EmptyQueryValueStrategy emptyQueryValueStrategy,
+      boolean literalQueriesAfterResolve,
+      boolean decodeSlashInHeadersAndBody,
+      boolean decodeBracesInJsonBody) {
     this.encoder = checkNotNull(encoder, "encoder");
     this.queryMapEncoder = checkNotNull(queryMapEncoder, "queryMapEncoder");
     this.emptyQueryValueStrategy = emptyQueryValueStrategy;
     this.literalQueriesAfterResolve = literalQueriesAfterResolve;
     this.decodeSlashInHeadersAndBody = decodeSlashInHeadersAndBody;
+    this.decodeBracesInJsonBody = decodeBracesInJsonBody;
   }
 
   public RequestTemplate.Factory resolve(Target<?> target, MethodMetadata md) {
     BuildTemplateByResolvingArgs factory = factoryFor(target, md);
     factory.decodeSlashInHeadersAndBody = decodeSlashInHeadersAndBody;
+    factory.decodeBracesInJsonBody = decodeBracesInJsonBody;
     return argv -> factory.create(argv).literalQueriesAfterResolve(literalQueriesAfterResolve);
   }
 
@@ -94,6 +113,7 @@ final class RequestTemplateFactoryResolver {
     protected final Target<?> target;
     private final RequestTemplate template;
     private boolean decodeSlashInHeadersAndBody = true;
+    private boolean decodeBracesInJsonBody = true;
     private final Map<Integer, Param.Expander> indexToExpander =
         new LinkedHashMap<Integer, Param.Expander>();
 
@@ -140,6 +160,9 @@ final class RequestTemplateFactoryResolver {
       RequestTemplate mutable = RequestTemplate.from(template);
       if (!decodeSlashInHeadersAndBody) {
         mutable.decodeSlashInHeadersAndBody(false);
+      }
+      if (!decodeBracesInJsonBody) {
+        mutable.decodeBracesInJsonBody(false);
       }
       mutable.feignTarget(target);
       if (metadata.urlIndex() != null) {

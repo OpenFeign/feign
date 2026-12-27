@@ -58,6 +58,7 @@ public final class RequestTemplate implements Serializable {
   private static final Pattern RFC6570_QUERY_SEPARATOR = Pattern.compile("(?<!\\{)&");
   private static final Pattern RFC6570_FRAGMENT_DELIMITER = Pattern.compile("(?<!\\{)#");
   private final Map<String, QueryTemplate> queries = new LinkedHashMap<>();
+  private transient Map<String, CollectionFormat> queryFormats;
   private final Map<String, HeaderTemplate> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
   private String target;
   private String fragment;
@@ -71,6 +72,7 @@ public final class RequestTemplate implements Serializable {
   private EmptyQueryValueStrategy emptyQueryValueStrategy = StandardEmptyQueryValueStrategy.BARE;
   private boolean literalQueriesAfterResolve = true;
   private boolean decodeSlashInHeadersAndBody = true;
+  private boolean decodeBracesInJsonBody = true;
   private CollectionFormat collectionFormat = CollectionFormat.EXPLODED;
   private MethodMetadata methodMetadata;
   private Target<?> feignTarget;
@@ -146,7 +148,7 @@ public final class RequestTemplate implements Serializable {
             requestTemplate.methodMetadata,
             requestTemplate.feignTarget);
 
-    template.queries.putAll(requestTemplate.queries);
+    template.copyQueries(requestTemplate);
 
     if (!requestTemplate.headers().isEmpty()) {
       template.headers.putAll(requestTemplate.headers);
@@ -154,6 +156,7 @@ public final class RequestTemplate implements Serializable {
     template.resolved = requestTemplate.resolved;
     template.literalQueriesAfterResolve = requestTemplate.literalQueriesAfterResolve;
     template.decodeSlashInHeadersAndBody = requestTemplate.decodeSlashInHeadersAndBody;
+    template.decodeBracesInJsonBody = requestTemplate.decodeBracesInJsonBody;
     return template;
   }
 
@@ -169,7 +172,7 @@ public final class RequestTemplate implements Serializable {
     this.target = toCopy.target;
     this.fragment = toCopy.fragment;
     this.method = toCopy.method;
-    this.queries.putAll(toCopy.queries);
+    this.copyQueries(toCopy);
     this.headers.putAll(toCopy.headers);
     this.charset = toCopy.charset;
     this.body = toCopy.body;
@@ -177,6 +180,7 @@ public final class RequestTemplate implements Serializable {
     this.emptyQueryValueStrategy = toCopy.emptyQueryValueStrategy;
     this.literalQueriesAfterResolve = toCopy.literalQueriesAfterResolve;
     this.decodeSlashInHeadersAndBody = toCopy.decodeSlashInHeadersAndBody;
+    this.decodeBracesInJsonBody = toCopy.decodeBracesInJsonBody;
     this.collectionFormat =
         (toCopy.collectionFormat != null) ? toCopy.collectionFormat : CollectionFormat.EXPLODED;
     this.uriTemplate = toCopy.uriTemplate;
@@ -278,7 +282,9 @@ public final class RequestTemplate implements Serializable {
 
     if (this.bodyTemplate != null) {
       resolved.body(
-          Request.Body.of(this.bodyTemplate.expand(variables, this.decodeSlashInHeadersAndBody)));
+          Request.Body.of(
+              this.bodyTemplate.expand(
+                  variables, this.decodeSlashInHeadersAndBody, this.decodeBracesInJsonBody)));
     }
 
     /* mark the new template resolved */
@@ -427,13 +433,40 @@ public final class RequestTemplate implements Serializable {
     return decodeSlashInHeadersAndBody;
   }
 
+  /**
+   * Whether a <code>%7B</code> or <code>%7D</code> in a scalar value expanded into a JSON body
+   * template is decoded to a brace. On by default; {@code false} sends it as written. The template
+   * text and collection members are decoded either way.
+   *
+   * @param decodeBracesInJsonBody {@code false} to send those values as written.
+   * @return a RequestTemplate for chaining.
+   * @since 13.21
+   */
+  public RequestTemplate decodeBracesInJsonBody(boolean decodeBracesInJsonBody) {
+    this.decodeBracesInJsonBody = decodeBracesInJsonBody;
+    return this;
+  }
+
+  public boolean decodeBracesInJsonBody() {
+    return decodeBracesInJsonBody;
+  }
+
+  private void copyQueries(RequestTemplate source) {
+    queries.putAll(source.queries);
+    if (source.queryFormats != null && !source.queryFormats.isEmpty()) {
+      queryFormats = new LinkedHashMap<>(source.queryFormats);
+    }
+  }
+
   private void rebuildQueries() {
     this.queries.replaceAll((key, queryTemplate) ->
         QueryTemplate.create(
             queryTemplate.getName(),
             queryTemplate.getDeclaredValues(),
             charset,
-            collectionFormat,
+            queryFormats == null
+                ? collectionFormat
+                : queryFormats.getOrDefault(key, collectionFormat),
             decodeSlash,
             emptyQueryValueStrategy));
   }
@@ -729,7 +762,7 @@ public final class RequestTemplate implements Serializable {
    * @return a RequestTemplate for chaining.
    */
   public RequestTemplate query(String name, Iterable<String> values) {
-    return appendQuery(name, values, this.collectionFormat);
+    return appendQuery(name, values, this.collectionFormat, false);
   }
 
   /**
@@ -743,7 +776,7 @@ public final class RequestTemplate implements Serializable {
    */
   public RequestTemplate query(
       String name, Iterable<String> values, CollectionFormat collectionFormat) {
-    return appendQuery(name, values, collectionFormat);
+    return appendQuery(name, values, collectionFormat, true);
   }
 
   /**
@@ -752,13 +785,20 @@ public final class RequestTemplate implements Serializable {
    * @param name of the parameter.
    * @param values for the parameter, may be expressions.
    * @param collectionFormat to use when resolving collection based query variables.
+   * @param explicitFormat whether to retain this format when rebuilding the query.
    * @return a RequestTemplate for chaining.
    */
   private RequestTemplate appendQuery(
-      String name, Iterable<String> values, CollectionFormat collectionFormat) {
+      String name,
+      Iterable<String> values,
+      CollectionFormat collectionFormat,
+      boolean explicitFormat) {
     if (!values.iterator().hasNext()) {
       /* empty value, clear the existing values */
       this.queries.remove(name);
+      if (queryFormats != null) {
+        queryFormats.remove(name);
+      }
       return this;
     }
 
@@ -780,6 +820,14 @@ public final class RequestTemplate implements Serializable {
                 queryTemplate, templates, collectionFormat, this.decodeSlash);
           }
         });
+    if (explicitFormat && collectionFormat != null) {
+      if (queryFormats == null) {
+        queryFormats = new LinkedHashMap<>();
+      }
+      queryFormats.put(name, collectionFormat);
+    } else if (queryFormats != null) {
+      queryFormats.remove(name);
+    }
     return this;
   }
 
@@ -801,6 +849,7 @@ public final class RequestTemplate implements Serializable {
   public RequestTemplate queries(Map<String, Collection<String>> queries) {
     if (queries == null || queries.isEmpty()) {
       this.queries.clear();
+      queryFormats = null;
     } else {
       queries.forEach(this::query);
     }
@@ -1160,7 +1209,7 @@ public final class RequestTemplate implements Serializable {
     /* add them to this template */
     if (!append) {
       /* clear the queries and use the new ones */
-      this.queries.clear();
+      this.queries(Collections.emptyMap());
     }
     queryParameters.forEach(this::query);
   }

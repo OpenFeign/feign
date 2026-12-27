@@ -549,4 +549,60 @@ class SpringContractTest {
       this.grade = grade;
     }
   }
+
+  @Test
+  void firstOfMultipleMethodPathsIsUsed() {
+    final MockClient client = new MockClient().noContent(HttpMethod.GET, "/first");
+    final MultipleMethodPathsResource resource =
+        Feign.builder()
+            .contract(new SpringContract())
+            .client(client)
+            .target(new MockTarget<>(MultipleMethodPathsResource.class));
+    resource.get();
+    client.verifyOne(HttpMethod.GET, "/first");
+  }
+
+  @Test
+  void firstOfMultiplePathsWithClassPrefixIsUsed() {
+    final MockClient client = new MockClient().noContent(HttpMethod.POST, "/base/first");
+    final BasePrefixedMultiplePathsResource resource =
+        Feign.builder()
+            .contract(new SpringContract())
+            .client(client)
+            .target(new MockTarget<>(BasePrefixedMultiplePathsResource.class));
+    resource.post();
+    client.verifyOne(HttpMethod.POST, "/base/first");
+  }
+
+  @Test
+  void firstOfMultipleClassPathsIsUsed() {
+    final MockClient client = new MockClient().noContent(HttpMethod.GET, "/first/resource");
+    final MultipleClassPathsResource resource =
+        Feign.builder()
+            .contract(new SpringContract())
+            .client(client)
+            .target(new MockTarget<>(MultipleClassPathsResource.class));
+    resource.get();
+    client.verifyOne(HttpMethod.GET, "/first/resource");
+  }
+
+  @RequestMapping({"/first", "/second"})
+  interface MultipleClassPathsResource {
+
+    @GetMapping("/resource")
+    String get();
+  }
+
+  interface MultipleMethodPathsResource {
+
+    @GetMapping({"/first", "/second"})
+    String get();
+  }
+
+  @RequestMapping("/base")
+  interface BasePrefixedMultiplePathsResource {
+
+    @PostMapping({"/first", "/second"})
+    String post();
+  }
 }

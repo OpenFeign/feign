@@ -1322,6 +1322,35 @@ public class FeignTest {
   }
 
   @Test
+  void bodyParameterDecodesEncodedBracesByDefault() throws Exception {
+    TestInterface api = new TestInterfaceBuilder().target("http://localhost:" + server.getPort());
+
+    server.enqueue(new MockResponse.Builder().build());
+
+    api.login("%7Bnetflix%7D", "denominator", "password");
+    assertThat(server.takeRequest())
+        .hasBody(
+            "{\"customer_name\": \"{netflix}\", \"user_name\": \"denominator\", \"password\":"
+                + " \"password\"}");
+  }
+
+  @Test
+  void bodyParameterKeepsEncodedBracesWhenAsked() throws Exception {
+    TestInterface api =
+        Feign.builder()
+            .decodeBracesInJsonBody(false)
+            .target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    server.enqueue(new MockResponse.Builder().build());
+
+    api.login("%7Bnetflix%7D", "denominator", "password");
+    assertThat(server.takeRequest())
+        .hasBody(
+            "{\"customer_name\": \"%7Bnetflix%7D\", \"user_name\": \"denominator\", \"password\":"
+                + " \"password\"}");
+  }
+
+  @Test
   void decodeVoid() throws Exception {
     Decoder mockDecoder = mock(Decoder.class);
     server.enqueue(new MockResponse.Builder().code(200).body("OK").build());

@@ -25,6 +25,7 @@ import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -34,6 +35,8 @@ import java.util.List;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class LoggerStreamingTest {
 
@@ -305,6 +308,57 @@ class LoggerStreamingTest {
   }
 
   @Test
+  void responseBodyDecodedWithDeclaredCharset() throws IOException {
+    logger
+        .listenerAt(Level.FULL)
+        .onResponse(
+            CONFIG_KEY,
+            buildResponse(
+                "caf\u00e9", "text/plain; charset=ISO-8859-1", StandardCharsets.ISO_8859_1),
+            10);
+
+    assertThat(recordingLogger.messages).contains("caf\u00e9").doesNotContain("Binary data");
+  }
+
+  @Test
+  void responseBodyCutOnCharBoundaryOfDeclaredCharset() throws IOException {
+    recordingLogger.setMaxBodyLogBytes(3);
+
+    logger
+        .listenerAt(Level.FULL)
+        .onResponse(
+            CONFIG_KEY,
+            buildResponse("abc", "text/plain; charset=UTF-16BE", StandardCharsets.UTF_16BE),
+            10);
+
+    assertThat(recordingLogger.messages)
+        .containsExactly(
+            "<--- HTTP/1.1 200 OK (10ms)",
+            "content-type: text/plain; charset=UTF-16BE",
+            "",
+            "a",
+            "<body truncated after 3 bytes>",
+            "<--- END HTTP (6-byte body)");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "text/plain",
+        "text/plain; charset=",
+        "text/plain; charset=not a charset!",
+        "text/plain; charset=x-unknown-99"
+      })
+  void responseBodyDecodedAsUtf8WithoutUsableCharset(String contentType) throws IOException {
+    logger
+        .listenerAt(Level.FULL)
+        .onResponse(
+            CONFIG_KEY, buildResponse("caf\u00e9", contentType, StandardCharsets.UTF_8), 10);
+
+    assertThat(recordingLogger.messages).contains("caf\u00e9").doesNotContain("Binary data");
+  }
+
+  @Test
   void unlimitedBodyLogBytesDoesNotPreallocate() throws IOException {
     RecordingLogger unlimited = new RecordingLogger();
     unlimited.setMaxBodyLogBytes(Integer.MAX_VALUE);
@@ -364,6 +418,17 @@ class LoggerStreamingTest {
         .request(createPostRequest(null))
         .headers(Collections.<String, Collection<String>>emptyMap())
         .body(body, UTF_8)
+        .build();
+  }
+
+  private static Response buildResponse(String body, String contentType, Charset charset) {
+    return Response.builder()
+        .status(200)
+        .reason("OK")
+        .request(createPostRequest(null))
+        .headers(
+            Collections.singletonMap(Util.CONTENT_TYPE, Collections.singletonList(contentType)))
+        .body(body.getBytes(charset))
         .build();
   }
 

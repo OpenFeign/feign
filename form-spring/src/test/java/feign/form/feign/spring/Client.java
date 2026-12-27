@@ -75,4 +75,10 @@ interface Client {
 
   @RequestMapping(path = "/multipart/upload6", method = POST, consumes = MULTIPART_FORM_DATA_VALUE)
   String upload6Collection(List<MultipartFile> files);
+
+  @RequestMapping(path = "/multipart/upload7", method = POST, consumes = MULTIPART_FORM_DATA_VALUE)
+  String upload7Array(MultipartFile[] files);
+
+  @RequestMapping(path = "/multipart/upload7", method = POST, consumes = MULTIPART_FORM_DATA_VALUE)
+  String upload7Collection(List<MultipartFile> files);
 }

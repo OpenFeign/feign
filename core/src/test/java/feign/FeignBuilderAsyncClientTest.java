@@ -54,6 +54,9 @@ class FeignBuilderAsyncClientTest {
 
     @RequestLine("GET /async")
     CompletableFuture<Void> asyncVoid();
+
+    @RequestLine("GET /argument")
+    CompletableFuture<String> asyncWithOptionsArgument(Request.Options options);
   }
 
   @BeforeEach
@@ -348,5 +351,37 @@ class FeignBuilderAsyncClientTest {
 
     assertThat((Object) api.async().get(5, TimeUnit.SECONDS)).isEqualTo(42);
     assertThat(decodedTypes).containsExactly(Integer.class);
+  }
+
+  private static AsyncClient optionsCapturingAsyncClient(List<Request.Options> received) {
+    return (request, options) -> {
+      received.add(options);
+      return CompletableFuture.completedFuture(
+          Response.builder()
+              .status(200)
+              .reason("OK")
+              .request(request)
+              .body("ok", Util.UTF_8)
+              .build());
+    };
+  }
+
+  @Test
+  void perCallOptionsArgumentWinsOverBuilderOptions() throws Exception {
+    Request.Options options = new Request.Options(10, TimeUnit.SECONDS, 60, TimeUnit.SECONDS, true);
+    Request.Options perCall =
+        new Request.Options(2, TimeUnit.MILLISECONDS, 2, TimeUnit.MILLISECONDS, true);
+    List<Request.Options> received = new CopyOnWriteArrayList<>();
+
+    MixedApi api =
+        Feign.builder()
+            .options(options)
+            .asyncClient(optionsCapturingAsyncClient(received))
+            .target(MixedApi.class, "http://localhost:0");
+
+    assertThat(api.asyncWithOptionsArgument(perCall).get(5, TimeUnit.SECONDS)).isEqualTo("ok");
+    assertThat(api.async().get(5, TimeUnit.SECONDS)).isEqualTo("ok");
+    assertThat(api.sync()).isEqualTo("ok");
+    assertThat(received).containsExactly(perCall, options, options);
   }
 }

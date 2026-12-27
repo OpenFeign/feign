@@ -63,6 +63,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   protected EmptyQueryValueStrategy emptyQueryValueStrategy = StandardEmptyQueryValueStrategy.BARE;
   protected boolean literalQueriesAfterResolve = true;
   protected boolean decodeSlashInHeadersAndBody = true;
+  protected boolean decodeBracesInJsonBody = true;
   protected boolean decodeErrorResponses;
   protected List<Capability> capabilities = new ArrayList<>();
 
@@ -312,6 +313,19 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   }
 
   /**
+   * Whether a <code>%7B</code> or <code>%7D</code> in a {@link Param} value used in a JSON {@link
+   * Body} template is decoded to a brace. On by default, so {@code %7Bid%7D} goes out as <code>{id}
+   * </code>; set it to {@code false} to send such values as written. The template's own <code>%7B
+   * </code> and <code>%7D</code> and the members of a collection value are decoded either way.
+   *
+   * @since 13.21
+   */
+  public B decodeBracesInJsonBody(boolean decodeBracesInJsonBody) {
+    this.decodeBracesInJsonBody = decodeBracesInJsonBody;
+    return thisB();
+  }
+
+  /**
    * This flag indicates that the {@link #decoder(Decoder) decoder} should process responses with
    * 404 status, specifically returning null or empty instead of throwing {@link FeignException}.
    *
@@ -518,7 +532,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
                   new RequestInterceptors(Arrays.asList(requestArray)),
                   RequestInterceptors.class,
                   capabilities);
-      clone.requestInterceptors = requestInterceptors.interceptors();
+      clone.requestInterceptors = new ArrayList<>(requestInterceptors.interceptors());
 
       // enrich each response interceptor, then enrich the list as a whole
       ResponseInterceptor[] responseArray =
@@ -545,7 +559,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
                   new ResponseInterceptors(Arrays.asList(responseArray)),
                   ResponseInterceptors.class,
                   capabilities);
-      clone.responseInterceptors = responseInterceptors.interceptors();
+      clone.responseInterceptors = new ArrayList<>(responseInterceptors.interceptors());
 
       // enrich each method interceptor, then enrich the list as a whole
       MethodInterceptor[] methodArray = clone.methodInterceptors.toArray(new MethodInterceptor[0]);
@@ -560,7 +574,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
                   new MethodInterceptors(Arrays.asList(methodArray)),
                   MethodInterceptors.class,
                   capabilities);
-      clone.methodInterceptors = methodInterceptors.interceptors();
+      clone.methodInterceptors = new ArrayList<>(methodInterceptors.interceptors());
 
       return clone;
     } catch (CloneNotSupportedException e) {

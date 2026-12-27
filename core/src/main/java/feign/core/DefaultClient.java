@@ -35,10 +35,14 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.GZIPInputStream;
@@ -62,7 +66,16 @@ import javax.net.ssl.SSLSocketFactory;
  */
 public class DefaultClient implements Client {
 
-  private static final String EVENT_STREAM = "text/event-stream";
+  private static final Set<String> LIVE_STREAM_TYPES =
+      new HashSet<>(
+          Arrays.asList(
+              "text/event-stream",
+              "application/x-ndjson",
+              "application/ndjson",
+              "application/jsonl",
+              "application/stream+json",
+              "application/json-seq",
+              "multipart/x-mixed-replace"));
   private static final int MAX_DRAIN_BYTES = 64 * 1024;
   private static final int DRAIN_BUFFER_SIZE = 512;
 
@@ -150,10 +163,10 @@ public class DefaultClient implements Client {
     } else {
       stream = connection.getInputStream();
     }
-    // An event stream may stay open and silent for a long time, so draining it would block close()
+    // A live stream may stay open and silent for a long time, so draining it would block close()
     // until more data or the read timeout. The only cost: when closed before its end, the
     // connection may not be reused, as was already the case before draining was added.
-    if (stream != null && length == null && !this.isEventStream(headers.get(CONTENT_TYPE))) {
+    if (stream != null && length == null && !this.isLiveStream(headers.get(CONTENT_TYPE))) {
       stream = new DrainOnCloseInputStream(stream);
     }
     if (stream != null && this.isGzip(headers.get(CONTENT_ENCODING))) {
@@ -300,12 +313,13 @@ public class DefaultClient implements Client {
     }
   }
 
-  private boolean isEventStream(Collection<String> contentTypeValues) {
+  private boolean isLiveStream(Collection<String> contentTypeValues) {
     if (contentTypeValues == null) {
       return false;
     }
     for (String contentType : contentTypeValues) {
-      if (EVENT_STREAM.equalsIgnoreCase(contentType.split(";", 2)[0].trim())) {
+      String mediaType = contentType.split(";", 2)[0].trim().toLowerCase(Locale.ROOT);
+      if (LIVE_STREAM_TYPES.contains(mediaType)) {
         return true;
       }
     }
@@ -314,14 +328,12 @@ public class DefaultClient implements Client {
 
   private boolean isGzip(Collection<String> contentEncodingValues) {
     return contentEncodingValues != null
-        && !contentEncodingValues.isEmpty()
-        && contentEncodingValues.contains(ENCODING_GZIP);
+        && contentEncodingValues.stream().anyMatch(ENCODING_GZIP::equalsIgnoreCase);
   }
 
   private boolean isDeflate(Collection<String> contentEncodingValues) {
     return contentEncodingValues != null
-        && !contentEncodingValues.isEmpty()
-        && contentEncodingValues.contains(ENCODING_DEFLATE);
+        && contentEncodingValues.stream().anyMatch(ENCODING_DEFLATE::equalsIgnoreCase);
   }
 
   public static class Proxied extends DefaultClient {

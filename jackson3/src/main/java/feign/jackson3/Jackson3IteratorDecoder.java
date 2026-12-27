@@ -132,6 +132,10 @@ public final class Jackson3IteratorDecoder implements Decoder {
     private final ObjectReader objectReader;
 
     private T current;
+    // current may be a null element, so this says whether it is still to be returned
+    private boolean pending;
+    private boolean started;
+    private boolean finished;
 
     Jackson3Iterator(Type type, JsonMapper mapper, Response response, Reader reader)
         throws IOException {
@@ -142,29 +146,33 @@ public final class Jackson3IteratorDecoder implements Decoder {
 
     @Override
     public boolean hasNext() {
-      if (current == null) {
-        current = readNext();
+      if (!pending && !finished) {
+        pending = readNext();
       }
-      return current != null;
+      return pending;
     }
 
-    private T readNext() {
+    private boolean readNext() {
       try {
         JsonToken jsonToken = parser.nextToken();
-        if (jsonToken == null) {
-          return null;
-        }
-
-        if (jsonToken == JsonToken.START_ARRAY) {
+        // only the outer array, or a null in its place, is stepped over; later ones are elements
+        if (!started && (jsonToken == JsonToken.START_ARRAY || jsonToken == JsonToken.VALUE_NULL)) {
           jsonToken = parser.nextToken();
+        }
+        started = true;
+
+        if (jsonToken == null) {
+          return false;
         }
 
         if (jsonToken == JsonToken.END_ARRAY) {
+          finished = true;
           ensureClosed(this);
-          return null;
+          return false;
         }
 
-        return objectReader.readValue(parser);
+        current = objectReader.readValue(parser);
+        return true;
       } catch (JacksonException e) {
         // Input Stream closed automatically by parser
         throw new DecodeException(response.status(), e.getMessage(), response.request(), e);
@@ -173,15 +181,12 @@ public final class Jackson3IteratorDecoder implements Decoder {
 
     @Override
     public T next() {
-      if (current != null) {
-        T tmp = current;
-        current = null;
-        return tmp;
-      }
-      T next = readNext();
-      if (next == null) {
+      if (!hasNext()) {
         throw new NoSuchElementException();
       }
+      T next = current;
+      current = null;
+      pending = false;
       return next;
     }
 

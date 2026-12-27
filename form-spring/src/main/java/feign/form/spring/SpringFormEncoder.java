@@ -16,6 +16,7 @@
 package feign.form.spring;
 
 import static feign.form.ContentType.MULTIPART;
+import static java.util.Collections.singletonList;
 import static java.util.Collections.singletonMap;
 
 import feign.RequestTemplate;
@@ -26,7 +27,10 @@ import feign.core.codec.DefaultEncoder;
 import feign.form.FormEncoder;
 import feign.form.MultipartFormContentProcessor;
 import java.lang.reflect.Type;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
 import org.springframework.web.multipart.MultipartFile;
 
 /**
@@ -74,7 +78,7 @@ public class SpringFormEncoder extends FormEncoder {
       final var files = (MultipartFile[]) object;
       final var data = new HashMap<String, Object>(files.length, 1.F);
       for (var file : files) {
-        data.put(file.getName(), file);
+        addFile(data, file);
       }
       super.encode(data, MAP_STRING_WILDCARD, template);
     } else if (bodyType.equals(MultipartFile.class)) {
@@ -86,12 +90,30 @@ public class SpringFormEncoder extends FormEncoder {
       final var data = new HashMap<String, Object>();
       for (var item : iterable) {
         final var file = (MultipartFile) item;
-        data.put(file.getName(), file);
+        addFile(data, file);
       }
       super.encode(data, MAP_STRING_WILDCARD, template);
     } else {
       super.encode(object, bodyType, template);
     }
+  }
+
+  /**
+   * Files that share a form field name are collected in a list. A name used once keeps the bare
+   * file, so custom writers for {@link MultipartFile} still receive it.
+   */
+  private static void addFile(Map<String, Object> data, MultipartFile file) {
+    final var name = file.getName();
+    final var previous = data.get(name);
+    if (previous == null) {
+      data.put(name, file);
+      return;
+    }
+    final var files =
+        new ArrayList<Object>(
+            previous instanceof List ? (List<?>) previous : singletonList(previous));
+    files.add(file);
+    data.put(name, files);
   }
 
   private boolean isMultipartFileCollection(Object object) {

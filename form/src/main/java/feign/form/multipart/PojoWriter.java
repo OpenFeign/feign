@@ -32,6 +32,8 @@ import lombok.experimental.FieldDefaults;
 @FieldDefaults(level = PRIVATE, makeFinal = true)
 public class PojoWriter extends AbstractWriter {
 
+  SingleParameterWriter parameterWriter = new SingleParameterWriter();
+
   Iterable<Writer> writers;
 
   @Override
@@ -42,6 +44,11 @@ public class PojoWriter extends AbstractWriter {
   @Override
   public void write(Output output, String boundary, String key, Object object)
       throws EncodeException {
+    if (object instanceof Enum) {
+      parameterWriter.write(output, boundary, key, object);
+      return;
+    }
+
     final var map = toMap(object);
     for (var entry : map.entrySet()) {
       final var writer = findApplicableWriter(entry.getValue());

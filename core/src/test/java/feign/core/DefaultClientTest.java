@@ -33,21 +33,29 @@ import feign.assertj.MockWebServerAssertions;
 import feign.client.AbstractClientTest;
 import feign.client.TrustingSSLSocketFactory;
 import feign.core.DefaultClient.Proxied;
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
+import java.util.zip.DeflaterOutputStream;
+import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import mockwebserver3.MockResponse;
 import mockwebserver3.RecordedRequest;
 import okio.Buffer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Tests client-specific behavior, such as ensuring Content-Length is sent when specified. */
 public class DefaultClientTest extends AbstractClientTest {
@@ -111,6 +119,88 @@ public class DefaultClientTest extends AbstractClientTest {
   }
 
   @Test
+  void upperCaseGzipResponseIsDecoded() throws Exception {
+    assertResponseIsDecoded("GZIP", gzip("Compressed Data"));
+  }
+
+  @Test
+  void mixedCaseDeflateResponseIsDecoded() throws Exception {
+    assertResponseIsDecoded("Deflate", deflate("Compressed Data"));
+  }
+
+  private void assertResponseIsDecoded(String contentEncoding, byte[] compressed)
+      throws IOException {
+    server.enqueue(
+        new MockResponse.Builder()
+            .addHeader("Content-Encoding", contentEncoding)
+            .body(new Buffer().write(compressed))
+            .build());
+
+    Map<String, Collection<String>> headers = new LinkedHashMap<>();
+    headers.put("Accept-Encoding", Collections.singletonList("gzip, deflate"));
+    Request request =
+        Request.create(HttpMethod.GET, "http://localhost:" + server.getPort(), headers, null, null);
+
+    Response response = new DefaultClient(null, null, false).execute(request, new Options());
+
+    assertThat(response.body().length()).isNull();
+    assertThat(Util.toString(response.body().asReader(StandardCharsets.UTF_8)))
+        .isEqualTo("Compressed Data");
+  }
+
+  private static byte[] deflate(String data) throws IOException {
+    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+    try (DeflaterOutputStream deflate = new DeflaterOutputStream(bos)) {
+      deflate.write(data.getBytes(StandardCharsets.UTF_8));
+    }
+    return bos.toByteArray();
+  }
+
+  @Test
+  void mixedCaseGzipRequestIsCompressed() throws Exception {
+    String json = "{\"name\":\"feign\"}";
+
+    RecordedRequest recordedRequest = postWithContentEncoding("GZip", json);
+
+    assertThat(recordedRequest.getHeaders().get("Content-Encoding")).isEqualTo("GZip");
+    try (InputStream body =
+        new GZIPInputStream(new ByteArrayInputStream(recordedRequest.getBody().toByteArray()))) {
+      assertThat(new String(body.readAllBytes(), StandardCharsets.UTF_8)).isEqualTo(json);
+    }
+  }
+
+  @Test
+  void identityRequestIsNotCompressed() throws Exception {
+    String json = "{\"name\":\"feign\"}";
+
+    RecordedRequest recordedRequest = postWithContentEncoding("identity", json);
+
+    assertThat(recordedRequest.getHeaders().get("Content-Encoding")).isEqualTo("identity");
+    assertThat(recordedRequest.getBody().utf8()).isEqualTo(json);
+  }
+
+  private RecordedRequest postWithContentEncoding(String contentEncoding, String json)
+      throws Exception {
+    server.enqueue(new MockResponse.Builder().build());
+    byte[] body = json.getBytes(StandardCharsets.UTF_8);
+    Map<String, Collection<String>> headers = new LinkedHashMap<>();
+    headers.put("Content-Encoding", Collections.singletonList(contentEncoding));
+    headers.put("Content-Length", Collections.singletonList(String.valueOf(body.length)));
+    headers.put("Content-Type", Collections.singletonList("application/json"));
+    Request request =
+        Request.create(
+            HttpMethod.POST,
+            "http://localhost:" + server.getPort() + "/",
+            headers,
+            Request.Body.of(body),
+            null);
+
+    new DefaultClient(null, null).execute(request, new Options());
+
+    return server.takeRequest();
+  }
+
+  @Test
   void reusesHttpsConnectionWhenChunkedBodyIsNotReadToTheEnd() throws Exception {
     server.useHttps(TrustingSSLSocketFactory.get("localhost"));
     String json = "{\"name\":\"feign\"}";
@@ -154,6 +244,33 @@ public class DefaultClientTest extends AbstractClientTest {
 
     assertThat(readPrefixAndClose(client, "http", 1)).isEqualTo("x");
     assertThat(readPrefixAndClose(client, "http", "next".length())).isEqualTo("next");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "application/x-ndjson",
+        "Application/NDJSON; charset=utf-8",
+        "application/jsonl",
+        "application/stream+json",
+        "application/json-seq",
+        "multipart/x-mixed-replace;boundary=frame"
+      })
+  void closingLiveStreamEarlyDoesNotWaitForServer(String contentType) throws Exception {
+    String line = "{\"n\":1}\n";
+    int framedChunk = Integer.toHexString(line.length()).length() + 2 + line.length() + 2;
+    server.enqueue(
+        new MockResponse.Builder()
+            .addHeader("Content-Type", contentType)
+            .chunkedBody(line + line, line.length())
+            .throttleBody(framedChunk, 4, TimeUnit.SECONDS)
+            .build());
+    DefaultClient client = new DefaultClient(null, null);
+
+    long start = System.nanoTime();
+    assertThat(readPrefixAndClose(client, "http", line.length())).isEqualTo(line);
+
+    assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
   }
 
   private String readPrefixAndClose(DefaultClient client, String scheme, int length)

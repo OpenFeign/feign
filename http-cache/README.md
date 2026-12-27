@@ -56,6 +56,9 @@ Caveats
   first 200; on a 304 the cached object is returned as-is. Mutations on the returned
   object propagate to subsequent callers — return immutable values from your decoder
   if that matters.
+- Methods that return `Response`, `InputStream`, `Reader`, `Iterator` or `Stream`, directly
+  or inside a `TypedResponse` or `Optional`, bypass the cache, because such a value can
+  only be read once.
 - Freshness windows (`max-age`, etc.) are not enforced. Every cached entry triggers
   revalidation.
 - Responses marked `Cache-Control: no-store` or `Vary: *` are never stored. Other

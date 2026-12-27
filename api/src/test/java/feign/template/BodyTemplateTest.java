@@ -17,7 +17,9 @@ package feign.template;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 class BodyTemplateTest {
@@ -31,6 +33,44 @@ class BodyTemplateTest {
     assertThat(expanded)
         .isEqualToIgnoringCase(
             "{\"resize\": {\"method\": \"fit\",\"width\": 100,\"height\": 100}}");
+  }
+
+  @Test
+  void jsonBodyDecodesEncodedBracesInParameterValuesByDefault() {
+    BodyTemplate template = BodyTemplate.create("%7B\"link\": \"{link}\"%7D");
+    String link = "https://example.org/%7Bitem%7D%2Fdetails";
+    assertThat(template.expand(Collections.singletonMap("link", link)))
+        .isEqualTo("{\"link\": \"https://example.org/{item}/details\"}");
+    assertThat(template.expand(Collections.singletonMap("link", link), false))
+        .isEqualTo("{\"link\": \"https://example.org/{item}%2Fdetails\"}");
+    assertThat(template.expand(Collections.singletonMap("link", link), false, true))
+        .isEqualTo("{\"link\": \"https://example.org/{item}%2Fdetails\"}");
+  }
+
+  @Test
+  void jsonBodyKeepsEncodedBracesInParameterValuesWhenAsked() {
+    BodyTemplate template = BodyTemplate.create("%7B\"link\": \"{link}\"%7D");
+    String link = "https://example.org/%7Bitem%7D%2Fdetails";
+    assertThat(template.expand(Collections.singletonMap("link", link), true, false))
+        .isEqualTo("{\"link\": \"https://example.org/%7Bitem%7D/details\"}");
+    assertThat(template.expand(Collections.singletonMap("link", link), false, false))
+        .isEqualTo("{\"link\": \"https://example.org/%7Bitem%7D%2Fdetails\"}");
+  }
+
+  @Test
+  void jsonBodyRestoresTemplateBracesAroundKeptParameterValues() {
+    BodyTemplate template =
+        BodyTemplate.create("%7B\"outer\": %7B\"link\": \"{link}\", \"other\": \"{other}\"%7D%7D");
+    assertThat(template.expand(Collections.singletonMap("link", "%7Ba%7D"), true, false))
+        .isEqualTo("{\"outer\": {\"link\": \"%7Ba%7D\", \"other\": \"{other}\"}}");
+  }
+
+  @Test
+  void jsonBodyRestoresBracesInCollectionMembersForBothSettings() {
+    BodyTemplate template = BodyTemplate.create("%7B\"ids\": \"{ids}\"%7D");
+    Map<String, Object> variables = Collections.singletonMap("ids", Arrays.asList("{a}", "b"));
+    assertThat(template.expand(variables, true, true)).isEqualTo("{\"ids\": \"{a},b\"}");
+    assertThat(template.expand(variables, true, false)).isEqualTo("{\"ids\": \"{a},b\"}");
   }
 
   @Test

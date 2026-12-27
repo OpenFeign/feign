@@ -244,7 +244,8 @@ public abstract class Feign {
               queryMapEncoder,
               emptyQueryValueStrategy,
               literalQueriesAfterResolve,
-              decodeSlashInHeadersAndBody);
+              decodeSlashInHeadersAndBody,
+              decodeBracesInJsonBody);
       final MethodHandler.Factory methodHandlerFactory =
           asyncClient == null
               ? new SynchronousMethodHandler.Factory(
