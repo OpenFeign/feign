@@ -128,6 +128,7 @@ public final class JacksonIteratorDecoder implements Decoder {
     // current may be a null element, so this says whether it is still to be returned
     private boolean pending;
     private boolean started;
+    private boolean finished;
 
     JacksonIterator(Type type, ObjectMapper mapper, Response response, Reader reader)
         throws IOException {
@@ -138,7 +139,7 @@ public final class JacksonIteratorDecoder implements Decoder {
 
     @Override
     public boolean hasNext() {
-      if (!pending) {
+      if (!pending && !finished) {
         pending = readNext();
       }
       return pending;
@@ -158,6 +159,7 @@ public final class JacksonIteratorDecoder implements Decoder {
         }
 
         if (jsonToken == JsonToken.END_ARRAY) {
+          finished = true;
           ensureClosed(this);
           return false;
         }
