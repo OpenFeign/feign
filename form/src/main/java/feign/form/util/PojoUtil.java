@@ -54,9 +54,10 @@ public final class PojoUtil {
   public static Map<String, Object> toMap(@NonNull Object object) {
     val result = new HashMap<String, Object>();
     val type = object.getClass();
+    val isRecord = isRecord(type);
     for (val field : type.getDeclaredFields()) {
       val modifiers = field.getModifiers();
-      if (isFinal(modifiers) || isStatic(modifiers)) {
+      if (isStatic(modifiers) || isFinal(modifiers) && !isRecord) {
         continue;
       }
       field.setAccessible(true);
@@ -74,6 +75,12 @@ public final class PojoUtil {
       result.put(propertyKey, fieldValue);
     }
     return result;
+  }
+
+  /** All fields of a record are final. Compared by name, as this module targets Java 8. */
+  private static boolean isRecord(Class<?> type) {
+    val superclass = type.getSuperclass();
+    return superclass != null && "java.lang.Record".equals(superclass.getName());
   }
 
   private PojoUtil() throws UnexpectedException {
