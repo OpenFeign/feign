@@ -201,17 +201,18 @@ public class SpringContract extends DeclarativeContract {
   }
 
   private void appendMappings(MethodMetadata data, String[] mappings) {
-    for (int i = 0; i < mappings.length; i++) {
-      String methodAnnotationValue = mappings[i];
-      if (!methodAnnotationValue.startsWith("/") && !data.template().url().endsWith("/")) {
-        methodAnnotationValue = "/" + methodAnnotationValue;
-      }
-      if (data.template().url().endsWith("/") && methodAnnotationValue.startsWith("/")) {
-        methodAnnotationValue = methodAnnotationValue.substring(1);
-      }
-
-      data.template().uri(data.template().url() + methodAnnotationValue);
+    if (mappings.length == 0) {
+      return;
     }
+    String methodAnnotationValue = mappings[0];
+    if (!methodAnnotationValue.startsWith("/") && !data.template().url().endsWith("/")) {
+      methodAnnotationValue = "/" + methodAnnotationValue;
+    }
+    if (data.template().url().endsWith("/") && methodAnnotationValue.startsWith("/")) {
+      methodAnnotationValue = methodAnnotationValue.substring(1);
+    }
+
+    data.template().uri(data.template().url() + methodAnnotationValue);
   }
 
   private void handleProducesAnnotation(MethodMetadata data, String... produces) {
