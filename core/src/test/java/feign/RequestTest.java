@@ -22,6 +22,7 @@ import feign.Request.Body;
 import feign.Request.HttpMethod;
 import java.util.Collections;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.util.DefaultLocale;
 
 public class RequestTest {
 
@@ -78,6 +79,15 @@ public class RequestTest {
 
     assertThat(request)
         .hasToString("POST http://example.com HTTP/1.1\nContent-Length: 3\n\nBinary data");
+  }
+
+  @Test
+  @DefaultLocale("tr-TR")
+  void lowercaseMethodNameIsNormalizedRegardlessOfDefaultLocale() {
+    Request request =
+        Request.create("options", "http://example.com", Collections.emptyMap(), null, null);
+
+    assertThat(request.httpMethod()).isEqualTo(HttpMethod.OPTIONS);
   }
 
   private static Request createGetRequestWithNullBody() {
