@@ -133,3 +133,6 @@ updates:
     directory: "/.github/jdk28"
     schedule:
       interval: "daily"
+    ignore:
+      - dependency-name: "openjdk"
+        update-types: ["version-update:semver-major"]
