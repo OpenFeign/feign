@@ -130,7 +130,7 @@ updates:
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "docker"
-    directory: "/.github/jdk28"
+    directory: "/ci/jdk28"
     schedule:
       interval: "daily"
     ignore:

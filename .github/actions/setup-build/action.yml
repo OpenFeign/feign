@@ -43,14 +43,14 @@ runs:
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
       with:
         path: ~/jdk28
-        key: jdk28-${{ runner.os }}-${{ hashFiles('.github/jdk28/Dockerfile') }}
+        key: jdk28-${{ runner.os }}-${{ hashFiles('ci/jdk28/Dockerfile') }}
         fail-on-cache-miss: ${{ inputs.cache == 'require' }}
 
     - name: Extract JDK 28 early access from the pinned image
       if: steps.jdk28.outputs.cache-hit != 'true'
       shell: bash
       run: |
-        image=$(sed -n 's/^FROM //p' .github/jdk28/Dockerfile)
+        image=$(sed -n 's/^FROM //p' ci/jdk28/Dockerfile)
         docker pull -q "$image"
         image_java_home=$(docker run --rm --entrypoint sh "$image" -c 'echo "$JAVA_HOME"')
         container=$(docker create "$image")
