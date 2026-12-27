@@ -201,8 +201,6 @@ public class SpringContract extends DeclarativeContract {
   }
 
   private void appendMappings(MethodMetadata data, String[] mappings) {
-    /* the values of a mapping are alternative paths; a feign request needs one concrete url, so
-     * the first one is used */
     if (mappings.length == 0) {
       return;
     }
