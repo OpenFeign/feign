@@ -45,6 +45,11 @@ class Jackson3IteratorTest {
         .containsExactly(null, 1, null, 3, null);
   }
 
+  @Test
+  void nullBodyDecodesToEmptyIterator() throws IOException {
+    assertThat(iterator(Integer.class, "null")).toIterable().isEmpty();
+  }
+
   private <T> Jackson3Iterator<T> iterator(Class<T> type, String json) throws IOException {
     Response response =
         Response.builder()

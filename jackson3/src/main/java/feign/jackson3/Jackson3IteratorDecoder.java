@@ -154,8 +154,8 @@ public final class Jackson3IteratorDecoder implements Decoder {
     private boolean readNext() {
       try {
         JsonToken jsonToken = parser.nextToken();
-        // only the outer array is stepped into, later arrays are elements
-        if (!started && jsonToken == JsonToken.START_ARRAY) {
+        // only the outer array, or a null in its place, is stepped over; later ones are elements
+        if (!started && (jsonToken == JsonToken.START_ARRAY || jsonToken == JsonToken.VALUE_NULL)) {
           jsonToken = parser.nextToken();
         }
         started = true;

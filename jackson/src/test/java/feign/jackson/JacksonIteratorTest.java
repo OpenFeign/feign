@@ -80,6 +80,11 @@ class JacksonIteratorTest {
   }
 
   @Test
+  void nullBodyDecodesToEmptyIterator() throws IOException {
+    assertThat(iterator(Integer.class, "null")).toIterable().isEmpty();
+  }
+
+  @Test
   void shouldNotSkipElementsOnHasNext() throws IOException {
     JacksonIterator<Integer> iterator = iterator(Integer.class, "[0]");
     assertThat(iterator.hasNext()).isTrue();
