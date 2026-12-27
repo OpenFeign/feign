@@ -401,4 +401,63 @@ class JacksonCodecTest {
             new TypeReference<DataWrapper<String>>() {}.getType(),
             new DataWrapper<>("Hello, World!")));
   }
+
+  @Test
+  void decoderClosesReaderOnSuccessEmptyAndError() throws Exception {
+    JacksonJrDecoder decoder = new JacksonJrDecoder();
+    for (String payload : new String[] {"{\"a\":\"b\"}", "", "{invalid"}) {
+      java.util.concurrent.atomic.AtomicBoolean closed =
+          new java.util.concurrent.atomic.AtomicBoolean(false);
+      Response.Body body =
+          new Response.Body() {
+            @Override
+            public Integer length() {
+              return payload.length();
+            }
+
+            @Override
+            public boolean isRepeatable() {
+              return false;
+            }
+
+            @Override
+            public java.io.InputStream asInputStream() {
+              return new java.io.ByteArrayInputStream(payload.getBytes(StandardCharsets.UTF_8));
+            }
+
+            @Override
+            public java.io.Reader asReader(java.nio.charset.Charset charset) {
+              return new java.io.StringReader(payload) {
+                @Override
+                public void close() {
+                  closed.set(true);
+                  super.close();
+                }
+              };
+            }
+
+            @Override
+            public void close() {}
+          };
+      Response response =
+          Response.builder()
+              .status(200)
+              .reason("OK")
+              .request(
+                  Request.create(
+                      HttpMethod.GET,
+                      "/v1/close",
+                      Collections.emptyMap(),
+                      Request.Body.empty(),
+                      null))
+              .body(body)
+              .build();
+      try {
+        decoder.decode(response, Map.class);
+      } catch (Exception ignored) {
+        // Expected for malformed JSON
+      }
+      assertThat(closed.get()).as("reader closed for payload: %s", payload).isTrue();
+    }
+  }
 }

@@ -94,6 +94,8 @@ public class JacksonJrDecoder extends JacksonJrMapper
         throw (IOException) e.getCause();
       }
       throw e;
+    } finally {
+      Util.ensureClosed(reader);
     }
   }
 
