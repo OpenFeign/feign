@@ -37,10 +37,12 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.zip.DeflaterOutputStream;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -50,6 +52,8 @@ import okhttp3.mockwebserver.SocketPolicy;
 import okio.Buffer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Tests client-specific behavior, such as ensuring Content-Length is sent when specified. */
 public class DefaultClientTest extends AbstractClientTest {
@@ -239,6 +243,32 @@ public class DefaultClientTest extends AbstractClientTest {
 
     assertThat(readPrefixAndClose(client, "http", 1)).isEqualTo("x");
     assertThat(readPrefixAndClose(client, "http", "next".length())).isEqualTo("next");
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "application/x-ndjson",
+        "Application/NDJSON; charset=utf-8",
+        "application/jsonl",
+        "application/stream+json",
+        "application/json-seq",
+        "multipart/x-mixed-replace;boundary=frame"
+      })
+  void closingLiveStreamEarlyDoesNotWaitForServer(String contentType) throws Exception {
+    String line = "{\"n\":1}\n";
+    int framedChunk = Integer.toHexString(line.length()).length() + 2 + line.length() + 2;
+    server.enqueue(
+        new MockResponse()
+            .addHeader("Content-Type", contentType)
+            .setChunkedBody(line + line, line.length())
+            .throttleBody(framedChunk, 4, TimeUnit.SECONDS));
+    DefaultClient client = new DefaultClient(null, null);
+
+    long start = System.nanoTime();
+    assertThat(readPrefixAndClose(client, "http", line.length())).isEqualTo(line);
+
+    assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(2));
   }
 
   private String readPrefixAndClose(DefaultClient client, String scheme, int length)
