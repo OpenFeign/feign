@@ -58,6 +58,12 @@ public enum FeignObservationDocumentation implements ObservationDocumentation {
         return "http.url";
       }
     },
+    URL_TEMPLATE {
+      @Override
+      public String asString() {
+        return "url.template";
+      }
+    },
     TARGET_SCHEME {
       @Override
       public String asString() {
