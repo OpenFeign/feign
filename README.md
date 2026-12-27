@@ -1509,6 +1509,18 @@ Bank bank = Feign.builder()
              .target(Bank.class, "https://api.examplebank.com");
 ```
 
+#### Encoded Braces in JSON Body Values
+
+A `%7B` or `%7D` in a `@Param` value used in a JSON `@Body` template is decoded by default, so `%7Bid%7D` is sent as
+`{id}`. Call `decodeBracesInJsonBody(false)` to send such values as written. The template's own `%7B` and `%7D` and the
+members of a collection value are decoded either way:
+
+```java
+Bank bank = Feign.builder()
+             .decodeBracesInJsonBody(false)
+             .target(Bank.class, "https://api.examplebank.com");
+```
+
 #### Request Interceptors and Retries
 
 When a request is retried, the interceptor runs again on the same `RequestTemplate`, and

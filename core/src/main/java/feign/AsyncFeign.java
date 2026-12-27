@@ -266,7 +266,8 @@ public final class AsyncFeign<C> {
                   queryMapEncoder,
                   emptyQueryValueStrategy,
                   literalQueriesAfterResolve,
-                  decodeSlashInHeadersAndBody));
+                  decodeSlashInHeadersAndBody,
+                  decodeBracesInJsonBody));
       final ReflectiveFeign<C> feign =
           new ReflectiveFeign<>(
               contract, methodHandlerFactory, invocationHandlerFactory, defaultContextSupplier);

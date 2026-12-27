@@ -71,6 +71,7 @@ public final class RequestTemplate implements Serializable {
   private EmptyQueryValueStrategy emptyQueryValueStrategy = StandardEmptyQueryValueStrategy.BARE;
   private boolean literalQueriesAfterResolve;
   private boolean decodeSlashInHeadersAndBody = true;
+  private boolean decodeBracesInJsonBody = true;
   private CollectionFormat collectionFormat = CollectionFormat.EXPLODED;
   private MethodMetadata methodMetadata;
   private Target<?> feignTarget;
@@ -154,6 +155,7 @@ public final class RequestTemplate implements Serializable {
     template.resolved = requestTemplate.resolved;
     template.literalQueriesAfterResolve = requestTemplate.literalQueriesAfterResolve;
     template.decodeSlashInHeadersAndBody = requestTemplate.decodeSlashInHeadersAndBody;
+    template.decodeBracesInJsonBody = requestTemplate.decodeBracesInJsonBody;
     return template;
   }
 
@@ -177,6 +179,7 @@ public final class RequestTemplate implements Serializable {
     this.emptyQueryValueStrategy = toCopy.emptyQueryValueStrategy;
     this.literalQueriesAfterResolve = toCopy.literalQueriesAfterResolve;
     this.decodeSlashInHeadersAndBody = toCopy.decodeSlashInHeadersAndBody;
+    this.decodeBracesInJsonBody = toCopy.decodeBracesInJsonBody;
     this.collectionFormat =
         (toCopy.collectionFormat != null) ? toCopy.collectionFormat : CollectionFormat.EXPLODED;
     this.uriTemplate = toCopy.uriTemplate;
@@ -277,7 +280,9 @@ public final class RequestTemplate implements Serializable {
     }
 
     if (this.bodyTemplate != null) {
-      resolved.body(this.bodyTemplate.expand(variables, this.decodeSlashInHeadersAndBody));
+      resolved.body(
+          this.bodyTemplate.expand(
+              variables, this.decodeSlashInHeadersAndBody, this.decodeBracesInJsonBody));
     }
 
     /* mark the new template resolved */
@@ -423,6 +428,24 @@ public final class RequestTemplate implements Serializable {
 
   public boolean decodeSlashInHeadersAndBody() {
     return decodeSlashInHeadersAndBody;
+  }
+
+  /**
+   * Whether a <code>%7B</code> or <code>%7D</code> in a scalar value expanded into a JSON body
+   * template is decoded to a brace. On by default; {@code false} sends it as written. The template
+   * text and collection members are decoded either way.
+   *
+   * @param decodeBracesInJsonBody {@code false} to send those values as written.
+   * @return a RequestTemplate for chaining.
+   * @since 13.21
+   */
+  public RequestTemplate decodeBracesInJsonBody(boolean decodeBracesInJsonBody) {
+    this.decodeBracesInJsonBody = decodeBracesInJsonBody;
+    return this;
+  }
+
+  public boolean decodeBracesInJsonBody() {
+    return decodeBracesInJsonBody;
   }
 
   private void copyQueries(RequestTemplate source) {
