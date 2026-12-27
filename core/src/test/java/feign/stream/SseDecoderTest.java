@@ -271,6 +271,18 @@ class SseDecoderTest {
         .containsExactly(new SseEvent("a\nb", "add", "7", Duration.ofMillis(1500), "hi\nthere"));
   }
 
+  @Test
+  void createdEventEqualsDecodedEvent() throws IOException {
+    SseEvent created = SseEvent.create("a", "add", "7", Duration.ofMillis(1500), "hi");
+
+    assertThat(created.data()).isEqualTo("a");
+    assertThat(created.event()).isEqualTo("add");
+    assertThat(created.id()).isEqualTo("7");
+    assertThat(created.retry()).isEqualTo(Duration.ofMillis(1500));
+    assertThat(created.comment()).isEqualTo("hi");
+    assertThat(parse(": hi\nevent: add\nid: 7\nretry: 1500\ndata: a\n\n")).containsExactly(created);
+  }
+
   @ParameterizedTest
   @ValueSource(strings = {"\n", "\r\n", "\r"})
   void acceptsEveryLineEnding(String eol) throws IOException {

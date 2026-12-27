@@ -928,6 +928,8 @@ one client, use `StreamDecoder.create(SseDecoder.create(), SseDecoder.create())`
 * There is no automatic reconnect, and `Last-Event-ID` is not sent. `id()` and `retry()` are there if
   you want to do it yourself.
 * Events without `data`, such as comments sent as heartbeats, are returned too, with a null `data()`.
+* `SseEvent.create(data, event, id, retry, comment)` builds an event, for example to stub a client in
+  your own tests.
 
 #### Multiple decoders
 

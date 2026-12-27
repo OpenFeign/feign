@@ -41,6 +41,12 @@ public final class SseEvent {
     this.comment = comment;
   }
 
+  /** Creates an event, for example to stub a client in tests. Any argument may be null. */
+  public static SseEvent create(
+      String data, String event, String id, Duration retry, String comment) {
+    return new SseEvent(data, event, id, retry, comment);
+  }
+
   /**
    * The {@code data} lines joined with a newline, or null when the event carried none, for example
    * a comment sent as a heartbeat.
