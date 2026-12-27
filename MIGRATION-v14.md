@@ -801,6 +801,26 @@ Feign.builder()
 
 `RequestTemplate.literalQueriesAfterResolve(boolean)` sets the same thing on a single template.
 
+## Header Names
+
+### Breaking Changes
+
+#### 1. Header names must be RFC 9110 tokens
+
+Feign 13 rejects only header names that contain a colon or a control character, or start with a space. Feign 14 rejects
+every name that is not an RFC 9110 token: letters, digits and ``!#$%&'*+-.^_`|~``. `@Headers`, `@HeaderMap` keys and
+`RequestTemplate.header(...)` throw `IllegalArgumentException("invalid header name: ...")` for anything else.
+
+| header name | Feign 13 | Feign 14 |
+|-------------|----------|----------|
+| `X-Custom_1.2` | sent | sent |
+| `X Test`, `X-{name}`, `X/Y`, `X[0]`, `X@Y`, `X(Y)`, `X-Über` | sent as written | throws |
+| `Injected: evil`, a name with CR, LF or tab | throws | throws |
+
+Whitespace around the name of an `@Headers` entry is trimmed, so `@Headers("Accept : application/json")` sends `Accept`.
+A header name is never expanded as a template: `@Headers("X-{name}: {value}")` sent a header literally named `X-{name}`
+in Feign 13 and fails in Feign 14.
+
 ## Http2Client (`feign-java11`)
 
 ### Breaking Changes

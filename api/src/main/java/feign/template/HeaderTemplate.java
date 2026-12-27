@@ -126,6 +126,7 @@ public final class HeaderTemplate {
    * @param literal indicator. Will treat all values as literals instead of possible expressions.
    */
   private HeaderTemplate(String name, Iterable<String> values, Charset charset, boolean literal) {
+    validateName(name);
     this.name = name;
 
     for (String value : values) {
@@ -216,5 +217,27 @@ public final class HeaderTemplate {
    */
   private static String stripCrlf(String value) {
     return value.replace("\r", "").replace("\n", "");
+  }
+
+  /**
+   * Rejects a header name that is not an RFC 9110 token. Names are written to the header line
+   * verbatim, so a name containing a colon, whitespace or a control character (for example a
+   * runtime {@code @HeaderMap} key {@code "Injected: evil"}) would be parsed by the receiving
+   * server as a different header than the one the caller named.
+   *
+   * @param name to validate.
+   */
+  private static void validateName(String name) {
+    for (int i = 0; i < name.length(); i++) {
+      char c = name.charAt(i);
+      boolean token =
+          (c >= 'a' && c <= 'z')
+              || (c >= 'A' && c <= 'Z')
+              || (c >= '0' && c <= '9')
+              || "!#$%&'*+-.^_`|~".indexOf(c) >= 0;
+      if (!token) {
+        throw new IllegalArgumentException("invalid header name: " + name);
+      }
+    }
   }
 }

@@ -173,6 +173,44 @@ class HeaderTemplateTest {
   }
 
   @Test
+  void it_should_reject_names_that_are_not_tokens() {
+    for (String name :
+        Arrays.asList(
+            "Injected: evil",
+            ":authority",
+            "X-Test\r\nInjected: evil",
+            "X\tTest",
+            "X-Test\u0000",
+            "X-Test\u007f",
+            " X-Test",
+            "X Test",
+            "X-Test ",
+            "X-{name}",
+            "X/Y",
+            "X[0]",
+            "X@Y",
+            "X(Y)",
+            "X-\u00dcber")) {
+      assertThatExceptionOfType(IllegalArgumentException.class)
+          .isThrownBy(() -> HeaderTemplate.create(name, Collections.singletonList("v")))
+          .withMessage("invalid header name: " + name);
+      assertThatExceptionOfType(IllegalArgumentException.class)
+          .isThrownBy(() -> HeaderTemplate.literal(name, Collections.singletonList("v")))
+          .withMessage("invalid header name: " + name);
+    }
+  }
+
+  @Test
+  void it_should_accept_names_that_are_tokens() {
+    for (String name : Arrays.asList("X-Custom_1.2", "!#$%&'*+-.^_`|~", "Content-Type")) {
+      assertThat(HeaderTemplate.create(name, Collections.singletonList("v")).getName())
+          .isEqualTo(name);
+      assertThat(HeaderTemplate.literal(name, Collections.singletonList("v")).getName())
+          .isEqualTo(name);
+    }
+  }
+
+  @Test
   void it_should_support_json_literal_values() {
     HeaderTemplate headerTemplate =
         HeaderTemplate.create("CustomHeader", Collections.singletonList("{jsonParam}"));
