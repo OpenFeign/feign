@@ -29,6 +29,7 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PushbackInputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Arrays;
@@ -159,11 +160,28 @@ public class DefaultClient implements Client {
     if (stream != null && length == null && !this.isLiveStream(headers.get(CONTENT_TYPE))) {
       stream = new DrainOnCloseInputStream(stream);
     }
-    if (stream != null && this.isGzip(headers.get(CONTENT_ENCODING))) {
+    boolean gzip = stream != null && this.isGzip(headers.get(CONTENT_ENCODING));
+    boolean deflate = stream != null && !gzip && this.isDeflate(headers.get(CONTENT_ENCODING));
+    // HEAD and 204 responses may declare an encoding but have no body, which neither decoder
+    // accepts. A live deflate stream is not peeked: InflaterInputStream reads nothing until asked,
+    // so the response does not have to wait for the first event.
+    if (gzip || (deflate && !this.isLiveStream(headers.get(CONTENT_TYPE)))) {
+      PushbackInputStream peekable = new PushbackInputStream(stream);
+      int first = peekable.read();
+      if (first < 0) {
+        gzip = false;
+        deflate = false;
+        length = null;
+      } else {
+        peekable.unread(first);
+      }
+      stream = peekable;
+    }
+    if (gzip) {
       stream = new GZIPInputStream(stream);
       // the body is now decompressed, the Content-Length described the compressed bytes
       length = null;
-    } else if (stream != null && this.isDeflate(headers.get(CONTENT_ENCODING))) {
+    } else if (deflate) {
       stream = new InflaterInputStream(stream);
       length = null;
     }
