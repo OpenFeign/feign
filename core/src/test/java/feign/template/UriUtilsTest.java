@@ -41,6 +41,19 @@ class UriUtilsTest {
     assertThat(UriUtils.isAbsolute(uri)).isFalse();
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"%20", "foo%20bar", "foo%2520bar", "%2f%3A"})
+  void isEncodedAcceptsValidPctEncoding(String value) {
+    assertThat(UriUtils.isEncoded(value, UTF_8)).isTrue();
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {"", "foo", "100%", "%20%", "100%20%", "%20%ZZ", "%20%2", "%20%2G", "%%20"})
+  void isEncodedRejectsMissingOrMalformedPctEncoding(String value) {
+    assertThat(UriUtils.isEncoded(value, UTF_8)).isFalse();
+  }
+
   /** pct-encode a String, ensuring that all reserved characters are encoded. */
   @Test
   void pctEncode() {
