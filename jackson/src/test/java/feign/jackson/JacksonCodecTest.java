@@ -33,8 +33,10 @@ import feign.Request.HttpMethod;
 import feign.RequestTemplate;
 import feign.Response;
 import feign.Util;
+import java.io.ByteArrayInputStream;
 import java.io.Closeable;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -46,6 +48,7 @@ import java.util.LinkedHashMap;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 @SuppressWarnings("deprecation")
@@ -155,6 +158,30 @@ class JacksonCodecTest {
             .body(new byte[0])
             .build();
     assertThat(new JacksonDecoder().decode(response, String.class)).isNull();
+  }
+
+  @Test
+  void emptyBodyClosesReader() throws Exception {
+    AtomicBoolean closed = new AtomicBoolean();
+    InputStream body =
+        new ByteArrayInputStream(new byte[0]) {
+          @Override
+          public void close() {
+            closed.set(true);
+          }
+        };
+    Response response =
+        Response.builder()
+            .status(200)
+            .reason("OK")
+            .request(
+                Request.create(HttpMethod.GET, "/api", Collections.emptyMap(), null, Util.UTF_8))
+            .headers(Collections.emptyMap())
+            .body(body, null)
+            .build();
+
+    assertThat(new JacksonDecoder().decode(response, String.class)).isNull();
+    assertThat(closed.get()).isTrue();
   }
 
   @Test

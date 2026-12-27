@@ -62,6 +62,7 @@ public class Jackson3Decoder implements Decoder, PredicatedDecoder, JsonDecoder 
       // Read the first byte to see if we have any data
       reader.mark(1);
       if (reader.read() == -1) {
+        Util.ensureClosed(reader);
         return null; // Eagerly returning null avoids "No content to map due to end-of-input"
       }
       reader.reset();
