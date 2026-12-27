@@ -800,3 +800,24 @@ Feign.builder()
 ```
 
 `RequestTemplate.literalQueriesAfterResolve(boolean)` sets the same thing on a single template.
+
+## Http2Client (`feign-java11`)
+
+### Breaking Changes
+
+#### 1. Redirects from https to http are no longer followed by default
+
+In Feign 13, `Http2Client` followed redirects with `HttpClient.Redirect.ALWAYS`, which includes a redirect from an
+`https` URL to an `http` URL. Feign 14 uses `HttpClient.Redirect.NORMAL`: redirects are followed as before, except from
+`https` to `http`. For such a redirect the 3xx response is returned to the caller.
+
+This applies to `new Http2Client()`, to `new Http2Client(Request.Options)` and to the copy `Http2Client` creates when
+`Request.Options` enables redirects on a supplied `HttpClient` that has them turned off. A supplied `HttpClient` that
+is configured with `Redirect.NORMAL` is now used as it is, instead of being replaced by a copy that uses
+`Redirect.ALWAYS`. To keep the Feign 13 behaviour, supply a client that asks for it:
+
+```java
+Feign.builder()
+    .client(new Http2Client(HttpClient.newBuilder().followRedirects(HttpClient.Redirect.ALWAYS).build()))
+    .target(Api.class, url);
+```
