@@ -55,6 +55,36 @@ class JacksonIteratorTest {
   }
 
   @Test
+  void decodesArraysAsElements() throws IOException {
+    Response response =
+        Response.builder()
+            .status(200)
+            .reason("OK")
+            .request(
+                Request.create(HttpMethod.GET, "/api", Collections.emptyMap(), null, Util.UTF_8))
+            .headers(Collections.emptyMap())
+            .body("[[1,2],[],[3]]", UTF_8)
+            .build();
+    JacksonIterator<int[]> iterator =
+        new JacksonIterator<>(
+            int[].class, new ObjectMapper(), response, response.body().asReader(UTF_8));
+
+    assertThat(iterator).toIterable().containsExactly(new int[] {1, 2}, new int[0], new int[] {3});
+  }
+
+  @Test
+  void keepsNullElements() throws IOException {
+    assertThat(iterator(Integer.class, "[null,1,null,3,null]"))
+        .toIterable()
+        .containsExactly(null, 1, null, 3, null);
+  }
+
+  @Test
+  void nullBodyDecodesToEmptyIterator() throws IOException {
+    assertThat(iterator(Integer.class, "null")).toIterable().isEmpty();
+  }
+
+  @Test
   void shouldNotSkipElementsOnHasNext() throws IOException {
     JacksonIterator<Integer> iterator = iterator(Integer.class, "[0]");
     assertThat(iterator.hasNext()).isTrue();
