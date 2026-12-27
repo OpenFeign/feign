@@ -75,15 +75,42 @@ public final class BodyTemplate extends Template {
    */
   @Override
   public String expand(Map<String, ?> variables, boolean decodeSlash) {
-    return super.expand(variables, decodeSlash);
+    return this.expand(variables, decodeSlash, true);
+  }
+
+  /**
+   * Expand the template.
+   *
+   * @param variables containing the values for expansion.
+   * @param decodeSlash if a <code>%2F</code> in a scalar value is decoded to a slash, {@code false}
+   *     leaves it as written.
+   * @param decodeBraces if a <code>%7B</code> or <code>%7D</code> in a scalar value of a JSON
+   *     template is decoded to a brace, {@code false} leaves it as written. The template text and
+   *     collection members are decoded either way.
+   * @return the expanded body.
+   * @since 13.21
+   */
+  public String expand(Map<String, ?> variables, boolean decodeSlash, boolean decodeBraces) {
+    String expanded = super.expand(variables, decodeSlash);
+    return this.json && decodeBraces ? restoreBraces(expanded) : expanded;
   }
 
   @Override
-  String resolveLiteral(String value) {
-    return json
-        ? value
-            .replace(JSON_TOKEN_START_ENCODED, JSON_TOKEN_START)
-            .replace(JSON_TOKEN_END_ENCODED, JSON_TOKEN_END)
-        : value;
+  String finishChunk(TemplateChunk chunk, String expanded, Map<String, ?> variables) {
+    return this.json && !isScalarValue(chunk, variables) ? restoreBraces(expanded) : expanded;
+  }
+
+  private static boolean isScalarValue(TemplateChunk chunk, Map<String, ?> variables) {
+    if (!(chunk instanceof Expression)) {
+      return false;
+    }
+    Expression expression = (Expression) chunk;
+    return !expression.isUndefined(variables) && !expression.expandsCollection(variables);
+  }
+
+  private static String restoreBraces(String value) {
+    return value
+        .replace(JSON_TOKEN_START_ENCODED, JSON_TOKEN_START)
+        .replace(JSON_TOKEN_END_ENCODED, JSON_TOKEN_END);
   }
 }

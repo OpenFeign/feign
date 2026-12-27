@@ -115,7 +115,7 @@ public class Template {
                 : this.resolveExpression((Expression) chunk, variables, false);
       } else {
         /* chunk is a literal value */
-        expanded = resolveLiteral(chunk.getValue());
+        expanded = chunk.getValue();
       }
       if (expanded == null) {
         continue;
@@ -125,7 +125,7 @@ public class Template {
       if (resolved == null) {
         resolved = new StringBuilder();
       }
-      resolved.append(expanded);
+      resolved.append(this.finishChunk(chunk, expanded, variables));
     }
 
     if (resolved == null) {
@@ -136,8 +136,8 @@ public class Template {
     return resolved.toString();
   }
 
-  String resolveLiteral(String value) {
-    return value;
+  String finishChunk(TemplateChunk chunk, String expanded, Map<String, ?> variables) {
+    return expanded;
   }
 
   protected String resolveExpression(Expression expression, Map<String, ?> variables) {

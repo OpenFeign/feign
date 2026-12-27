@@ -76,6 +76,7 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
   protected EmptyQueryValueStrategy emptyQueryValueStrategy = StandardEmptyQueryValueStrategy.BARE;
   protected boolean literalQueriesAfterResolve;
   protected boolean decodeSlashInHeadersAndBody = true;
+  protected boolean decodeBracesInJsonBody = true;
   protected boolean decodeErrorResponses;
 
   /**
@@ -315,6 +316,19 @@ public abstract class BaseBuilder<B extends BaseBuilder<B, T>, T> implements Clo
    */
   public B decodeSlashInHeadersAndBody(boolean decodeSlashInHeadersAndBody) {
     this.decodeSlashInHeadersAndBody = decodeSlashInHeadersAndBody;
+    return thisB();
+  }
+
+  /**
+   * Whether a <code>%7B</code> or <code>%7D</code> in a {@link Param} value used in a JSON {@link
+   * Body} template is decoded to a brace. On by default, so {@code %7Bid%7D} goes out as <code>{id}
+   * </code>; set it to {@code false} to send such values as written. The template's own <code>%7B
+   * </code> and <code>%7D</code> and the members of a collection value are decoded either way.
+   *
+   * @since 13.21
+   */
+  public B decodeBracesInJsonBody(boolean decodeBracesInJsonBody) {
+    this.decodeBracesInJsonBody = decodeBracesInJsonBody;
     return thisB();
   }
 
