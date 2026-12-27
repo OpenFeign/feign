@@ -18,6 +18,7 @@ package feign;
 import static feign.Util.ACCEPT_ENCODING;
 import static feign.Util.CONTENT_ENCODING;
 import static feign.Util.CONTENT_LENGTH;
+import static feign.Util.CONTENT_TYPE;
 import static feign.Util.ENCODING_DEFLATE;
 import static feign.Util.ENCODING_GZIP;
 import static java.lang.String.CASE_INSENSITIVE_ORDER;
@@ -56,6 +57,7 @@ import javax.net.ssl.SSLSocketFactory;
  */
 public class DefaultClient implements Client {
 
+  private static final String EVENT_STREAM = "text/event-stream";
   private static final int MAX_DRAIN_BYTES = 64 * 1024;
   private static final int DRAIN_BUFFER_SIZE = 512;
 
@@ -138,7 +140,10 @@ public class DefaultClient implements Client {
     } else {
       stream = connection.getInputStream();
     }
-    if (stream != null && length == null) {
+    // An event stream may stay open and silent for a long time, so draining it would block close()
+    // until more data or the read timeout. The only cost: when closed before its end, the
+    // connection may not be reused, as was already the case before draining was added.
+    if (stream != null && length == null && !this.isEventStream(headers.get(CONTENT_TYPE))) {
       stream = new DrainOnCloseInputStream(stream);
     }
     if (stream != null && this.isGzip(headers.get(CONTENT_ENCODING))) {
@@ -283,6 +288,18 @@ public class DefaultClient implements Client {
         drained += read;
       }
     }
+  }
+
+  private boolean isEventStream(Collection<String> contentTypeValues) {
+    if (contentTypeValues == null) {
+      return false;
+    }
+    for (String contentType : contentTypeValues) {
+      if (EVENT_STREAM.equalsIgnoreCase(contentType.split(";", 2)[0].trim())) {
+        return true;
+      }
+    }
+    return false;
   }
 
   private boolean isGzip(Collection<String> contentEncodingValues) {
