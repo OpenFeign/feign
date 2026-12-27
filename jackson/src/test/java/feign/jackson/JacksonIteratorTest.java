@@ -29,6 +29,7 @@ import feign.Response;
 import feign.Util;
 import feign.codec.DecodeException;
 import feign.jackson.JacksonIteratorDecoder.JacksonIterator;
+import java.io.BufferedInputStream;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -45,6 +46,8 @@ import java.util.Map;
 import java.util.NoSuchElementException;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @SuppressWarnings("deprecation")
 class JacksonIteratorTest {
@@ -169,6 +172,30 @@ class JacksonIteratorTest {
 
     assertThat(iterator(Boolean.class, response)).toIterable().hasSize(2);
     assertThat(closed.get()).isTrue();
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"[]", "[1,2]", "[null]"})
+  void staysExhaustedAfterResponseIsClosed(String json) throws IOException {
+    byte[] jsonBytes = json.getBytes(UTF_8);
+    InputStream inputStream = new BufferedInputStream(new ByteArrayInputStream(jsonBytes));
+    Response response =
+        Response.builder()
+            .status(200)
+            .reason("OK")
+            .request(
+                Request.create(HttpMethod.GET, "/api", Collections.emptyMap(), null, Util.UTF_8))
+            .headers(Collections.emptyMap())
+            .body(inputStream, jsonBytes.length)
+            .build();
+    JacksonIterator<Integer> iterator = iterator(Integer.class, response);
+
+    iterator.forEachRemaining(_ -> {});
+
+    assertThatThrownBy(inputStream::read).isInstanceOf(IOException.class);
+    assertThat(iterator.hasNext()).isFalse();
+    assertThat(iterator.hasNext()).isFalse();
+    assertThatThrownBy(iterator::next).isInstanceOf(NoSuchElementException.class);
   }
 
   @Test
