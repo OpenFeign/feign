@@ -34,12 +34,15 @@ import feign.assertj.MockWebServerAssertions;
 import java.io.ByteArrayOutputStream;
 import java.io.DataInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.*;
 import java.nio.charset.StandardCharsets;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.zip.DeflaterOutputStream;
+import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -106,6 +109,93 @@ public class DefaultClientTest extends AbstractClientTest {
       gzip.write(data.getBytes(StandardCharsets.UTF_8));
     }
     return bos.toByteArray();
+  }
+
+  @Test
+  void upperCaseGzipResponseIsDecoded() throws Exception {
+    assertResponseIsDecoded("GZIP", gzip("Compressed Data"));
+  }
+
+  @Test
+  void mixedCaseDeflateResponseIsDecoded() throws Exception {
+    assertResponseIsDecoded("Deflate", deflate("Compressed Data"));
+  }
+
+  private void assertResponseIsDecoded(String contentEncoding, byte[] compressed)
+      throws IOException {
+    server.enqueue(
+        new MockResponse()
+            .addHeader("Content-Encoding", contentEncoding)
+            .setBody(new Buffer().write(compressed)));
+
+    Map<String, Collection<String>> headers = new LinkedHashMap<>();
+    headers.put("Accept-Encoding", Collections.singletonList("gzip, deflate"));
+    Request request =
+        Request.create(
+            HttpMethod.GET,
+            "http://localhost:" + server.getPort(),
+            headers,
+            null,
+            StandardCharsets.UTF_8,
+            null);
+
+    Response response = new DefaultClient(null, null, false).execute(request, new Options());
+
+    assertThat(response.body().length()).isNull();
+    assertThat(Util.toString(response.body().asReader(StandardCharsets.UTF_8)))
+        .isEqualTo("Compressed Data");
+  }
+
+  private static byte[] deflate(String data) throws IOException {
+    ByteArrayOutputStream bos = new ByteArrayOutputStream();
+    try (DeflaterOutputStream deflate = new DeflaterOutputStream(bos)) {
+      deflate.write(data.getBytes(StandardCharsets.UTF_8));
+    }
+    return bos.toByteArray();
+  }
+
+  @Test
+  void mixedCaseGzipRequestIsCompressed() throws Exception {
+    String json = "{\"name\":\"feign\"}";
+
+    RecordedRequest recordedRequest = postWithContentEncoding("GZip", json);
+
+    assertThat(recordedRequest.getHeader("Content-Encoding")).isEqualTo("GZip");
+    try (InputStream body = new GZIPInputStream(recordedRequest.getBody().inputStream())) {
+      assertThat(new String(body.readAllBytes(), StandardCharsets.UTF_8)).isEqualTo(json);
+    }
+  }
+
+  @Test
+  void identityRequestIsNotCompressed() throws Exception {
+    String json = "{\"name\":\"feign\"}";
+
+    RecordedRequest recordedRequest = postWithContentEncoding("identity", json);
+
+    assertThat(recordedRequest.getHeader("Content-Encoding")).isEqualTo("identity");
+    assertThat(recordedRequest.getBody().readUtf8()).isEqualTo(json);
+  }
+
+  private RecordedRequest postWithContentEncoding(String contentEncoding, String json)
+      throws Exception {
+    server.enqueue(new MockResponse());
+    byte[] body = json.getBytes(StandardCharsets.UTF_8);
+    Map<String, Collection<String>> headers = new LinkedHashMap<>();
+    headers.put("Content-Encoding", Collections.singletonList(contentEncoding));
+    headers.put("Content-Length", Collections.singletonList(String.valueOf(body.length)));
+    headers.put("Content-Type", Collections.singletonList("application/json"));
+    Request request =
+        Request.create(
+            HttpMethod.POST,
+            "http://localhost:" + server.getPort() + "/",
+            headers,
+            body,
+            StandardCharsets.UTF_8,
+            null);
+
+    new DefaultClient(null, null).execute(request, new Options());
+
+    return server.takeRequest();
   }
 
   @Test

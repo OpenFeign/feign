@@ -21,6 +21,7 @@ import static org.mockito.Mockito.RETURNS_MOCKS;
 
 import feign.Logger.NoOpLogger;
 import feign.codec.Decoder;
+import feign.interceptor.MethodInterceptor;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -93,6 +94,26 @@ class BaseBuilderTest {
     assertThat(Mockito.mockingDetails(BuilderWithFinalAndStaticFields.STATIC_LOGGER).isMock())
         .as("Static fields must not be enriched")
         .isFalse();
+  }
+
+  @Test
+  void enrichedBuilderAcceptsAdditionalInterceptorsWithoutChangingOriginal() {
+    RequestInterceptor first = _ -> {};
+    Feign.Builder original =
+        Feign.builder().requestInterceptor(first).addCapability(new Capability() {});
+    Feign.Builder enriched = original.enrich();
+
+    RequestInterceptor request = _ -> {};
+    ResponseInterceptor response = (context, chain) -> chain.next(context);
+    MethodInterceptor method = (invocation, chain) -> chain.next(invocation);
+    enriched.requestInterceptor(request).responseInterceptor(response).methodInterceptor(method);
+
+    assertThat(enriched.requestInterceptors).containsExactly(first, request);
+    assertThat(enriched.responseInterceptors).containsExactly(response);
+    assertThat(enriched.methodInterceptors).containsExactly(method);
+    assertThat(original.requestInterceptors).containsExactly(first);
+    assertThat(original.responseInterceptors).isEmpty();
+    assertThat(original.methodInterceptors).isEmpty();
   }
 
   @Test

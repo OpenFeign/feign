@@ -93,7 +93,8 @@ public final class ApacheHttpClient implements Client {
     } catch (URISyntaxException e) {
       throw new IOException("URL '" + request.url() + "' couldn't be parsed into a URI", e);
     }
-    HttpResponse httpResponse = client.execute(httpUriRequest);
+    HttpResponse httpResponse =
+        client.execute(httpUriRequest, new OriginBoundCredentialsContext(httpUriRequest));
     return toFeignResponse(httpResponse, request);
   }
 

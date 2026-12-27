@@ -277,13 +277,18 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
 
   private Options findOptions(Object[] argv) {
     if (argv == null || argv.length == 0) {
-      return this.methodHandlerConfiguration.getOptions();
+      return this.methodHandlerConfiguration
+          .getOptions()
+          .getMethodOptions(methodHandlerConfiguration.getMetadata().method().getName());
     }
     return Stream.of(argv)
         .filter(Options.class::isInstance)
         .map(Options.class::cast)
         .findFirst()
-        .orElse(this.methodHandlerConfiguration.getOptions());
+        .orElse(
+            this.methodHandlerConfiguration
+                .getOptions()
+                .getMethodOptions(methodHandlerConfiguration.getMetadata().method().getName()));
   }
 
   static class Factory<C> implements MethodHandler.Factory<C> {

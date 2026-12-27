@@ -15,12 +15,19 @@
  */
 package feign.form.feign.spring;
 
+import static feign.form.ContentType.MULTIPART;
 import static java.nio.charset.StandardCharsets.UTF_8;
 import static java.util.Arrays.asList;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.boot.test.context.SpringBootTest.WebEnvironment.DEFINED_PORT;
 
+import feign.RequestTemplate;
 import feign.Response;
+import feign.form.MultipartFormContentProcessor;
+import feign.form.multipart.Output;
+import feign.form.spring.SpringFormEncoder;
+import feign.form.spring.SpringSingleMultipartFileWriter;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -113,5 +120,49 @@ class SpringFormEncoderTest {
                 new MockMultipartFile("popa2", "popa2", null, " world".getBytes(UTF_8)));
 
     assertThat(client.upload6Collection(list)).isEqualTo("Hello world");
+  }
+
+  @Test
+  void upload7ArrayWithSameNameTest() throws Exception {
+    assertThat(client.upload7Array(filesWithSameName().toArray(new MultipartFile[0])))
+        .isEqualTo("a.txt=first;b.txt=second;c.txt=third;other");
+  }
+
+  @Test
+  void upload7CollectionWithSameNameTest() throws Exception {
+    assertThat(client.upload7Collection(filesWithSameName()))
+        .isEqualTo("a.txt=first;b.txt=second;c.txt=third;other");
+  }
+
+  @Test
+  void customWriterStillReceivesFilesWithUniqueName() {
+    var encoder = new SpringFormEncoder();
+    var processor = (MultipartFormContentProcessor) encoder.getContentProcessor(MULTIPART);
+    var written = new ArrayList<String>();
+    processor.addFirstWriter(
+        new SpringSingleMultipartFileWriter() {
+          @Override
+          protected void write(Output output, String key, Object value) {
+            written.add(key);
+          }
+        });
+    var template = new RequestTemplate().header("Content-Type", "multipart/form-data");
+
+    encoder.encode(
+        new MultipartFile[] {
+          new MockMultipartFile("one", new byte[0]), new MockMultipartFile("two", new byte[0])
+        },
+        MultipartFile[].class,
+        template);
+
+    assertThat(written).containsExactlyInAnyOrder("one", "two");
+  }
+
+  private static List<MultipartFile> filesWithSameName() {
+    return List.of(
+        new MockMultipartFile("files", "a.txt", null, "first".getBytes(UTF_8)),
+        new MockMultipartFile("other", "d.txt", null, "other".getBytes(UTF_8)),
+        new MockMultipartFile("files", "b.txt", null, "second".getBytes(UTF_8)),
+        new MockMultipartFile("files", "c.txt", null, "third".getBytes(UTF_8)));
   }
 }
