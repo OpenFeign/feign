@@ -19,17 +19,21 @@ import feign.Experimental;
 import feign.FeignException;
 import feign.RequestTemplate;
 import feign.Response;
+import feign.TypedResponse;
 import feign.Types;
 import feign.Util;
 import feign.interceptor.Invocation;
 import feign.interceptor.MethodInterceptor;
 import java.io.InputStream;
 import java.io.Reader;
+import java.lang.reflect.ParameterizedType;
+import java.lang.reflect.Type;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Iterator;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.BaseStream;
@@ -44,7 +48,8 @@ import java.util.stream.BaseStream;
  * responses with {@code Cache-Control: private} when {@link #sharedCache(boolean)} is enabled.
  *
  * <p>Methods that return {@link Response}, {@link InputStream}, {@link Reader}, an {@link Iterator}
- * or a stream bypass the cache, because such a value can only be read once.
+ * or a stream, directly or inside a {@link TypedResponse} or {@link Optional}, bypass the cache,
+ * because such a value can only be read once.
  *
  * <p>Default scope is HTTP {@code GET}, {@code HEAD}, and {@code QUERY}; override via {@link
  * #cacheable(Function)}.
@@ -101,7 +106,8 @@ public final class HttpCacheInterceptor implements MethodInterceptor {
   @Override
   public Object intercept(Invocation invocation, Chain chain) throws Throwable {
     RequestTemplate template = invocation.requestTemplate();
-    if (isReadOnce(invocation) || !Boolean.TRUE.equals(cacheable.apply(template))) {
+    if (isReadOnce(invocation.methodMetadata().returnType())
+        || !Boolean.TRUE.equals(cacheable.apply(template))) {
       return chain.next(invocation);
     }
     String key = keyFn.apply(invocation);
@@ -120,8 +126,12 @@ public final class HttpCacheInterceptor implements MethodInterceptor {
   }
 
   /** A value that can only be read once cannot be handed out again from the store. */
-  private static boolean isReadOnce(Invocation invocation) {
-    Class<?> type = Types.getRawType(invocation.methodMetadata().returnType());
+  private static boolean isReadOnce(Type returnType) {
+    Class<?> type = Types.getRawType(returnType);
+    if (type == TypedResponse.class || type == Optional.class) {
+      return returnType instanceof ParameterizedType
+          && isReadOnce(Types.resolveLastTypeParameter(returnType, type));
+    }
     return Response.class.isAssignableFrom(type)
         || InputStream.class.isAssignableFrom(type)
         || Reader.class.isAssignableFrom(type)

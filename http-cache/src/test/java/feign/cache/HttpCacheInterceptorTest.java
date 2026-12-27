@@ -24,12 +24,20 @@ import feign.FeignException;
 import feign.Param;
 import feign.RequestLine;
 import feign.Response;
+import feign.TypedResponse;
 import feign.Util;
+import feign.codec.Decoder;
+import feign.optionals.OptionalDecoder;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.stream.Stream;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
 import okhttp3.mockwebserver.RecordedRequest;
@@ -53,6 +61,15 @@ class HttpCacheInterceptorTest {
     @RequestLine("GET /things/{id}")
     Response fetchResponse(@Param("id") String id);
 
+    @RequestLine("GET /things/{id}")
+    TypedResponse<InputStream> fetchTypedInputStream(@Param("id") String id);
+
+    @RequestLine("GET /things/{id}")
+    Optional<Stream<String>> fetchOptionalStream(@Param("id") String id);
+
+    @RequestLine("GET /things/{id}")
+    TypedResponse<String> fetchTypedString(@Param("id") String id);
+
     @RequestLine("POST /things")
     String create(String body);
 
@@ -72,6 +89,17 @@ class HttpCacheInterceptorTest {
     return Feign.builder()
         .methodInterceptor(interceptor)
         .target(Api.class, "http://localhost:" + server.getPort());
+  }
+
+  private Api api(Decoder decoder) {
+    return Feign.builder()
+        .decoder(decoder)
+        .methodInterceptor(new HttpCacheInterceptor(store))
+        .target(Api.class, "http://localhost:" + server.getPort());
+  }
+
+  private static byte[] bodyOf(Response response) throws IOException {
+    return Util.toByteArray(response.body().asInputStream());
   }
 
   @Test
@@ -137,6 +165,50 @@ class HttpCacheInterceptorTest {
     assertThat(store.size()).isZero();
     server.takeRequest(); // first
     assertThat(server.takeRequest().getHeader("If-None-Match")).isNull();
+  }
+
+  @Test
+  void readOnceValueInsideTypedResponseBypassesCache() throws Exception {
+    server.enqueue(new MockResponse().setHeader("ETag", "\"v1\"").setBody("payload-1"));
+    server.enqueue(new MockResponse().setHeader("ETag", "\"v1\"").setBody("payload-1"));
+
+    Api api = api((response, type) -> new ByteArrayInputStream(bodyOf(response)));
+    api.fetchTypedInputStream("42").body().readAllBytes();
+
+    assertThat(api.fetchTypedInputStream("42").body()).hasContent("payload-1");
+    assertThat(store.size()).isZero();
+    server.takeRequest();
+    assertThat(server.takeRequest().getHeader("If-None-Match")).isNull();
+  }
+
+  @Test
+  void readOnceValueInsideOptionalBypassesCache() throws Exception {
+    server.enqueue(new MockResponse().setHeader("ETag", "\"v1\"").setBody("payload-1"));
+    server.enqueue(new MockResponse().setHeader("ETag", "\"v1\"").setBody("payload-1"));
+
+    Api api =
+        api(
+            new OptionalDecoder(
+                (response, type) -> Stream.of(new String(bodyOf(response), Util.UTF_8))));
+    api.fetchOptionalStream("42").get().toList();
+
+    assertThat(api.fetchOptionalStream("42").get()).containsExactly("payload-1");
+    assertThat(store.size()).isZero();
+    server.takeRequest();
+    assertThat(server.takeRequest().getHeader("If-None-Match")).isNull();
+  }
+
+  @Test
+  void typedResponseWithReusableBodyIsCached() throws Exception {
+    server.enqueue(new MockResponse().setHeader("ETag", "\"v1\"").setBody("payload-1"));
+    server.enqueue(new MockResponse().setResponseCode(304));
+
+    Api api = api();
+    api.fetchTypedString("42");
+
+    assertThat(api.fetchTypedString("42").body()).isEqualTo("payload-1");
+    server.takeRequest();
+    assertThat(server.takeRequest().getHeader("If-None-Match")).isEqualTo("\"v1\"");
   }
 
   @Test
