@@ -220,24 +220,21 @@ public final class HeaderTemplate {
   }
 
   /**
-   * Rejects a header name that is not an RFC 9110 token. Names are written to the request line
-   * verbatim followed by {@code ": "} and the value, so a name containing a colon, whitespace or
-   * CR/LF (for example a runtime {@code @HeaderMap} key such as {@code "Injected: evil"}) would be
-   * parsed by the receiving server as a different header than the one the caller named.
+   * Rejects a header name containing a colon or a control character, or starting with a space.
+   * Names are written to the header line verbatim, so such a name (for example a runtime
+   * {@code @HeaderMap} key {@code "Injected: evil"}) would be parsed by the receiving server as a
+   * different header than the one the caller named.
    *
    * @param name to validate.
    */
   private static void validateName(String name) {
-    for (int i = 0; i < name.length(); i++) {
+    boolean changesFraming = name.charAt(0) == ' ';
+    for (int i = 0; i < name.length() && !changesFraming; i++) {
       char c = name.charAt(i);
-      boolean token =
-          (c >= 'a' && c <= 'z')
-              || (c >= 'A' && c <= 'Z')
-              || (c >= '0' && c <= '9')
-              || "!#$%&'*+-.^_`|~".indexOf(c) >= 0;
-      if (!token) {
-        throw new IllegalArgumentException("invalid header name: " + name);
-      }
+      changesFraming = c == ':' || Character.isISOControl(c);
+    }
+    if (changesFraming) {
+      throw new IllegalArgumentException("invalid header name: " + name);
     }
   }
 }
