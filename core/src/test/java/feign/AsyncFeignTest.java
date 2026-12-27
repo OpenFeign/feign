@@ -1476,6 +1476,41 @@ public class AsyncFeignTest {
         });
   }
 
+  @Test
+  void methodScopedOptionsAreResolvedForAsyncMethods() throws Exception {
+    interface LocalApi {
+      @RequestLine("GET /")
+      CompletableFuture<String> get();
+    }
+    Request.Options options = new Request.Options(10, TimeUnit.SECONDS, 60, TimeUnit.SECONDS, true);
+    List<Request.Options> received = new ArrayList<>();
+    AsyncClient<Void> capturingClient =
+        (request, requestOptions, requestContext) -> {
+          received.add(requestOptions);
+          return CompletableFuture.completedFuture(
+              Response.builder()
+                  .status(200)
+                  .reason("OK")
+                  .request(request)
+                  .body("ok", UTF_8)
+                  .build());
+        };
+
+    LocalApi api =
+        AsyncFeign.<Void>builder()
+            .options(options)
+            .client(capturingClient)
+            .target(LocalApi.class, "http://localhost:0");
+
+    options.setMethodOptions(
+        "get", new Request.Options(1, TimeUnit.MILLISECONDS, 1, TimeUnit.MILLISECONDS, false));
+
+    assertThat(api.get().get(5, TimeUnit.SECONDS)).isEqualTo("ok");
+    assertThat(received).hasSize(1);
+    assertThat(received.get(0).readTimeoutMillis()).isEqualTo(1);
+    assertThat(received.get(0).isFollowRedirects()).isFalse();
+  }
+
   static final class ExtendedCF<T> extends CompletableFuture<T> {}
 
   abstract static class NonInterface {
