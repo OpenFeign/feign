@@ -209,6 +209,10 @@ final class VertxMethodHandler implements MethodHandler {
             failure -> {
               if (failure instanceof VertxException || failure instanceof TimeoutException) {
                 return Future.failedFuture(failure);
+              } else if (failure instanceof IOException) {
+                final long elapsedTime = Duration.between(start, Instant.now()).toMillis();
+                logIoException((IOException) failure, elapsedTime);
+                return Future.failedFuture(failure);
               } else if (failure.getCause() instanceof IOException) {
                 final long elapsedTime = Duration.between(start, Instant.now()).toMillis();
                 logIoException((IOException) failure.getCause(), elapsedTime);
