@@ -37,7 +37,12 @@ public class FeignMetricTagResolver implements MetricTagResolver {
 
   @Override
   public Tags tag(MethodMetadata methodMetadata, Target<?> target, Throwable e, Tag... tags) {
-    return tag(methodMetadata.targetType(), methodMetadata.method(), target.url(), e, tags);
+    return tag(
+        methodMetadata.targetType(),
+        methodMetadata.method(),
+        MetricTagResolver.targetUrl(target),
+        e,
+        tags);
   }
 
   @Override
@@ -50,7 +55,9 @@ public class FeignMetricTagResolver implements MetricTagResolver {
     List<Tag> tags = new ArrayList<>(defaultTags());
     tags.add(Tag.of("client", targetType.getName()));
     tags.add(Tag.of("method", method.getName()));
-    tags.add(Tag.of("host", extractHost(url)));
+    if (url != null) {
+      tags.add(Tag.of("host", extractHost(url)));
+    }
     if (e != null) {
       tags.add(Tag.of("exception_name", e.getClass().getSimpleName()));
       tags.add(

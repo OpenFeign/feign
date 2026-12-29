@@ -82,7 +82,7 @@ public class MeteredInvocationHandleFactory implements InvocationHandlerFactory 
       try (final Context classTimer =
           metricRegistry
               .timer(
-                  metricName.metricName(clientClass, method, target.url()),
+                  metricName.metricName(clientClass, method, FeignMetricName.targetUrl(target)),
                   metricSuppliers.timers())
               .time()) {
 
@@ -91,7 +91,7 @@ public class MeteredInvocationHandleFactory implements InvocationHandlerFactory 
         metricRegistry
             .meter(
                 metricName
-                    .metricName(clientClass, method, target.url())
+                    .metricName(clientClass, method, FeignMetricName.targetUrl(target))
                     .resolve("http_error")
                     .tagged("http_status", String.valueOf(e.status()))
                     .tagged("error_group", e.status() / 100 + "xx"),
@@ -103,7 +103,7 @@ public class MeteredInvocationHandleFactory implements InvocationHandlerFactory 
         metricRegistry
             .meter(
                 metricName
-                    .metricName(clientClass, method, target.url())
+                    .metricName(clientClass, method, FeignMetricName.targetUrl(target))
                     .resolve("exception")
                     .tagged("exception_name", e.getClass().getSimpleName())
                     .tagged(
