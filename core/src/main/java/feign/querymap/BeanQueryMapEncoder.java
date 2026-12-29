@@ -21,8 +21,10 @@ import feign.codec.EncodeException;
 import java.beans.IntrospectionException;
 import java.beans.Introspector;
 import java.beans.PropertyDescriptor;
+import java.lang.reflect.Field;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
 import java.util.*;
 
 /**
@@ -105,7 +107,7 @@ public class BeanQueryMapEncoder implements QueryMapEncoder {
       Map<PropertyDescriptor, Param.Expander> propertyToExpander =
           new HashMap<PropertyDescriptor, Param.Expander>();
 
-      for (PropertyDescriptor pd : Introspector.getBeanInfo(type).getPropertyDescriptors()) {
+      for (PropertyDescriptor pd : propertyDescriptors(type)) {
         boolean isGetterMethod = pd.getReadMethod() != null && !"class".equals(pd.getName());
         if (isGetterMethod) {
           properties.add(pd);
@@ -117,6 +119,49 @@ public class BeanQueryMapEncoder implements QueryMapEncoder {
       }
 
       return new ObjectParamMetadata(properties, propertyToExpander);
+    }
+
+    /**
+     * Record accessors are named after their component ({@code name()}, not {@code getName()}),
+     * which {@link Introspector} does not recognize, so a record would encode to an empty query
+     * map. Its accessors are read directly; bean classes keep the properties found by {@link
+     * Introspector} as before.
+     */
+    private static List<PropertyDescriptor> propertyDescriptors(Class<?> type)
+        throws IntrospectionException {
+      if (!isRecord(type)) {
+        return Arrays.asList(Introspector.getBeanInfo(type).getPropertyDescriptors());
+      }
+      Map<String, Method> accessors = new HashMap<>();
+      for (Method method : type.getDeclaredMethods()) {
+        if (method.isSynthetic()
+            || Modifier.isStatic(method.getModifiers())
+            || method.getParameterCount() != 0
+            || method.getReturnType() == void.class
+            || method.getName().equals("toString")
+            || method.getName().equals("hashCode")) {
+          continue;
+        }
+        accessors.put(method.getName(), method);
+      }
+      List<PropertyDescriptor> properties = new ArrayList<PropertyDescriptor>();
+      // the private final fields of a record mirror its components, in order
+      for (Field field : type.getDeclaredFields()) {
+        if (field.isSynthetic() || Modifier.isStatic(field.getModifiers())) {
+          continue;
+        }
+        Method accessor = accessors.get(field.getName());
+        if (accessor != null) {
+          properties.add(new PropertyDescriptor(field.getName(), accessor, null));
+        }
+      }
+      return properties;
+    }
+
+    /** A record class is final and extends {@code java.lang.Record}, unlike any other class. */
+    private static boolean isRecord(Class<?> type) {
+      Class<?> superclass = type.getSuperclass();
+      return superclass != null && "java.lang.Record".equals(superclass.getName());
     }
 
     private static Param.Expander newExpander(Class<? extends Param.Expander> expanderClass) {
