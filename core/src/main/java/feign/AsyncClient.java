@@ -26,7 +26,8 @@ public interface AsyncClient<C> {
 
   /**
    * Executes the request asynchronously. Calling {@link CompletableFuture#cancel(boolean)} on the
-   * result may cause the execution to be cancelled / aborted, but this is not guaranteed.
+   * result may cause the execution to be cancelled / aborted, but this is not guaranteed. A client
+   * must close a response that arrives after its result was cancelled, as nobody else can.
    *
    * @param request safe to replay
    * @param options options to apply to this request

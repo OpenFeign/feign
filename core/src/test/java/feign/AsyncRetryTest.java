@@ -92,6 +92,17 @@ class AsyncRetryTest {
   }
 
   @Test
+  void cancelReachesTheClientCallInFlight() {
+    Api api = createApiWithRetryPolicy(context -> Optional.of(Duration.ZERO));
+
+    CompletableFuture<String> result = api.get();
+    result.cancel(true);
+
+    assertThat(clientCalls).hasSize(1);
+    assertThat(clientCalls.getFirst()).isCancelled();
+  }
+
+  @Test
   void delayDoesNotBlockTheCompletingThread() throws Exception {
     Api api = createApiWithRetryPolicy(context -> Optional.of(Duration.ofMillis(500)));
 

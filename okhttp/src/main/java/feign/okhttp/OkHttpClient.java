@@ -205,22 +205,29 @@ public final class OkHttpClient implements Client, AsyncClient<Object> {
     okhttp3.OkHttpClient requestScoped = getClient(options);
     Request request = toOkHttpRequest(input);
     CompletableFuture<feign.Response> responseFuture = new CompletableFuture<>();
-    requestScoped
-        .newCall(request)
-        .enqueue(
-            new Callback() {
-              @Override
-              public void onFailure(Call call, IOException e) {
-                responseFuture.completeExceptionally(e);
-              }
+    Call okHttpCall = requestScoped.newCall(request);
+    responseFuture.whenComplete((response, throwable) -> {
+      if (responseFuture.isCancelled()) {
+        okHttpCall.cancel();
+      }
+    });
+    okHttpCall.enqueue(
+        new Callback() {
+          @Override
+          public void onFailure(Call call, IOException e) {
+            responseFuture.completeExceptionally(e);
+          }
 
-              @Override
-              public void onResponse(Call call, okhttp3.Response response) throws IOException {
-                final feign.Response r =
-                    toFeignResponse(response, input).toBuilder().request(input).build();
-                responseFuture.complete(r);
-              }
-            });
+          @Override
+          public void onResponse(Call call, okhttp3.Response response) throws IOException {
+            final feign.Response r =
+                toFeignResponse(response, input).toBuilder().request(input).build();
+            if (!responseFuture.complete(r)) {
+              // cancelled after the response arrived: nobody else closes it
+              Util.ensureClosed(r);
+            }
+          }
+        });
     return responseFuture;
   }
 }

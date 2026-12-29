@@ -21,6 +21,7 @@ import feign.FeignException;
 import feign.Request;
 import feign.Request.Options;
 import feign.Response;
+import feign.Util;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
 import java.util.Optional;
@@ -52,9 +53,9 @@ public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient
   public CompletableFuture<Response> execute(
       Request request, Options options, Optional<Object> requestContext) {
     final Timer.Sample sample = Timer.start(meterRegistry);
-    return client
-        .execute(request, options, requestContext)
-        .whenComplete((response, th) -> {
+    final CompletableFuture<Response> call = client.execute(request, options, requestContext);
+    final CompletableFuture<Response> metered =
+        call.whenComplete((response, th) -> {
           Timer timer;
           if (th == null) {
             countResponseCode(request, response, options, response.status(), null);
@@ -71,5 +72,15 @@ public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient
           }
           sample.stop(timer);
         });
+    // a stage of its own: cancelling metered would skip the callback above
+    final CompletableFuture<Response> result = metered.thenApply(response -> response);
+    result.whenComplete((response, th) -> {
+      if (result.isCancelled()) {
+        call.cancel(true);
+        // a response that still arrives has nobody else to close it
+        metered.thenAccept(Util::ensureClosed);
+      }
+    });
+    return result;
   }
 }

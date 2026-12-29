@@ -19,8 +19,10 @@ import feign.AsyncClient;
 import feign.Capability;
 import feign.Client;
 import feign.Response;
+import feign.Util;
 import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 
 /** Wrap feign {@link Client} with metrics. */
@@ -83,15 +85,26 @@ public class MicrometerObservationCapability implements Capability {
               .start();
 
       try (Observation.Scope scope = observation.openScope()) {
-        return client
-            .execute(feignContext.getCarrier(), options, context)
-            .whenComplete((response, ex) -> {
+        CompletableFuture<Response> call =
+            client.execute(feignContext.getCarrier(), options, context);
+        CompletableFuture<Response> observed =
+            call.whenComplete((response, ex) -> {
               feignContext.setResponse(response);
               if (ex != null) {
                 observation.error(unwrap(ex));
               }
               observation.stop();
             });
+        // a stage of its own: cancelling observed would skip the callback above
+        CompletableFuture<Response> result = observed.thenApply(response -> response);
+        result.whenComplete((response, ex) -> {
+          if (result.isCancelled()) {
+            call.cancel(true);
+            // a response that still arrives has nobody else to close it
+            observed.thenAccept(Util::ensureClosed);
+          }
+        });
+        return result;
       } catch (Throwable ex) {
         observation.error(ex);
         observation.stop();
