@@ -74,6 +74,11 @@ public class GoogleHttpClientTest extends AbstractClientTest {
   public void canSupportDeflateOnError() {}
 
   @Test
+  @Disabled("GenericUrl decodes and encodes the query as UTF-8")
+  @Override
+  public void queryKeepsPercentEncodedOctetsThatAreNotUtf8() {}
+
+  @Test
   void contentTypeHeaderGetsAddedOnce() throws Exception {
     server.enqueue(new MockResponse().setBody("AAAAAAAA"));
     TestInterface api =

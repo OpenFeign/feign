@@ -28,6 +28,7 @@ import java.io.Reader;
 import java.net.URI;
 import java.net.URISyntaxException;
 import java.nio.charset.Charset;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -117,7 +118,9 @@ public final class ApacheHttpClient implements Client {
 
     requestBuilder.setUri(uri.getScheme() + "://" + uri.getAuthority() + uri.getRawPath());
 
-    // request query params
+    // request query params, ISO-8859-1 maps every byte to one character, so octets that are not
+    // valid UTF-8 are written back unchanged
+    requestBuilder.setCharset(StandardCharsets.ISO_8859_1);
     List<NameValuePair> queryParams = URLEncodedUtils.parse(uri, requestBuilder.getCharset());
     for (NameValuePair queryParam : queryParams) {
       requestBuilder.addParameter(queryParam);
