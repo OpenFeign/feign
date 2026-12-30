@@ -57,7 +57,13 @@ public enum ContentType {
 
     val trimmed = str.trim();
     for (val type : values()) {
-      if (trimmed.startsWith(type.getHeader())) {
+      val header = type.getHeader();
+      /* media types are case-insensitive, and the match must end at a parameter
+         separator so that e.g. multipart/form-dataXYZ is not multipart */
+      if (trimmed.regionMatches(true, 0, header, 0, header.length())
+          && (trimmed.length() == header.length()
+              || trimmed.charAt(header.length()) == ';'
+              || Character.isWhitespace(trimmed.charAt(header.length())))) {
         return type;
       }
     }
