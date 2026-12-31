@@ -33,8 +33,9 @@ Customising
 -----------
 
 - `keyFn`: derive the cache key from an `Invocation` (e.g. include a tenant header).
-- `cacheable`: decide which `RequestTemplate`s participate. The default is `GET` /
-  `HEAD` only.
+  The default key includes the request body hash for `QUERY` bodies.
+- `cacheable`: decide which `RequestTemplate`s participate. The default is `GET`,
+  `HEAD`, and `QUERY`.
 - `sharedCache`: when `true`, responses marked `Cache-Control: private` are not stored.
   Off by default, since a client built per credential acts as a private cache.
 
