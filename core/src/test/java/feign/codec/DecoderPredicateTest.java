@@ -63,6 +63,8 @@ class DecoderPredicateTest {
     assertThat(predicate.canDecode(response("text/json"), String.class)).isTrue();
     assertThat(predicate.canDecode(response("application/vnd.github+json"), String.class)).isTrue();
     assertThat(predicate.canDecode(response("application/xml"), String.class)).isFalse();
+    assertThat(predicate.canDecode(response("application/json-patch+json"), String.class)).isTrue();
+    assertThat(predicate.canDecode(response("application/json-seq"), String.class)).isFalse();
     assertThat(predicate.canDecode(response("application/x-json-stream"), String.class)).isFalse();
     assertThat(predicate.canDecode(response(null), String.class)).isFalse();
   }
@@ -73,6 +75,8 @@ class DecoderPredicateTest {
 
     assertThat(predicate.canDecode(response("application/xml"), String.class)).isTrue();
     assertThat(predicate.canDecode(response("text/xml;charset=utf-8"), String.class)).isTrue();
+    assertThat(predicate.canDecode(response("text/xml ; charset=utf-8"), String.class)).isTrue();
+    assertThat(predicate.canDecode(response("application/xml-dtd"), String.class)).isFalse();
     assertThat(predicate.canDecode(response("application/soap+xml"), String.class)).isTrue();
     assertThat(predicate.canDecode(response("application/json"), String.class)).isFalse();
     assertThat(predicate.canDecode(response(null), String.class)).isFalse();

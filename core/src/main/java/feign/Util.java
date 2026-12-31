@@ -95,11 +95,11 @@ public class Util {
   // matches application/json, text/json, application/vnd.github+json,
   // application/json;charset=utf-8
   private static final Pattern JSON_CONTENT_TYPE =
-      Pattern.compile("(?i)\\w+/(?:[\\w._-]+\\+)?json.*");
+      Pattern.compile("(?i)\\w+/(?:[\\w._-]+\\+)?json(?:[ \\t]*;.*)?");
 
   // matches application/xml, text/xml, application/soap+xml, application/xml;charset=utf-8
   private static final Pattern XML_CONTENT_TYPE =
-      Pattern.compile("(?i)\\w+/(?:[\\w._-]+\\+)?xml.*");
+      Pattern.compile("(?i)\\w+/(?:[\\w._-]+\\+)?xml(?:[ \\t]*;.*)?");
 
   /** Type literal for {@code Map<String, ?>}. */
   public static final Type MAP_STRING_WILDCARD =
