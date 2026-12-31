@@ -1695,7 +1695,7 @@ public class Example {
         public Exception decode(String methodKey, Response response) {
             // wrapper 401 to RetryableException in order to retry
             if (response.status() == 401) {
-                return new RetryableException(response.status(), response.reason(), response.request().httpMethod(), null, response.request());
+                return new RetryableException(response.status(), response.reason(), response.request().httpMethod(), (Long) null, response.request());
             }
             return defaultErrorDecoder.decode(methodKey, response);
         }
@@ -1742,14 +1742,17 @@ public class Example {
         public Retryer clone() {
             return new MyRetryer(period, maxAttempts);
         }
+    }
 }
 ```
 
-`Retryer`s are responsible for determining if a retry should occur by returning either a `true` or
-`false` from the method `continueOrPropagate(RetryableException e);`  A `Retryer` instance will be
-created for each `Client` execution, allowing you to maintain state between each request if desired.
+`Retryer`s are responsible for determining if a retry should occur from the method
+`continueOrPropagate(RetryableException e)`.  This method returns `void`: returning normally permits
+the retry, while throwing a `RetryableException` propagates the failure and stops retrying.  A
+`Retryer` instance will be created for each `Client` execution, allowing you to maintain state
+between each request if desired.
 
-If the retry is determined to be unsuccessful, the last `RetryException` will be thrown.  To throw the original
+If the retry is determined to be unsuccessful, the last `RetryableException` will be thrown.  To throw the original
 cause that led to the unsuccessful retry, build your Feign client with the `exceptionPropagationPolicy()` option.
 
 `Retryer` and `exceptionPropagationPolicy()` are deprecated and removed in Feign 14. Use a `RetryPolicy` instead.
@@ -1900,7 +1903,7 @@ interface GitHub {
    */
   default List<Contributor> contributors(String user) {
     MergingContributorList contributors = new MergingContributorList();
-    for(Repo repo : this.repos(owner)) {
+    for(Repo repo : this.repos(user)) {
       contributors.addAll(this.contributors(user, repo.getName()));
     }
     return contributors.mergeResult();
@@ -1929,7 +1932,7 @@ interface GitHub {
 }
 
 public class MyApp {
-  public static void main(String... args) {
+  public static void main(String... args) throws Exception {
     GitHub github = Feign.builder()
                          .asyncClient(new AsyncApacheHttp5Client())
                          .decoder(new GsonDecoder())
