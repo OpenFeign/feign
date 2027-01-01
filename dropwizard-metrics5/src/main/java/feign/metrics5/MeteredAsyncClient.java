@@ -21,6 +21,7 @@ import feign.Request;
 import feign.Request.Options;
 import feign.RequestTemplate;
 import feign.Response;
+import feign.Util;
 import io.dropwizard.metrics5.MetricRegistry;
 import io.dropwizard.metrics5.Timer;
 import java.util.Map;
@@ -54,19 +55,30 @@ public class MeteredAsyncClient extends BaseMeteredClient implements AsyncClient
       Request request, Options options, Optional<Object> requestContext) {
     final RequestTemplate template = request.requestTemplate();
     final Timer.Context timer = createTimer(template);
-    return asyncClient
-        .execute(request, options, requestContext)
-        .whenComplete((response, th) -> {
-          if (th == null) {
-            recordSuccess(template, response);
-          } else if (th instanceof FeignException) {
-            FeignException e = (FeignException) th;
-            recordFailure(template, e);
-          } else if (th instanceof Exception) {
-            Exception e = (Exception) th;
-            recordFailure(template, e);
-          }
-        })
-        .whenComplete((response, th) -> timer.close());
+    final CompletableFuture<Response> call = asyncClient.execute(request, options, requestContext);
+    final CompletableFuture<Response> metered =
+        call.whenComplete(
+                (response, th) -> {
+                  if (th == null) {
+                    recordSuccess(template, response);
+                  } else if (th instanceof FeignException) {
+                    FeignException e = (FeignException) th;
+                    recordFailure(template, e);
+                  } else if (th instanceof Exception) {
+                    Exception e = (Exception) th;
+                    recordFailure(template, e);
+                  }
+                })
+            .whenComplete((response, th) -> timer.close());
+    // a stage of its own: cancelling metered would skip the callback above
+    final CompletableFuture<Response> result = metered.thenApply(response -> response);
+    result.whenComplete((response, th) -> {
+      if (result.isCancelled()) {
+        call.cancel(true);
+        // a response that still arrives has nobody else to close it
+        metered.thenAccept(Util::ensureClosed);
+      }
+    });
+    return result;
   }
 }

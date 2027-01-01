@@ -25,12 +25,17 @@ import feign.Capability;
 import feign.Feign;
 import feign.FeignException;
 import feign.Param;
+import feign.Request;
 import feign.RequestLine;
+import feign.Response;
 import feign.mock.HttpMethod;
 import feign.mock.MockClient;
 import feign.mock.MockTarget;
+import java.io.ByteArrayInputStream;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,6 +90,69 @@ public abstract class AbstractMetricsTestBase<MR, METRIC_ID, METRIC> {
     source.get("0x3456789").join();
 
     assertMetricsCapability(true);
+  }
+
+  @Test
+  final void cancelReachesTheMeteredAsyncClient() {
+    final CompletableFuture<Response> clientCall = new CompletableFuture<>();
+    final CompletableSource source =
+        customizeBuilder(
+                AsyncFeign.builder()
+                    .client((_, _, _) -> clientCall)
+                    .addCapability(createMetricCapability()))
+            .target(new MockTarget<>(CompletableSource.class));
+
+    source.get("0x3456789").cancel(true);
+
+    assertThat(clientCall).isCancelled();
+    final List<METRIC> clientMetrics =
+        getFeignMetrics().entrySet().stream()
+            .filter(entry -> isAsyncClientMetric(entry.getKey()))
+            .map(Map.Entry::getValue)
+            .filter(this::doesMetricHasCounter)
+            .collect(Collectors.toList());
+    assertThat(clientMetrics)
+        .isNotEmpty()
+        .allSatisfy(metric -> assertThat(getMetricCounter(metric)).isEqualTo(1));
+  }
+
+  @Test
+  final void closesTheResponseThatArrivesAfterCancel() {
+    final AtomicBoolean bodyClosed = new AtomicBoolean();
+    final AtomicReference<Request> sent = new AtomicReference<>();
+    final CompletableFuture<Response> ignoresCancel =
+        new CompletableFuture<>() {
+          @Override
+          public boolean cancel(boolean mayInterruptIfRunning) {
+            return false;
+          }
+        };
+    final CompletableSource source =
+        customizeBuilder(
+                AsyncFeign.builder()
+                    .client((request, _, _) -> {
+                      sent.set(request);
+                      return ignoresCancel;
+                    })
+                    .addCapability(createMetricCapability()))
+            .target(new MockTarget<>(CompletableSource.class));
+
+    source.get("0x3456789").cancel(true);
+    ignoresCancel.complete(
+        Response.builder()
+            .status(200)
+            .request(sent.get())
+            .body(
+                new ByteArrayInputStream(new byte[] {1}) {
+                  @Override
+                  public void close() {
+                    bodyClosed.set(true);
+                  }
+                },
+                null)
+            .build());
+
+    assertThat(bodyClosed).isTrue();
   }
 
   private void assertMetricsCapability(boolean asyncClient) {

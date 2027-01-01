@@ -175,8 +175,16 @@ public class Http2Client implements Client, AsyncClient<Object> {
     HttpClient clientForRequest = getOrCreateClient(options);
     CompletableFuture<HttpResponse<InputStream>> future =
         clientForRequest.sendAsync(httpRequest, HttpResponse.BodyHandlers.ofInputStream());
-    return future.thenApply(
-        httpResponse -> withReadTimeout(toFeignResponse(request, httpResponse), options));
+    CompletableFuture<Response> responseFuture =
+        future.thenApply(
+            httpResponse -> withReadTimeout(toFeignResponse(request, httpResponse), options));
+    responseFuture.whenComplete((response, throwable) -> {
+      if (responseFuture.isCancelled()) {
+        // cancelling aborts the exchange only since Java 16, so the response may still arrive
+        future.thenAccept(httpResponse -> ensureClosed(httpResponse.body()));
+      }
+    });
+    return responseFuture;
   }
 
   protected Response toFeignResponse(Request request, HttpResponse<InputStream> httpResponse) {

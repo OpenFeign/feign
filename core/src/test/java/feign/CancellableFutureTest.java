@@ -100,6 +100,34 @@ class CancellableFutureTest {
   }
 
   @Test
+  void cancelReachesTheClientCallInFlight() {
+    Api api =
+        AsyncFeign.<Void>builder().client(pendingClient).target(Api.class, "http://localhost:0");
+
+    CompletableFuture<String> result = api.get();
+    result.cancel(true);
+
+    assertThat(clientCalls).hasSize(1);
+    assertThat(clientCalls.getFirst()).isCancelled();
+  }
+
+  @Test
+  void cancelReachesTheRetriedClientCall() {
+    Api api =
+        AsyncFeign.<Void>builder()
+            .client(pendingClient)
+            .retryer(new AlwaysRetry())
+            .target(Api.class, "http://localhost:0");
+
+    CompletableFuture<String> result = api.get();
+    clientCalls.getFirst().completeExceptionally(new IOException("first"));
+    result.cancel(true);
+
+    assertThat(clientCalls).hasSize(2);
+    assertThat(clientCalls.get(1)).isCancelled();
+  }
+
+  @Test
   void normalCompletionIsNotAffected() throws Exception {
     MockWebServer server = new MockWebServer();
     try {

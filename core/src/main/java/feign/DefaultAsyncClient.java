@@ -15,6 +15,8 @@
  */
 package feign;
 
+import static feign.Util.ensureClosed;
+
 import feign.Request.Options;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
@@ -46,7 +48,11 @@ public class DefaultAsyncClient<C> implements AsyncClient<C> {
     final Future<?> future =
         executorService.submit(() -> {
           try {
-            result.complete(client.execute(request, options));
+            final Response response = client.execute(request, options);
+            if (!result.complete(response)) {
+              // cancelled while the client was blocked: nobody else closes this response
+              ensureClosed(response);
+            }
           } catch (final Throwable throwable) {
             result.completeExceptionally(throwable);
           }

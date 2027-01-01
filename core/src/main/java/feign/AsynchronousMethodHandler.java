@@ -118,7 +118,8 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
     CancellableFuture<Object> resultFuture = new CancellableFuture<>();
 
     Exchange exchange = new Exchange();
-    executeAndDecode(invocation, options, exchange)
+    resultFuture
+        .forwardCancellationTo(executeAndDecode(invocation, options, exchange))
         .whenComplete((response, throwable) -> {
           if (throwable != null) {
             Throwable failure =
@@ -149,21 +150,26 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
   }
 
   private static class CancellableFuture<T> extends CompletableFuture<T> {
-    private volatile CompletableFuture<T> inner;
+    private volatile CompletableFuture<?> inner;
 
     /** Pipes {@code value} into this future, and cancels it if this future is already cancelled. */
     public void setInner(CompletableFuture<T> value) {
-      inner = value;
-      value.whenComplete(pipeTo(this));
+      forwardCancellationTo(value).whenComplete(pipeTo(this));
+    }
+
+    /** Cancels {@code source} when this future is cancelled, or now if it already is. */
+    <S> CompletableFuture<S> forwardCancellationTo(CompletableFuture<S> source) {
+      inner = source;
       if (isCancelled()) {
-        value.cancel(true);
+        source.cancel(true);
       }
+      return source;
     }
 
     @Override
     public boolean cancel(boolean mayInterruptIfRunning) {
       final boolean result = super.cancel(mayInterruptIfRunning);
-      CompletableFuture<T> current = inner;
+      CompletableFuture<?> current = inner;
       if (current != null) {
         current.cancel(mayInterruptIfRunning);
       }
@@ -224,8 +230,11 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
     }
 
     long start = System.nanoTime();
-    return client
-        .execute(request, options, Optional.ofNullable(requestContext))
+    CancellableFuture<Object> result = new CancellableFuture<>();
+    // only the client call is cancelled: the stages after it still close a response that arrived
+    result
+        .forwardCancellationTo(
+            client.execute(request, options, Optional.ofNullable(requestContext)))
         .thenApply(response -> {
           // TODO: remove in Feign 12
           Response withRequest = ensureRequestIsSet(response, template, request);
@@ -250,7 +259,9 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
           }
           throw completionException;
         })
-        .thenCompose(response -> handleResponse(response, elapsedTime(start)));
+        .thenCompose(response -> handleResponse(response, elapsedTime(start)))
+        .whenComplete(CancellableFuture.pipeTo(result));
+    return result;
   }
 
   private static Response ensureRequestIsSet(

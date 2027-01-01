@@ -127,6 +127,23 @@ class MicrometerObservationCapabilityTest {
   }
 
   @Test
+  void cancelStopsTheObservation() {
+    CompletableFuture<feign.Response> clientCall = new CompletableFuture<>();
+    AsyncTestClient feignClient =
+        AsyncFeign.builder()
+            .client((AsyncClient<Object>) (request, options, context) -> clientCall)
+            .addCapability(new MicrometerObservationCapability(observationRegistry))
+            .target(new HardCodedTarget<>(AsyncTestClient.class, "http://localhost"));
+
+    feignClient.get().cancel(true);
+
+    assertThat(clientCall).isCancelled();
+    TestObservationRegistryAssert.assertThat(observationRegistry)
+        .hasSingleObservationThat()
+        .hasBeenStopped();
+  }
+
+  @Test
   void recordsRuntimeExceptionThrownByClient() {
     RuntimeException underlying = new RuntimeException("boom");
 
