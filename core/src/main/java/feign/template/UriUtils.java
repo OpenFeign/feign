@@ -35,13 +35,26 @@ public class UriUtils {
    * @return {@literal true} if the value is already pct-encoded
    */
   public static boolean isEncoded(String value, Charset charset) {
-    for (byte b : value.getBytes(charset)) {
-      if (!isUnreserved((char) b) && b != '%') {
-        /* break if there are any unreserved character */
+    byte[] bytes = value.getBytes(charset);
+    boolean hasPctEncoded = false;
+    for (int i = 0; i < bytes.length; i++) {
+      byte b = bytes[i];
+      if (b == '%') {
+        if (i + 2 >= bytes.length || !isHexDigit(bytes[i + 1]) || !isHexDigit(bytes[i + 2])) {
+          return false;
+        }
+        hasPctEncoded = true;
+        i += 2;
+      } else if (!isUnreserved((char) b)) {
+        /* break if there are any reserved characters */
         return false;
       }
     }
-    return PCT_ENCODED_PATTERN.matcher(value).find();
+    return hasPctEncoded;
+  }
+
+  private static boolean isHexDigit(byte b) {
+    return (b >= '0' && b <= '9') || (b >= 'A' && b <= 'F') || (b >= 'a' && b <= 'f');
   }
 
   /**
