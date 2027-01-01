@@ -124,13 +124,21 @@ public class BeanQueryMapEncoder implements QueryMapEncoder {
     /**
      * Record accessors are named after their component ({@code name()}, not {@code getName()}),
      * which {@link Introspector} does not recognize, so a record would encode to an empty query
-     * map. Its accessors are read directly; bean classes keep the properties found by {@link
-     * Introspector} as before.
+     * map. The {@link Introspector} properties are kept, so bean-style getters declared on a record
+     * ({@code getFoo()} encoding as {@code foo}) still serialize as they did before record support,
+     * and the component accessors are added on top of them. Bean classes keep the properties found
+     * by {@link Introspector} as before.
      */
     private static List<PropertyDescriptor> propertyDescriptors(Class<?> type)
         throws IntrospectionException {
+      List<PropertyDescriptor> beanProperties =
+          Arrays.asList(Introspector.getBeanInfo(type).getPropertyDescriptors());
       if (!isRecord(type)) {
-        return Arrays.asList(Introspector.getBeanInfo(type).getPropertyDescriptors());
+        return beanProperties;
+      }
+      Map<String, PropertyDescriptor> properties = new LinkedHashMap<>();
+      for (PropertyDescriptor pd : beanProperties) {
+        properties.put(pd.getName(), pd);
       }
       Map<String, Method> accessors = new HashMap<>();
       for (Method method : type.getDeclaredMethods()) {
@@ -144,7 +152,6 @@ public class BeanQueryMapEncoder implements QueryMapEncoder {
         }
         accessors.put(method.getName(), method);
       }
-      List<PropertyDescriptor> properties = new ArrayList<PropertyDescriptor>();
       // the private final fields of a record mirror its components, in order
       for (Field field : type.getDeclaredFields()) {
         if (field.isSynthetic() || Modifier.isStatic(field.getModifiers())) {
@@ -152,10 +159,10 @@ public class BeanQueryMapEncoder implements QueryMapEncoder {
         }
         Method accessor = accessors.get(field.getName());
         if (accessor != null) {
-          properties.add(new PropertyDescriptor(field.getName(), accessor, null));
+          properties.put(field.getName(), new PropertyDescriptor(field.getName(), accessor, null));
         }
       }
-      return properties;
+      return new ArrayList<PropertyDescriptor>(properties.values());
     }
 
     /** A record class is final and extends {@code java.lang.Record}, unlike any other class. */

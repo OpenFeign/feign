@@ -130,10 +130,28 @@ class BeanQueryMapEncoderTest {
         .containsOnly(entry("username", "alice"));
   }
 
+  @Test
+  void defaultEncoder_recordWithBeanStyleGetter() {
+    RecordPojoWithGetter recordPojo = new RecordPojoWithGetter("alice", "acc42");
+
+    Map<String, Object> encodedMap = encoder.encode(recordPojo);
+
+    assertThat(encodedMap)
+        .as("Unexpected encoded query map")
+        .containsOnly(entry("username", "alice"), entry("password", "acc42"), entry("foo", "barz"));
+  }
+
   record RecordPojo(
       String username,
       @Param(value = "account", expander = UpperCaseExpander.class) String id,
       Integer total) {}
+
+  record RecordPojoWithGetter(String username, String password) {
+
+    public String getFoo() {
+      return "barz";
+    }
+  }
 
   class NormalObjectWithOverriddenParamName {
 
