@@ -108,6 +108,51 @@ class BeanQueryMapEncoderTest {
             entry("bar", "barz"));
   }
 
+  @Test
+  void defaultEncoder_recordComponentsWithValues() {
+    RecordPojo recordPojo = new RecordPojo("alice", "acc42", 42);
+
+    Map<String, Object> encodedMap = encoder.encode(recordPojo);
+
+    assertThat(encodedMap)
+        .as("Unexpected encoded query map")
+        .containsOnly(entry("username", "alice"), entry("account", "ACC42"), entry("total", 42));
+  }
+
+  @Test
+  void defaultEncoder_recordWithNullComponentIgnored() {
+    RecordPojo recordPojo = new RecordPojo("alice", null, null);
+
+    Map<String, Object> encodedMap = encoder.encode(recordPojo);
+
+    assertThat(encodedMap)
+        .as("Unexpected encoded query map")
+        .containsOnly(entry("username", "alice"));
+  }
+
+  @Test
+  void defaultEncoder_recordWithBeanStyleGetter() {
+    RecordPojoWithGetter recordPojo = new RecordPojoWithGetter("alice", "acc42");
+
+    Map<String, Object> encodedMap = encoder.encode(recordPojo);
+
+    assertThat(encodedMap)
+        .as("Unexpected encoded query map")
+        .containsOnly(entry("username", "alice"), entry("password", "acc42"), entry("foo", "barz"));
+  }
+
+  record RecordPojo(
+      String username,
+      @Param(value = "account", expander = UpperCaseExpander.class) String id,
+      Integer total) {}
+
+  record RecordPojoWithGetter(String username, String password) {
+
+    public String getFoo() {
+      return "barz";
+    }
+  }
+
   class NormalObjectWithOverriddenParamName {
 
     private NormalObjectWithOverriddenParamName(String foo, String bar) {

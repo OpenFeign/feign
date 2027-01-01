@@ -41,6 +41,19 @@ class FieldQueryMapEncoderTest {
   }
 
   @Test
+  void defaultEncoder_recordComponentsWithValues() {
+    final RecordPojo recordPojo = new RecordPojo("alice", "s3cret");
+
+    final Map<String, Object> encodedMap = encoder.encode(recordPojo);
+
+    assertThat(encodedMap)
+        .as("Unexpected encoded query map")
+        .containsOnly(entry("username", "alice"), entry("password", "s3cret"));
+  }
+
+  record RecordPojo(String username, String password) {}
+
+  @Test
   void defaultEncoder_normalClassWithValues() {
     final Map<String, Object> expected = new HashMap<>();
     expected.put("foo", "fooz");

@@ -1169,6 +1169,15 @@ public class FeignTest {
   }
 
   @Test
+  void queryMapRecordWithBeanMapEncoder() throws Exception {
+    TestInterface api = new TestInterfaceBuilder().target("http://localhost:" + server.getPort());
+
+    server.enqueue(new MockResponse());
+    api.queryMapRecordWithBeanMapEncoder(new RecordPojo("alice", "acc42", null));
+    assertThat(server.takeRequest()).hasQueryParams("username=alice", "account=acc42");
+  }
+
+  @Test
   void beanQueryMapEncoderWithNullValueIgnored() throws Exception {
     TestInterface api =
         new TestInterfaceBuilder()
@@ -1600,6 +1609,10 @@ public class FeignTest {
         @QueryMap(mapEncoder = MapEncoder.BEAN) ChildPojo object);
 
     @RequestLine("GET /")
+    void queryMapRecordWithBeanMapEncoder(
+        @QueryMap(mapEncoder = MapEncoder.BEAN) RecordPojo object);
+
+    @RequestLine("GET /")
     void queryMapPropertyInheritence(@QueryMap ChildPojo object);
 
     @RequestLine("GET /owners{;owners}")
@@ -1704,6 +1717,8 @@ public class FeignTest {
       return super.decode(methodKey, response);
     }
   }
+
+  public record RecordPojo(String username, @Param("account") String id, Integer total) {}
 
   static final class TestInterfaceBuilder {
 
