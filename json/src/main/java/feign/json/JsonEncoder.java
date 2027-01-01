@@ -33,25 +33,23 @@ import org.json.JSONObject;
  * <p>Basic example with {@link feign.Feign.Builder}:
  *
  * <pre>
- *   interface GitHub {
+ *   interface UserApi {
  *
- *     {@literal @}RequestLine("POST /repos/{owner}/{repo}/contributors")
- *     JSONObject create({@literal @}Param("owner") String owner,
- *                       {@literal @}@Param("repo") String repo,
- *                       JSONObject contributor);
+ *     {@literal @}RequestLine("POST /teams/{team}/users")
+ *     {@literal @}Headers("Content-Type: application/json")
+ *     JSONObject create({@literal @}Param("team") String team, JSONObject user);
  *
  *   }
  *
- *   GitHub github = Feign.builder()
+ *   UserApi api = Feign.builder()
  *                      .decoder(new JsonDecoder())
  *                      .encoder(new JsonEncoder())
- *                      .target(GitHub.class, "https://api.github.com");
+ *                      .target(UserApi.class, "https://example.com");
  *
- *   JSONObject contributor = new JSONObject();
+ *   JSONObject user = new JSONObject();
  *
- *   contributor.put("login", "radio-rogal");
- *   contributor.put("contributions", 0);
- *   github.create("openfeign", "feign", contributor);
+ *   user.put("name", "Ada");
+ *   api.create("docs", user);
  * </pre>
  */
 public class JsonEncoder implements Encoder, PredicatedEncoder, feign.codec.JsonEncoder {
