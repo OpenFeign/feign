@@ -18,6 +18,24 @@ package feign.cache;
 import feign.Experimental;
 import java.time.Instant;
 
-/** Immutable cache record produced from a successful response with revalidation headers. */
+/**
+ * Immutable cache record produced from a successful response with revalidation headers.
+ *
+ * @param vary request header names listed by the response's {@code Vary} header, or {@code null}
+ *     when none were recorded
+ * @param varyDigest SHA-256 digest of the values the original request had for those headers, or
+ *     {@code null}. The values themselves are not kept because they may be credentials.
+ */
 @Experimental
-public record CachedEntry(Object value, String etag, String lastModified, Instant storedAt) {}
+public record CachedEntry(
+    Object value,
+    String etag,
+    String lastModified,
+    Instant storedAt,
+    String vary,
+    String varyDigest) {
+
+  public CachedEntry(Object value, String etag, String lastModified, Instant storedAt) {
+    this(value, etag, lastModified, storedAt, null, null);
+  }
+}

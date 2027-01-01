@@ -17,6 +17,7 @@ package feign.cache;
 
 import feign.Experimental;
 import feign.FeignException;
+import feign.Request;
 import feign.RequestTemplate;
 import feign.Response;
 import feign.TypedResponse;
@@ -28,12 +29,17 @@ import java.io.InputStream;
 import java.io.Reader;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.Arrays;
 import java.util.Collection;
+import java.util.HexFormat;
 import java.util.Iterator;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 import java.util.stream.BaseStream;
@@ -45,7 +51,8 @@ import java.util.stream.BaseStream;
  *
  * <p>Successful responses (2xx) carrying an {@code ETag} or {@code Last-Modified} header are
  * stored. Responses with {@code Cache-Control: no-store} or {@code Vary: *} are skipped, and so are
- * responses with {@code Cache-Control: private} when {@link #sharedCache(boolean)} is enabled.
+ * responses with {@code Cache-Control: private} when {@link #sharedCache(boolean)} is enabled. A
+ * shared cache also matches the request headers named by {@code Vary} before it reuses an entry.
  *
  * <p>Methods that return {@link Response}, {@link InputStream}, {@link Reader}, an {@link Iterator}
  * or a stream, directly or inside a {@link TypedResponse} or {@link Optional}, bypass the cache,
@@ -97,7 +104,9 @@ public final class HttpCacheInterceptor implements MethodInterceptor {
 
   /**
    * Treat the store as shared by several principals, so {@code Cache-Control: private} responses
-   * are not stored.
+   * are not stored, and an entry is only reused for a request whose headers named by the stored
+   * {@code Vary} have the same values. When they differ and the server still answers {@code 304},
+   * the request is sent once more without the conditional headers.
    */
   public HttpCacheInterceptor sharedCache(boolean sharedCache) {
     return new HttpCacheInterceptor(store, keyFn, cacheable, sharedCache);
@@ -112,16 +121,36 @@ public final class HttpCacheInterceptor implements MethodInterceptor {
     }
     String key = keyFn.apply(invocation);
     CachedEntry hit = store.get(key);
+    // kept aside because request interceptors change the template when it is sent
+    RequestTemplate unconditional =
+        sharedCache && hit != null && hit.vary() != null ? RequestTemplate.from(template) : null;
     addConditionalHeaders(template, hit);
+    Object result;
     try {
-      Object result = chain.next(invocation);
-      maybeStore(key, result, invocation.response());
-      return result;
+      result = chain.next(invocation);
     } catch (FeignException e) {
-      if (e.status() == 304 && hit != null) {
+      if (e.status() != 304 || hit == null) {
+        throw e;
+      }
+      if (unconditional == null || varyMatches(hit, invocation.response())) {
         return hit.value();
       }
-      throw e;
+      // stored for a request with other header values, so fetch this caller's own response
+      result = refetch(invocation, unconditional, chain);
+    }
+    maybeStore(key, result, invocation.response());
+    return result;
+  }
+
+  private static Object refetch(Invocation invocation, RequestTemplate template, Chain chain)
+      throws Throwable {
+    Invocation refetch =
+        new Invocation(
+            invocation.target(), invocation.methodMetadata(), template, invocation.arguments());
+    try {
+      return chain.next(refetch);
+    } finally {
+      invocation.response(refetch.response());
     }
   }
 
@@ -168,7 +197,55 @@ public final class HttpCacheInterceptor implements MethodInterceptor {
     if (etag == null && lastMod == null) {
       return;
     }
-    store.put(key, new CachedEntry(result, etag, lastMod, Instant.now()));
+    String vary = sharedCache ? varyOf(headers) : null;
+    String varyDigest = vary != null ? varyDigest(vary, response.request()) : null;
+    store.put(key, new CachedEntry(result, etag, lastMod, Instant.now(), vary, varyDigest));
+  }
+
+  private static boolean varyMatches(CachedEntry hit, Response response) {
+    return response != null && varyDigest(hit.vary(), response.request()).equals(hit.varyDigest());
+  }
+
+  /** The distinct field names of all {@code Vary} headers, or {@code null} if there are none. */
+  private static String varyOf(Map<String, Collection<String>> headers) {
+    Set<String> names = new TreeSet<>();
+    for (String value : Util.valuesOrEmpty(headers, "Vary")) {
+      if (value == null) {
+        continue;
+      }
+      for (String field : value.split(",")) {
+        if (!field.isBlank()) {
+          names.add(field.trim().toLowerCase(Locale.ROOT));
+        }
+      }
+    }
+    return names.isEmpty() ? null : String.join(",", names);
+  }
+
+  /**
+   * Digests the headers of the request that was sent, which include those added by request
+   * interceptors. Counts and lengths are part of the input, so that different headers never yield
+   * the same input.
+   */
+  private static String varyDigest(String vary, Request request) {
+    Map<String, Collection<String>> headers = Util.caseInsensitiveCopyOf(request.headers());
+    StringBuilder input = new StringBuilder();
+    for (String name : vary.split(",")) {
+      Collection<String> values = Util.valuesOrEmpty(headers, name);
+      input.append(name).append(':').append(values.size()).append(';');
+      for (String value : values) {
+        input.append(value.length()).append(':').append(value);
+      }
+    }
+    return sha256(input.toString().getBytes(Util.UTF_8));
+  }
+
+  private static String sha256(byte[] data) {
+    try {
+      return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(data));
+    } catch (NoSuchAlgorithmException e) {
+      throw new IllegalStateException("SHA-256 is not available", e);
+    }
   }
 
   private static String defaultKey(Invocation invocation) {
@@ -176,7 +253,7 @@ public final class HttpCacheInterceptor implements MethodInterceptor {
     String base =
         invocation.methodMetadata().configKey() + "|" + template.method() + " " + template.url();
     byte[] body = template.body();
-    return body != null ? base + "|" + Arrays.hashCode(body) : base;
+    return body != null ? base + "|" + sha256(body) : base;
   }
 
   private static Boolean defaultCacheable(RequestTemplate template) {
