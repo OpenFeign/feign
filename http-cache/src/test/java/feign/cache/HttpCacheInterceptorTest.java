@@ -21,6 +21,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import feign.Client;
 import feign.Feign;
 import feign.FeignException;
+import feign.HeaderMap;
+import feign.Headers;
 import feign.Param;
 import feign.RequestLine;
 import feign.Response;
@@ -31,12 +33,15 @@ import feign.optionals.OptionalDecoder;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.time.Instant;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Stream;
 import okhttp3.mockwebserver.MockResponse;
 import okhttp3.mockwebserver.MockWebServer;
@@ -69,6 +74,13 @@ class HttpCacheInterceptorTest {
 
     @RequestLine("GET /things/{id}")
     TypedResponse<String> fetchTypedString(@Param("id") String id);
+
+    @RequestLine("GET /things")
+    @Headers("Accept-Language: {language}")
+    String fetchIn(@Param("language") String language);
+
+    @RequestLine("GET /things")
+    String fetchWith(@HeaderMap Map<String, Object> headers);
 
     @RequestLine("POST /things")
     String create(String body);
@@ -387,5 +399,159 @@ class HttpCacheInterceptorTest {
     server.takeRequest();
     RecordedRequest revalidation = server.takeRequest();
     assertThat(revalidation.getHeader("If-Modified-Since")).isEqualTo(lastModified);
+  }
+
+  /** An origin whose ETag is a resource version, so it is the same for every representation. */
+  private static MockResponse versioned(String vary, String body) {
+    return new MockResponse().setHeader("ETag", "\"v1\"").setHeader("Vary", vary).setBody(body);
+  }
+
+  @Test
+  void queryBodiesWithEqualHashCodesDoNotShareAnEntry() {
+    assertThat(Arrays.hashCode("Aa".getBytes(Util.UTF_8)))
+        .isEqualTo(Arrays.hashCode("BB".getBytes(Util.UTF_8)));
+    Client client =
+        (request, options) -> {
+          Response.Builder response = Response.builder().request(request);
+          if (request.headers().containsKey("If-None-Match")) {
+            return response.status(304).headers(Collections.emptyMap()).build();
+          }
+          return response
+              .status(200)
+              .headers(Collections.singletonMap("ETag", Collections.singletonList("\"v1\"")))
+              .body("for-" + new String(request.body(), Util.UTF_8), Util.UTF_8)
+              .build();
+        };
+
+    Api api =
+        Feign.builder()
+            .client(client)
+            .methodInterceptor(new HttpCacheInterceptor(store))
+            .target(Api.class, "http://localhost:0");
+
+    assertThat(api.query("Aa")).isEqualTo("for-Aa");
+    assertThat(api.query("BB")).isEqualTo("for-BB");
+    assertThat(store.size()).isEqualTo(2);
+  }
+
+  @Test
+  void sharedCacheRefetchesWhenInterceptorHeaderNamedByVaryDiffers() throws Exception {
+    server.enqueue(versioned("Authorization", "alice-data"));
+    server.enqueue(new MockResponse().setResponseCode(304));
+    server.enqueue(versioned("Authorization", "bob-data"));
+    server.enqueue(new MockResponse().setResponseCode(304));
+
+    AtomicReference<String> user = new AtomicReference<>("alice");
+    Api api =
+        Feign.builder()
+            .methodInterceptor(new HttpCacheInterceptor(store).sharedCache(true))
+            .requestInterceptor(template -> template.header("Authorization", user.get()))
+            .target(Api.class, "http://localhost:" + server.getPort());
+    assertThat(api.fetch("42")).isEqualTo("alice-data");
+    user.set("bob");
+    assertThat(api.fetch("42")).isEqualTo("bob-data");
+    assertThat(api.fetch("42")).isEqualTo("bob-data");
+
+    server.takeRequest(); // alice
+    assertThat(server.takeRequest().getHeader("If-None-Match")).isEqualTo("\"v1\"");
+    RecordedRequest refetch = server.takeRequest();
+    assertThat(refetch.getHeader("If-None-Match")).isNull();
+    assertThat(refetch.getHeaders().values("Authorization")).containsExactly("bob");
+    assertThat(server.takeRequest().getHeader("If-None-Match")).isEqualTo("\"v1\"");
+    assertThat(server.getRequestCount()).isEqualTo(4);
+  }
+
+  @Test
+  void sharedCacheRefetchSendsOnlyTheHeadersOfTheNewAttempt() throws Exception {
+    server.enqueue(versioned("Authorization", "first"));
+    server.enqueue(new MockResponse().setResponseCode(304));
+    server.enqueue(versioned("Authorization", "second"));
+
+    AtomicInteger token = new AtomicInteger();
+    Api api =
+        Feign.builder()
+            .methodInterceptor(new HttpCacheInterceptor(store).sharedCache(true))
+            .requestInterceptor(
+                template -> template.header("Authorization", "token-" + token.incrementAndGet()))
+            .target(Api.class, "http://localhost:" + server.getPort());
+    assertThat(api.fetch("42")).isEqualTo("first");
+    assertThat(api.fetch("42")).isEqualTo("second");
+
+    server.takeRequest();
+    assertThat(server.takeRequest().getHeaders().values("Authorization"))
+        .containsExactly("token-2");
+    RecordedRequest refetch = server.takeRequest();
+    assertThat(refetch.getHeader("If-None-Match")).isNull();
+    assertThat(refetch.getHeaders().values("Authorization")).containsExactly("token-3");
+  }
+
+  @Test
+  void sharedCacheRefetchesWhenMethodHeaderNamedByVaryDiffers() throws Exception {
+    server.enqueue(versioned("Accept-Encoding, accept-language", "hello"));
+    server.enqueue(new MockResponse().setResponseCode(304));
+    server.enqueue(versioned("Accept-Encoding, accept-language", "bonjour"));
+
+    Api api = sharedCacheApi();
+    assertThat(api.fetchIn("en")).isEqualTo("hello");
+    assertThat(api.fetchIn("fr")).isEqualTo("bonjour");
+  }
+
+  @Test
+  void sharedCacheReusesEntryWhenHeadersNamedByVaryAreUnchanged() throws Exception {
+    server.enqueue(versioned("Accept-Language, Origin", "hello"));
+    server.enqueue(new MockResponse().setResponseCode(304));
+
+    Api api = sharedCacheApi();
+    assertThat(api.fetchIn("en")).isEqualTo("hello");
+    assertThat(api.fetchIn("en")).isEqualTo("hello");
+
+    assertThat(server.getRequestCount()).isEqualTo(2);
+  }
+
+  @Test
+  void sharedCacheRefetchesWhenHeaderNamedByVaryWasMissing() throws Exception {
+    server.enqueue(versioned("X-Tenant", "no-tenant"));
+    server.enqueue(new MockResponse().setResponseCode(304));
+    server.enqueue(versioned("X-Tenant", "tenant-a"));
+
+    Api api = sharedCacheApi();
+    assertThat(api.fetchWith(Collections.emptyMap())).isEqualTo("no-tenant");
+    assertThat(api.fetchWith(Collections.singletonMap("X-Tenant", "a"))).isEqualTo("tenant-a");
+  }
+
+  @Test
+  void sharedCacheStoresOnlyADigestOfHeadersNamedByVary() {
+    server.enqueue(versioned("X-Tenant", "payload"));
+    HttpCacheInterceptor interceptor =
+        new HttpCacheInterceptor(store).sharedCache(true).key(invocation -> "key");
+
+    api(interceptor).fetchWith(Collections.singletonMap("X-Tenant", "secret"));
+
+    assertThat(store.get("key").vary()).isEqualTo("x-tenant");
+    assertThat(store.get("key").varyDigest()).matches("[0-9a-f]{64}");
+  }
+
+  @Test
+  void varyIsNotMatchedByDefault() throws Exception {
+    server.enqueue(versioned("Accept-Language", "hello"));
+    server.enqueue(new MockResponse().setResponseCode(304));
+
+    Api api = api();
+    assertThat(api.fetchIn("en")).isEqualTo("hello");
+    assertThat(api.fetchIn("fr")).isEqualTo("hello");
+
+    assertThat(server.getRequestCount()).isEqualTo(2);
+  }
+
+  @Test
+  void sharedCacheReusesEntryWithoutVaryInformation() throws Exception {
+    HttpCacheInterceptor interceptor =
+        new HttpCacheInterceptor(store).sharedCache(true).key(invocation -> "key");
+    store.put("key", new CachedEntry("stored", "\"v1\"", null, Instant.now()));
+    server.enqueue(new MockResponse().setResponseCode(304));
+
+    assertThat(api(interceptor).fetchIn("en")).isEqualTo("stored");
+
+    assertThat(server.takeRequest().getHeader("If-None-Match")).isEqualTo("\"v1\"");
   }
 }

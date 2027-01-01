@@ -33,10 +33,11 @@ Customising
 -----------
 
 - `keyFn`: derive the cache key from an `Invocation` (e.g. include a tenant header).
-  The default key includes the request body hash for `QUERY` bodies.
+  The default key includes a SHA-256 digest of the request body, e.g. for `QUERY`.
 - `cacheable`: decide which `RequestTemplate`s participate. The default is `GET`,
   `HEAD`, and `QUERY`.
-- `sharedCache`: when `true`, responses marked `Cache-Control: private` are not stored.
+- `sharedCache`: when `true`, responses marked `Cache-Control: private` are not stored, and
+  an entry is only reused when the request headers named by its `Vary` are unchanged.
   Off by default, since a client built per credential acts as a private cache.
 
 ```java
@@ -63,8 +64,15 @@ Caveats
 - Freshness windows (`max-age`, etc.) are not enforced. Every cached entry triggers
   revalidation.
 - Responses marked `Cache-Control: no-store` or `Vary: *` are never stored. Other
-  `Vary` field names are not matched against the request, so include them in `keyFn`
-  when a response varies on a header the default key ignores.
+  `Vary` field names are matched against the request only with `sharedCache(true)`. If
+  they differ and the server still answers `304`, the request is sent a second time
+  without the conditional headers, and the request interceptors run again for it.
+  Without `sharedCache`, include such headers in `keyFn`.
+- There is one entry per key, so callers with different `Vary` headers replace each
+  other's entry. Include the header in `keyFn` to keep one entry for each.
+- With `sharedCache(true)`, `CachedEntry` holds the `Vary` field names and a SHA-256 digest
+  of the matching request headers, never their values. A store that serialises entries
+  must keep both fields; entries without them are reused without the check.
 - `Cache-Control: private` responses are stored by default. A client that sends
   requests for several principals through one store must either enable
   `sharedCache(true)` or include the credential in `keyFn`; otherwise one caller's
