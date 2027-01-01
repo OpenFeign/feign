@@ -66,6 +66,26 @@ public class ApacheHttp5ClientTest extends AbstractClientTest {
     assertThat(request2.getBody().readString(StandardCharsets.UTF_8)).isEqualTo("");
   }
 
+  @Test
+  void rawNonAsciiQueryIsEncodedAsUtf8() throws Exception {
+    server.enqueue(new MockResponse().setBody("foo"));
+    Request request =
+        Request.create(
+            Request.HttpMethod.GET,
+            "http://localhost:" + server.getPort() + "/?foo=\u00e9\u20ac%E9&b\u00e9=\uD83D\uDE00",
+            Collections.emptyMap(),
+            null,
+            StandardCharsets.UTF_8,
+            null);
+
+    try (Response response = new ApacheHttp5Client().execute(request, new Request.Options())) {
+      assertThat(response.status()).isEqualTo(200);
+    }
+
+    assertThat(server.takeRequest().getPath())
+        .isEqualTo("/?foo=%C3%A9%E2%82%AC%E9&b%C3%A9=%F0%9F%98%80");
+  }
+
   /**
    * GET is bodyless per RFC 7231, so a request without a body must not carry a 'Content-Length: 0'
    * header: picky load balancers reject it. See #2085.

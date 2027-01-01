@@ -450,6 +450,21 @@ public abstract class AbstractClientTest {
   }
 
   @Test
+  public void queryKeepsPercentEncodedOctetsThatAreNotUtf8() throws Exception {
+    server.enqueue(new MockResponse().setBody("body"));
+
+    TestInterface api =
+        newBuilder().target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    /* "é" in ISO-8859-1, next to "é" in UTF-8 */
+    api.get(Arrays.asList("caf%E9", "caf%C3%A9"));
+
+    MockWebServerAssertions.assertThat(server.takeRequest())
+        .hasMethod("GET")
+        .hasPath("/?foo=caf%E9&foo=caf%C3%A9");
+  }
+
+  @Test
   public void canSupportGzip() throws Exception {
     /* enqueue a zipped response */
     final String responseData = "Compressed Data";
