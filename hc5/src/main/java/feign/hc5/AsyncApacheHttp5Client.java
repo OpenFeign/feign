@@ -23,6 +23,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Future;
 import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
 import java.util.zip.DeflaterOutputStream;
@@ -100,7 +101,8 @@ public final class AsyncApacheHttp5Client implements AsyncClient<HttpClientConte
    * thread-local state of the calling thread, such as SLF4J's MDC, is no longer available. The
    * factory is applied on the calling thread just before the request is dispatched, so it can
    * capture that state and return a callback wrapping the supplied one, which restores the context
-   * before delegating. Ex.
+   * before delegating. When the returned future is cancelled, {@code cancelled()} is instead
+   * invoked on the thread that cancels it, whose context should be left alone. Ex.
    *
    * <pre>{@code
    * AsyncApacheHttp5Client client = new AsyncApacheHttp5Client();
@@ -118,7 +120,7 @@ public final class AsyncApacheHttp5Client implements AsyncClient<HttpClientConte
    *             MDC.clear();
    *           }
    *         }
-   *         // delegate failed() and cancelled() the same way
+   *         // delegate failed() the same way, and cancelled() without changing the context
    *       };
    *     });
    * }</pre>
@@ -142,10 +144,17 @@ public final class AsyncApacheHttp5Client implements AsyncClient<HttpClientConte
     final FutureCallback<SimpleHttpResponse> callback =
         decorateCallback(createCallback(request, result));
 
-    client.execute(
-        httpUriRequest,
-        configureTimeoutsAndRedirection(options, requestContext.orElseGet(contextSupplier)),
-        callback);
+    final Future<SimpleHttpResponse> exchange =
+        client.execute(
+            httpUriRequest,
+            configureTimeoutsAndRedirection(options, requestContext.orElseGet(contextSupplier)),
+            callback);
+    result.whenComplete((response, error) -> {
+      // cancelling a completed exchange would close its connection instead of reusing it
+      if (result.isCancelled()) {
+        exchange.cancel(true);
+      }
+    });
 
     return result;
   }
