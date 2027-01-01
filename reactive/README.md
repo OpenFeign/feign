@@ -49,14 +49,10 @@ public class ExampleReactor {
 public interface GitHubReactiveX {
       
   @RequestLine("GET /repos/{owner}/{repo}/contributors")
-  Flowable<Contributor> contributors(@Param("owner") String owner, @Param("repo") String repo);
+  Flowable<List<Contributor>> contributors(@Param("owner") String owner, @Param("repo") String repo);
   
   class Contributor {
-    String login;
-    
-    public Contributor(String login) {
-      this.login = login;
-    }
+    public String login;
   }
 }
 
@@ -64,11 +60,10 @@ public class ExampleRxJava2 {
   public static void main(String args[]) {
     GitHubReactiveX gitHub = RxJavaFeign.builder() 
       .decoder(new RxJavaDecoder(new JacksonDecoder()))     
-      .target(GitHub.class, "https://api.github.com");
+      .target(GitHubReactiveX.class, "https://api.github.com");
     
-    List<Contributor> contributors = gitHub.contributors("OpenFeign", "feign")
-      .collect(Collectors.toList())
-      .block();
+    List<GitHubReactiveX.Contributor> contributors = gitHub.contributors("OpenFeign", "feign")
+      .blockingLast();
   }
 }
 
