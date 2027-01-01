@@ -125,20 +125,25 @@ final class AsynchronousMethodHandler<C> implements MethodHandler {
                 RetryExecutor.finalFailure(
                     throwable instanceof CompletionException ? throwable.getCause() : throwable,
                     exchange);
-            if (!resultFuture.isDone() && shouldRetry(retryer, failure, resultFuture)) {
-              if (resultFuture.isDone()) {
-                // cancelled while the retryer slept: do not send another attempt
-                return;
-              }
-              if (methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
-                methodHandlerConfiguration
-                    .getLogger()
-                    .logRetry(
-                        methodHandlerConfiguration.getMetadata().configKey(),
-                        methodHandlerConfiguration.getLogLevel());
-              }
+            try {
+              if (!resultFuture.isDone() && shouldRetry(retryer, failure, resultFuture)) {
+                if (resultFuture.isDone()) {
+                  // cancelled while the retryer slept: do not send another attempt
+                  return;
+                }
+                if (methodHandlerConfiguration.getLogLevel() != Logger.Level.NONE) {
+                  methodHandlerConfiguration
+                      .getLogger()
+                      .logRetry(
+                          methodHandlerConfiguration.getMetadata().configKey(),
+                          methodHandlerConfiguration.getLogLevel());
+                }
 
-              resultFuture.setInner(executeAndDecode(invocation, options, retryer));
+                resultFuture.setInner(executeAndDecode(invocation, options, retryer));
+              }
+            } catch (Throwable unexpected) {
+              // nothing else reports what this callback throws, and the caller would wait forever
+              resultFuture.completeExceptionally(unexpected);
             }
           } else {
             resultFuture.complete(response);

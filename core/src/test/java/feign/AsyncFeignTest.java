@@ -718,6 +718,56 @@ public class AsyncFeignTest {
     assertThat(exception.getMessage()).contains(message);
   }
 
+  @Test
+  void interceptorFailureOnRetryCompletesTheFuture() throws Throwable {
+    IllegalStateException failure = new IllegalStateException("no token");
+    AtomicInteger attempts = new AtomicInteger();
+
+    TestInterfaceAsync api =
+        AsyncFeign.<Void>builder()
+            .client((_, _, _) -> CompletableFuture.failedFuture(new IOException("first attempt")))
+            .retryer(new DefaultRetryer(1, 1, 3))
+            .requestInterceptor(_ -> {
+              if (attempts.incrementAndGet() == 2) {
+                throw failure;
+              }
+            })
+            .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
+
+    assertThat(api.post())
+        .failsWithin(5, TimeUnit.SECONDS)
+        .withThrowableOfType(ExecutionException.class)
+        .withCause(failure);
+  }
+
+  @Test
+  void retryerFailureCompletesTheFuture() throws Throwable {
+    IllegalStateException failure = new IllegalStateException("broken retryer");
+    Retryer retryer =
+        new DefaultRetryer() {
+          @Override
+          public void continueOrPropagate(RetryableException e) {
+            throw failure;
+          }
+
+          @Override
+          public Retryer clone() {
+            return this;
+          }
+        };
+
+    TestInterfaceAsync api =
+        AsyncFeign.<Void>builder()
+            .client((_, _, _) -> CompletableFuture.failedFuture(new IOException("first attempt")))
+            .retryer(retryer)
+            .target(TestInterfaceAsync.class, "http://localhost:" + server.getPort());
+
+    assertThat(api.post())
+        .failsWithin(5, TimeUnit.SECONDS)
+        .withThrowableOfType(ExecutionException.class)
+        .withCause(failure);
+  }
+
   @SuppressWarnings("deprecation")
   @Test
   void whenReturnTypeIsResponseNoErrorHandling() throws Throwable {
