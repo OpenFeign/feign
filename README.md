@@ -1433,7 +1433,28 @@ Logger logger = new Logger.JavaLogger("GitHub.Logger") {
 Configure the builder with `.logger(logger).logLevel(Logger.Level.HEADERS)` to log
 headers without request or response bodies.
 
-These hooks filter HTTP header lines only. They do not inspect or redact bodies.
+To keep the header names but hide their values, or to hide credentials in the query string of the
+request URL, name them on any `Logger`, including `Slf4jLogger`:
+
+```java
+GitHub github = Feign.builder()
+                     .logger(new Slf4jLogger()
+                         .setRedactedHeaders("Authorization", "Cookie", "Set-Cookie")
+                         .setRedactedQueryParameters("api_key"))
+                     .logLevel(Logger.Level.HEADERS)
+                     .target(GitHub.class, "https://api.github.com");
+```
+
+```
+---> GET https://api.github.com/user?page=2&api_key=<redacted> HTTP/1.1
+Authorization: <redacted>
+```
+
+Names are matched case-insensitively. The request line is logged from `BASIC` on, so query parameters
+are redacted at that level too. Nothing is redacted unless it is named.
+
+The hooks and settings above cover HTTP header lines and the URL of the request line only. They do
+not inspect or redact bodies, other URLs (such as one in a `Location` header) or exception messages.
 At `FULL`, a server that echoes request headers in a JSON response body can still
 expose those values in the log. Use `HEADERS` to omit bodies, or provide a custom
 `Logger` if you need to redact body content.

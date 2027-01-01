@@ -15,6 +15,8 @@
  */
 package feign;
 
+import static feign.Util.UTF_8;
+import static feign.Util.checkNotNull;
 import static feign.Util.ensureClosed;
 import static feign.Util.valuesOrEmpty;
 import static java.util.Objects.nonNull;
@@ -23,6 +25,8 @@ import java.io.Closeable;
 import java.io.IOException;
 import java.io.PrintWriter;
 import java.io.StringWriter;
+import java.io.UnsupportedEncodingException;
+import java.net.URLDecoder;
 import java.nio.Buffer;
 import java.nio.ByteBuffer;
 import java.nio.CharBuffer;
@@ -30,7 +34,10 @@ import java.nio.charset.Charset;
 import java.nio.charset.CharsetDecoder;
 import java.nio.charset.CodingErrorAction;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.logging.FileHandler;
 import java.util.logging.Handler;
 import java.util.logging.LogRecord;
@@ -46,7 +53,11 @@ import java.util.logging.SimpleFormatter;
  */
 public abstract class Logger {
 
+  private static final String REDACTED = "<redacted>";
+
   private int maxBodyLogBytes = Integer.MAX_VALUE;
+  private Set<String> redactedHeaders = Collections.emptySet();
+  private Set<String> redactedQueryParameters = Collections.emptySet();
 
   protected static String methodTag(String configKey) {
     return '[' + configKey.substring(0, configKey.indexOf('(')) + "] ";
@@ -101,6 +112,84 @@ public abstract class Logger {
     return this;
   }
 
+  /**
+   * Replaces the values of the named request and response headers with {@code <redacted>} in the
+   * log, so that credentials are not written there while the log still shows that the header was
+   * present. Names are matched case-insensitively. Only the logged text is affected. Headers left
+   * out by {@link #shouldLogRequestHeader(String)} or {@link #shouldLogResponseHeader(String)} are
+   * still left out. Calling this method again replaces the previous names. No header is redacted by
+   * default.
+   *
+   * @param names header names, such as {@code Authorization}, {@code Cookie} or {@code Set-Cookie}
+   * @return this logger
+   */
+  public Logger setRedactedHeaders(String... names) {
+    this.redactedHeaders = caseInsensitiveSet(names);
+    return this;
+  }
+
+  /**
+   * Replaces the values of the named query parameters with {@code <redacted>} in the request URL,
+   * which is logged from {@link Level#BASIC} on. Names are given decoded and matched
+   * case-insensitively. Only the URL on the request line is covered: a URL in a header, in a body
+   * or in the message of an exception is logged as it is. Calling this method again replaces the
+   * previous names. No query parameter is redacted by default.
+   *
+   * @param names query parameter names, such as {@code api_key} or {@code access_token}
+   * @return this logger
+   */
+  public Logger setRedactedQueryParameters(String... names) {
+    this.redactedQueryParameters = caseInsensitiveSet(names);
+    return this;
+  }
+
+  private static Set<String> caseInsensitiveSet(String... names) {
+    Set<String> set = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+    for (String name : names) {
+      set.add(checkNotNull(name, "name"));
+    }
+    return set;
+  }
+
+  private String redactUrl(String url) {
+    int queryStart = url.indexOf('?') + 1;
+    if (redactedQueryParameters.isEmpty() || queryStart == 0) {
+      return url;
+    }
+    int fragmentStart = url.indexOf('#', queryStart);
+    int queryEnd = fragmentStart < 0 ? url.length() : fragmentStart;
+    StringBuilder redacted = new StringBuilder(url.length()).append(url, 0, queryStart);
+    for (int start = queryStart; start < queryEnd; ) {
+      int separator = url.indexOf('&', start);
+      int end = separator < 0 || separator > queryEnd ? queryEnd : separator;
+      int equals = url.indexOf('=', start);
+      if (equals >= 0
+          && equals < end
+          && redactedQueryParameters.contains(decodeQueryName(url.substring(start, equals)))) {
+        redacted.append(url, start, equals + 1).append(REDACTED);
+      } else {
+        redacted.append(url, start, end);
+      }
+      if (end < queryEnd) {
+        redacted.append('&');
+      }
+      start = end + 1;
+    }
+    return redacted.append(url, queryEnd, url.length()).toString();
+  }
+
+  private static String decodeQueryName(String name) {
+    try {
+      return URLDecoder.decode(name, UTF_8.name());
+    } catch (IllegalArgumentException | UnsupportedEncodingException e) {
+      return name;
+    }
+  }
+
+  private void logHeader(String configKey, String field, String value) {
+    log(configKey, "%s: %s", field, redactedHeaders.contains(field) ? REDACTED : value);
+  }
+
   private String decodeBodyOrNull(byte[] body, Charset charset, CodingErrorAction onError) {
     int length = Math.min(body.length, maxBodyLogBytes);
     boolean truncated = length < body.length;
@@ -120,13 +209,18 @@ public abstract class Logger {
 
   protected void logRequest(String configKey, Level logLevel, Request request) {
     String protocolVersion = resolveProtocolVersion(request.protocolVersion());
-    log(configKey, "---> %s %s %s", request.httpMethod().name(), request.url(), protocolVersion);
+    log(
+        configKey,
+        "---> %s %s %s",
+        request.httpMethod().name(),
+        redactUrl(request.url()),
+        protocolVersion);
     if (logLevel.atLeast(Level.HEADERS)) {
 
       for (String field : request.headers().keySet()) {
         if (shouldLogRequestHeader(field)) {
           for (String value : valuesOrEmpty(request.headers(), field)) {
-            log(configKey, "%s: %s", field, value);
+            logHeader(configKey, field, value);
           }
         }
       }
@@ -203,7 +297,7 @@ public abstract class Logger {
     for (String field : response.headers().keySet()) {
       if (shouldLogResponseHeader(field)) {
         for (String value : valuesOrEmpty(response.headers(), field)) {
-          log(configKey, "%s: %s", field, value);
+          logHeader(configKey, field, value);
         }
       }
     }
