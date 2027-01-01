@@ -106,6 +106,26 @@ public class ApacheHttpClientTest extends AbstractClientTest {
   }
 
   @Test
+  void rawNonAsciiQueryIsEncodedAsUtf8() throws Exception {
+    server.enqueue(new MockResponse().setBody("foo"));
+    Request request =
+        Request.create(
+            Request.HttpMethod.GET,
+            "http://localhost:" + server.getPort() + "/?foo=\u00e9\u20ac%E9&b\u00e9=\uD83D\uDE00",
+            Collections.emptyMap(),
+            null,
+            StandardCharsets.UTF_8,
+            null);
+
+    try (Response response = new ApacheHttpClient().execute(request, new Request.Options())) {
+      assertThat(response.status()).isEqualTo(200);
+    }
+
+    assertThat(server.takeRequest().getPath())
+        .isEqualTo("/?foo=%C3%A9%E2%82%AC%E9&b%C3%A9=%F0%9F%98%80");
+  }
+
+  @Test
   void followRedirectIsRespected() throws InterruptedException {
     final JaxRsTestInterface testInterface = buildTestInterface();
 

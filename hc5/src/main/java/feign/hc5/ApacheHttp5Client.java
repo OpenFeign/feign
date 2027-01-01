@@ -22,6 +22,7 @@ import feign.Client;
 import feign.Request;
 import feign.Response;
 import feign.Util;
+import feign.template.UriUtils;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
@@ -122,9 +123,14 @@ public final class ApacheHttp5Client implements Client {
     // request query params, ISO-8859-1 maps every byte to one character, so octets that are not
     // valid UTF-8 are written back unchanged
     requestBuilder.setCharset(StandardCharsets.ISO_8859_1);
-    final List<NameValuePair> queryParams = URLEncodedUtils.parse(uri, requestBuilder.getCharset());
-    for (final NameValuePair queryParam : queryParams) {
-      requestBuilder.addParameter(queryParam);
+    final String query = uri.getRawQuery();
+    if (query != null) {
+      // characters outside ASCII are encoded as UTF-8 first
+      final List<NameValuePair> queryParams =
+          URLEncodedUtils.parse(UriUtils.encode(query, true), requestBuilder.getCharset());
+      for (final NameValuePair queryParam : queryParams) {
+        requestBuilder.addParameter(queryParam);
+      }
     }
 
     // request headers
