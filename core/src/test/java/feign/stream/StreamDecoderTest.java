@@ -130,6 +130,28 @@ class StreamDecoderTest {
   }
 
   @Test
+  void emptyStreamWhenResponseHasNoBody() {
+    StreamInterface api =
+        Feign.builder()
+            .client((request, _) ->
+                Response.builder()
+                    .status(200)
+                    .reason("OK")
+                    .headers(Collections.emptyMap())
+                    .request(request)
+                    .build())
+            .decoder(
+                StreamDecoder.create((response, _) ->
+                    new BufferedReader(response.body().asReader(UTF_8)).lines().iterator()))
+            .doNotCloseAfterDecode()
+            .target(StreamInterface.class, "http://localhost");
+
+    try (Stream<String> stream = api.get()) {
+      assertThat(stream).isEmpty();
+    }
+  }
+
+  @Test
   void shouldCloseIteratorWhenStreamClosed() throws IOException {
     Response response =
         Response.builder()

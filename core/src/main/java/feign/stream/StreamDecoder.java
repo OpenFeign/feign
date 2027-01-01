@@ -75,6 +75,9 @@ public final class StreamDecoder implements Decoder {
         return delegateDecoder.get().decode(response, type);
       }
     }
+    if (response.body() == null) {
+      return Stream.empty();
+    }
     ParameterizedType streamType = (ParameterizedType) type;
     Iterator<?> iterator =
         (Iterator<?>) iteratorDecoder.decode(response, new IteratorParameterizedType(streamType));
