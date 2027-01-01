@@ -79,6 +79,38 @@ class GsonCodecTest {
   }
 
   @Test
+  void decodesNullMap() throws Exception {
+    Response response = jsonResponse("null");
+
+    TypeToken<Map<String, Object>> mapType = new TypeToken<Map<String, Object>>() {};
+    assertThat(new GsonDecoder().decode(response, mapType.getType())).isNull();
+  }
+
+  @Test
+  void decodesNullMapField() throws Exception {
+    Response response = jsonResponse("{\"metadata\":null,\"id\":\"1\"}");
+
+    Item item = (Item) new GsonDecoder().decode(response, Item.class);
+    assertThat(item.metadata).isNull();
+    assertThat(item.id).isEqualTo("1");
+  }
+
+  static class Item {
+    String id;
+    Map<String, Object> metadata;
+  }
+
+  private static Response jsonResponse(String body) {
+    return Response.builder()
+        .status(200)
+        .reason("OK")
+        .request(Request.create(HttpMethod.GET, "/api", Collections.emptyMap(), null, Util.UTF_8))
+        .headers(Collections.emptyMap())
+        .body(body, UTF_8)
+        .build();
+  }
+
+  @Test
   void decodesUsingResponseCharset() throws Exception {
     Map<String, Object> expected = new LinkedHashMap<>();
     expected.put("name", "ÁÉÍÓÚ");

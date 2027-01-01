@@ -36,6 +36,9 @@ public class DoubleToIntMapTypeAdapter extends TypeAdapter<Map<String, Object>> 
   @Override
   public Map<String, Object> read(JsonReader in) throws IOException {
     Map<String, Object> map = delegate.read(in);
+    if (map == null) {
+      return null;
+    }
     for (Map.Entry<String, Object> entry : map.entrySet()) {
       if (entry.getValue() instanceof Double) {
         entry.setValue(Double.class.cast(entry.getValue()).intValue());
