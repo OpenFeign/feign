@@ -45,7 +45,7 @@ final class FeignMetricName {
   }
 
   public MetricName metricName(MethodMetadata methodMetadata, Target<?> target) {
-    return metricName(methodMetadata.targetType(), methodMetadata.method(), target.url());
+    return metricName(methodMetadata.targetType(), methodMetadata.method(), targetUrl(target));
   }
 
   public MetricName metricName(Class<?> targetType, Method method, String url) {
@@ -61,7 +61,23 @@ final class FeignMetricName {
     return name;
   }
 
+  /**
+   * Returns the url of the target, or {@code null} when the target has none. {@link
+   * feign.Target.EmptyTarget} throws an {@link UnsupportedOperationException} from {@code url()},
+   * the metrics must simply carry no url related values in that case.
+   */
+  static String targetUrl(Target<?> target) {
+    try {
+      return target.url();
+    } catch (UnsupportedOperationException e) {
+      return null;
+    }
+  }
+
   private String extractHost(final String targetUrl) {
+    if (targetUrl == null) {
+      return null;
+    }
     try {
       return new URI(targetUrl).getHost();
     } catch (final URISyntaxException e) {

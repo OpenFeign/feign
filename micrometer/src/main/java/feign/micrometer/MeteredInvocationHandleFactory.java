@@ -92,7 +92,9 @@ public class MeteredInvocationHandleFactory implements InvocationHandlerFactory 
 
   protected Timer createTimer(Target target, Method method, Object[] args, Throwable e) {
     final Tag[] extraTags = extraTags(target, method, args, e);
-    final Tags allTags = metricTagResolver.tag(target.type(), method, target.url(), e, extraTags);
+    final Tags allTags =
+        metricTagResolver.tag(
+            target.type(), method, MetricTagResolver.targetUrl(target), e, extraTags);
     return meterRegistry.timer(metricName.name(e), allTags);
   }
 
@@ -101,7 +103,7 @@ public class MeteredInvocationHandleFactory implements InvocationHandlerFactory 
     final Tag[] extraTags = extraTags(target, method, args, e);
     final Tags allTags =
         metricTagResolver
-            .tag(target.type(), method, target.url(), e, extraTags)
+            .tag(target.type(), method, MetricTagResolver.targetUrl(target), e, extraTags)
             .and(
                 Tag.of("http_status", String.valueOf(e.status())),
                 Tag.of("error_group", e.status() / 100 + "xx"));

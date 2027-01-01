@@ -32,4 +32,17 @@ public interface MetricTagResolver {
   Tags tag(Class<?> targetType, Method method, String url, Tag... extraTags);
 
   Tags tag(Class<?> targetType, Method method, String url, Throwable e, Tag... extraTags);
+
+  /**
+   * Returns the url of the target, or {@code null} when the target has none. {@link
+   * feign.Target.EmptyTarget} throws an {@link UnsupportedOperationException} from {@code url()},
+   * the metrics must simply carry no url related values in that case.
+   */
+  static String targetUrl(Target<?> target) {
+    try {
+      return target.url();
+    } catch (UnsupportedOperationException e) {
+      return null;
+    }
+  }
 }
