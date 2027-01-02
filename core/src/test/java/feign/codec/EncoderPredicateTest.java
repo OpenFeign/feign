@@ -73,6 +73,8 @@ class EncoderPredicateTest {
     assertThat(test(form, "application/x-www-form-urlencoded")).isTrue();
     assertThat(test(form, "APPLICATION/X-WWW-FORM-URLENCODED")).isTrue();
     assertThat(test(form, "application/x-www-form-urlencoded;charset=utf-8")).isTrue();
+    assertThat(test(form, "application/x-www-form-urlencoded ;charset=utf-8")).isTrue();
+    assertThat(test(form, "application/x-www-form-urlencoded\t;charset=utf-8")).isTrue();
     assertThat(test(form, "application/x-www-form-urlencoded-extra")).isFalse();
     assertThat(test(form, "application/json")).isFalse();
   }
