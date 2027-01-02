@@ -38,10 +38,11 @@ YourApi api = HystrixFeign.builder()
                   .target(YourApi.class, "https://example.com");
 
 // for reactive
-api.getYourType("a").toObservable
+api.getYourType("a").toObservable().subscribe(System.out::println);
 
 // or apply hystrix to RxJava methods
-api.getYourTypeObservable("a")
+api.getYourTypeObservable("a").subscribe(System.out::println);
+api.getYourTypeSingle("a").subscribe(System.out::println);
 
 // for asynchronous
 api.getYourType("a").queue();
