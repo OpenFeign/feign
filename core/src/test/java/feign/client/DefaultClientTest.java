@@ -455,6 +455,77 @@ public class DefaultClientTest extends AbstractClientTest {
     api.post("foo");
   }
 
+  @ParameterizedTest
+  @ValueSource(strings = {"gzip", "deflate"})
+  void emptyEncodedResponseIsReadAsEmptyBody(String contentEncoding) throws Exception {
+    for (HttpMethod method :
+        new HttpMethod[] {HttpMethod.GET, HttpMethod.DELETE, HttpMethod.HEAD}) {
+      for (int status : new int[] {200, 204}) {
+        server.enqueue(
+            new MockResponse()
+                .setResponseCode(status)
+                .addHeader("Content-Encoding", contentEncoding));
+
+        Request request =
+            Request.create(
+                method,
+                "http://localhost:" + server.getPort(),
+                Collections.emptyMap(),
+                null,
+                StandardCharsets.UTF_8,
+                null);
+
+        try (Response response =
+            new DefaultClient(null, null, false).execute(request, new Options())) {
+          assertThat(Util.toByteArray(response.body().asInputStream()))
+              .as("%s %s", method, status)
+              .isEmpty();
+        }
+      }
+    }
+  }
+
+  @Test
+  void emptyGzipResponseToPostIsNotRetried() {
+    // one response for each attempt of the default Retryer, so a regression fails fast
+    for (int attempt = 0; attempt < 5; attempt++) {
+      server.enqueue(new MockResponse().setResponseCode(204).addHeader("Content-Encoding", "gzip"));
+    }
+
+    TestInterface api =
+        newBuilder().target(TestInterface.class, "http://localhost:" + server.getPort());
+
+    api.post("foo");
+
+    assertThat(server.getRequestCount()).isEqualTo(1);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"text/event-stream", "application/json"})
+  void deflateResponseDoesNotWaitForTheBody(String contentType) throws Exception {
+    server.enqueue(
+        new MockResponse()
+            .addHeader("Content-Type", contentType)
+            .addHeader("Content-Encoding", "deflate")
+            .setBody("body")
+            .setBodyDelay(3, TimeUnit.SECONDS));
+
+    Request request =
+        Request.create(
+            HttpMethod.POST,
+            "http://localhost:" + server.getPort(),
+            Collections.emptyMap(),
+            null,
+            StandardCharsets.UTF_8,
+            null);
+    Options options = new Options(1, TimeUnit.SECONDS, 1, TimeUnit.SECONDS, true);
+
+    // waiting for the body would exceed the read timeout and throw
+    try (Response response = new DefaultClient(null, null, false).execute(request, options)) {
+      assertThat(response.status()).isEqualTo(200);
+    }
+  }
+
   private final SocketAddress proxyAddress = new InetSocketAddress("proxy.example.com", 8080);
 
   /**

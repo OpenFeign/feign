@@ -29,6 +29,7 @@ import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.io.PushbackInputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.util.Arrays;
@@ -159,12 +160,28 @@ public class DefaultClient implements Client {
     if (stream != null && length == null && !this.isLiveStream(headers.get(CONTENT_TYPE))) {
       stream = new DrainOnCloseInputStream(stream);
     }
-    if (stream != null && this.isGzip(headers.get(CONTENT_ENCODING))) {
+    boolean gzip = stream != null && this.isGzip(headers.get(CONTENT_ENCODING));
+    boolean deflate = stream != null && !gzip && this.isDeflate(headers.get(CONTENT_ENCODING));
+    // HEAD and 204 responses may declare an encoding but have no body, which neither decoder
+    // accepts. GZIPInputStream reads the header when created, so check for a body first.
+    if (gzip) {
+      PushbackInputStream peekable = new PushbackInputStream(stream);
+      int first = peekable.read();
+      if (first < 0) {
+        gzip = false;
+        length = null;
+      } else {
+        peekable.unread(first);
+      }
+      stream = peekable;
+    }
+    if (gzip) {
       stream = new GZIPInputStream(stream);
       // the body is now decompressed, the Content-Length described the compressed bytes
       length = null;
-    } else if (stream != null && this.isDeflate(headers.get(CONTENT_ENCODING))) {
-      stream = new InflaterInputStream(stream);
+    } else if (deflate) {
+      // checks for an empty body on the first read, so that execute() does not wait for it
+      stream = new EmptyAwareInflaterInputStream(stream);
       length = null;
     }
     return Response.builder()
@@ -266,6 +283,37 @@ public class DefaultClient implements Client {
     }
 
     return connection;
+  }
+
+  /** Reads an empty body as empty, where InflaterInputStream would throw an EOFException. */
+  private static final class EmptyAwareInflaterInputStream extends InflaterInputStream {
+
+    private boolean checked;
+    private boolean empty;
+
+    EmptyAwareInflaterInputStream(InputStream in) {
+      super(new PushbackInputStream(in));
+    }
+
+    @Override
+    public int read(byte[] buffer, int offset, int length) throws IOException {
+      if (!checked && length > 0) {
+        PushbackInputStream peekable = (PushbackInputStream) in;
+        int first = peekable.read();
+        if (first < 0) {
+          empty = true;
+        } else {
+          peekable.unread(first);
+        }
+        checked = true;
+      }
+      return empty ? -1 : super.read(buffer, offset, length);
+    }
+
+    @Override
+    public int available() throws IOException {
+      return empty ? 0 : super.available();
+    }
   }
 
   private static final class DrainOnCloseInputStream extends FilterInputStream {
