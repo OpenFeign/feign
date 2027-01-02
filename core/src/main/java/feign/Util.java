@@ -566,8 +566,15 @@ public class Util {
   private static boolean matchesMediaType(Stream<String> contentTypes, String mediaType) {
     return contentTypes.anyMatch(contentType -> {
       String trimmed = contentType.trim();
-      return trimmed.regionMatches(true, 0, mediaType, 0, mediaType.length())
-          && (trimmed.length() == mediaType.length() || trimmed.charAt(mediaType.length()) == ';');
+      if (!trimmed.regionMatches(true, 0, mediaType, 0, mediaType.length())) {
+        return false;
+      }
+      int next = mediaType.length();
+      while (next < trimmed.length()
+          && (trimmed.charAt(next) == ' ' || trimmed.charAt(next) == '\t')) {
+        next++;
+      }
+      return next == trimmed.length() || trimmed.charAt(next) == ';';
     });
   }
 

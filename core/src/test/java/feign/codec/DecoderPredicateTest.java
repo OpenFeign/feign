@@ -88,6 +88,8 @@ class DecoderPredicateTest {
 
     assertThat(predicate.canDecode(response("text/csv"), String.class)).isTrue();
     assertThat(predicate.canDecode(response("TEXT/CSV;charset=utf-8"), String.class)).isTrue();
+    assertThat(predicate.canDecode(response("text/csv ;charset=utf-8"), String.class)).isTrue();
+    assertThat(predicate.canDecode(response("text/csv\t;charset=utf-8"), String.class)).isTrue();
     assertThat(predicate.canDecode(response("text/csv-x"), String.class)).isFalse();
     assertThat(predicate.canDecode(response("text/plain"), String.class)).isFalse();
   }
